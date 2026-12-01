@@ -268,7 +268,7 @@ export default async function AnalyticsPage({
             },
             // Turnaround to the 1st draft and to completed, and deadlines met
             // (owner, Nov 26); the tiles jump to Turnaround and Reviews.
-            turnaroundRow(t, t.avgTurnaround, "#reviews"),
+            turnaroundRow(t, t.avgTurnaround, { avg: t.avgRounds, of: t.reviewed }, "#reviews"),
           ]}
         />
         {/* Order (owner, Oct 26): what stands out, where the requests stand

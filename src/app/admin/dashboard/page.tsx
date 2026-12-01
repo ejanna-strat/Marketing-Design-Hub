@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     supabase
       .from("requests")
       .select(
-        "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
+        "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
       )
       .gte("created_at", yearStart),
     supabase.from("requests").select("status").in("status", PENDING_STATUSES),
@@ -104,6 +104,9 @@ export default async function DashboardPage() {
   const turnaround = average(done.map((r) => workingDays(r.created_at, r.date_completed!)));
   // 1st drafts and deadlines for this year's requests (owner, Nov 26).
   const deadlines = deadlineStats(rows, (ts) => !!ts);
+  // Review rounds of this year's completed requests that went through review.
+  const reviewed = done.filter((r) => r.review_round > 0);
+  const rounds = { avg: average(reviewed.map((r) => r.review_round)), of: reviewed.length };
 
   const counted = (feedback ?? []).filter((f) => !one(f.request)?.team?.is_marketing);
   const avg = (pick: (f: (typeof counted)[number]) => number) =>
@@ -210,7 +213,7 @@ export default async function DashboardPage() {
               },
             ],
           },
-          turnaroundRow(deadlines, turnaround),
+          turnaroundRow(deadlines, turnaround, rounds),
         ]}
       />
 

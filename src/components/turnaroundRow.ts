@@ -3,8 +3,14 @@ import { type DeadlineStats, daysText, onTimeRate } from "@/lib/turnaround";
 
 // The Turnaround row of the Request flow card (owner, Nov 26), on the
 // Dashboard and Analytics: working days to the 1st draft and to completed,
-// and how many met their deadline.
-export function turnaroundRow(s: DeadlineStats, avgFinal: number | null, href?: string) {
+// the average review rounds of completed requests (owner, Dec 1: replaced
+// "1st draft on time") and how many met the Final Deadline.
+export function turnaroundRow(
+  s: DeadlineStats,
+  avgFinal: number | null,
+  rounds: { avg: number | null; of: number },
+  href?: string,
+) {
   const tiles: MetricTile[] = [
     {
       label: "Turnaround to 1st draft",
@@ -21,11 +27,11 @@ export function turnaroundRow(s: DeadlineStats, avgFinal: number | null, href?: 
       href,
     },
     {
-      label: "1st draft on time",
-      value: onTimeRate(s.firstOnTime, s.firstOnTimeOf),
-      note: s.firstOnTimeOf
-        ? `${s.firstOnTime} of ${s.firstOnTimeOf} by the First Draft Deadline`
-        : "No 1st drafts with a deadline yet",
+      label: "Average review rounds",
+      value: rounds.avg === null ? "—" : rounds.avg.toFixed(1),
+      note: rounds.of
+        ? `Per completed request, 1st draft = 1 (${rounds.of} reviewed)`
+        : "No completed requests with a review yet",
       tone: "green",
       href,
     },
@@ -37,5 +43,5 @@ export function turnaroundRow(s: DeadlineStats, avgFinal: number | null, href?: 
       href,
     },
   ];
-  return { label: "Turnaround", basis: "working days (Mon–Fri) · on time = by the deadline", tiles };
+  return { label: "Turnaround", basis: "working days (Mon–Fri) · on time = by the Final Deadline", tiles };
 }
