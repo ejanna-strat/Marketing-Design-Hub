@@ -35,7 +35,7 @@ export function N1NewRequest({
         { label: "Requested by", value: requesterName },
         { label: "Team", value: team },
         ...(firstDraftDue ? [{ label: "First draft deadline", value: firstDraftDue }] : []),
-        { label: "Final deadline", value: dateNeeded },
+        { label: "Final delivery deadline", value: dateNeeded },
       ]}
       button={{ text: "View New Design Request", href: url }}
       footer={FOOTERS.team}

@@ -8,7 +8,7 @@ import { theme } from "@/config/theme";
 //   time it was sent as "For review – 1st draft" (`first_draft_at`).
 // - Final turnaround: working days from the request date to Completed.
 // - On time: the 1st draft was sent on or before the First Draft Deadline;
-//   the request was Completed on or before the Final Deadline (Date Needed).
+//   the request was Completed on or before the Final Delivery Deadline (Date Needed).
 
 const DAY = 86_400_000;
 // Manila has no daylight saving: always UTC+8.
@@ -54,7 +54,7 @@ export type DeadlineStats = {
   // 1st drafts with a First Draft Deadline, and how many met it.
   firstOnTime: number;
   firstOnTimeOf: number;
-  // Completed requests, and how many met the Final Deadline.
+  // Completed requests, and how many met the Final Delivery Deadline.
   finalOnTime: number;
   finalOnTimeOf: number;
 };

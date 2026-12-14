@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       "Request ID",
       "Request date",
       "First draft deadline",
-      "Final deadline",
+      "Final delivery deadline",
       "Request title",
       "Type of request",
       "Output needed",

@@ -188,7 +188,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
                   }
                 />
                 <Item
-                  label="Final Deadline"
+                  label="Final Delivery Deadline"
                   value={
                     closed ? (
                       formatDate(request.date_needed)
@@ -280,7 +280,7 @@ const FIELD_NAMES: Record<string, string> = {
   link_to_output: "Link to Output",
   link_to_output_2: "Link to Output 2",
   link_to_output_3: "Link to Output 3",
-  date_needed: "Final Deadline",
+  date_needed: "Final Delivery Deadline",
   first_draft_due: "First Draft Deadline",
   output_needed: "Output Needed",
 };
@@ -295,7 +295,7 @@ const SENTENCES: Record<string, string> = {
   returned: "returned the request",
   cancelled: "cancelled the request",
   kept_on_hold: "kept the request on hold",
-  project_overview: "changed Project Overview and Objective",
+  project_overview: "changed Project Overview and Background",
 };
 
 // Designer changes since several designers (owner, Nov 12), as sentences.

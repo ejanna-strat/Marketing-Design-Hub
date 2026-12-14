@@ -19,9 +19,10 @@ import { PipelineMenu } from "./PipelineMenu";
 
 type MenuItem = { title: string; icon: typeof ClipboardListIcon; href?: string } | "pipeline" | "pendings";
 
-// Later phases show as disabled "Coming soon" items. Hub settings (Requester
-// FAQs) is for Super Admins and Lead Designers; Members and Announcements are
-// in the Marketing Support Hub's Settings (profile menu, owner Nov 20).
+// Later phases show as disabled "Coming soon" items. Hub settings: Requester
+// FAQs and Archive for Super Admins and Lead Designers, Tiers for the whole
+// team (owner, Dec 14); Members and Announcements are in the Marketing
+// Support Hub's Settings (profile menu, owner Nov 20).
 function menuFor(isManager: boolean): MenuItem[] {
   return [
     { title: "Dashboard", icon: LayoutDashboardIcon, href: "/admin/dashboard" },
@@ -32,7 +33,7 @@ function menuFor(isManager: boolean): MenuItem[] {
     { title: "Inactive Requests", icon: ArchiveIcon, href: "/admin/inactive" },
     { title: "Feedback", icon: MessageSquareHeartIcon, href: "/admin/feedback" },
     { title: "Analytics", icon: BarChart3Icon, href: "/admin/analytics" },
-    ...(isManager ? [{ title: "Hub settings", icon: SettingsIcon, href: "/admin/settings/faqs" }] : []),
+    { title: "Hub settings", icon: SettingsIcon, href: isManager ? "/admin/settings/faqs" : "/admin/settings/tiers" },
   ];
 }
 

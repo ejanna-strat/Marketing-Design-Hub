@@ -4,7 +4,7 @@ import { type DeadlineStats, daysText, onTimeRate } from "@/lib/turnaround";
 // The Turnaround row of the Request flow card (owner, Nov 26), on the
 // Dashboard and Analytics: working days to the 1st draft and to completed,
 // the average review rounds of completed requests (owner, Dec 1: replaced
-// "1st draft on time") and how many met the Final Deadline.
+// "1st draft on time") and how many met the Final Delivery Deadline.
 export function turnaroundRow(
   s: DeadlineStats,
   avgFinal: number | null,
@@ -36,12 +36,12 @@ export function turnaroundRow(
       href,
     },
     {
-      label: "Final Deadline met",
+      label: "Final Delivery Deadline met",
       value: onTimeRate(s.finalOnTime, s.finalOnTimeOf),
       note: s.finalOnTimeOf ? `${s.finalOnTime} of ${s.finalOnTimeOf} completed on time` : "Nothing completed yet",
       tone: "green",
       href,
     },
   ];
-  return { label: "Turnaround", basis: "working days (Mon–Fri) · on time = by the Final Deadline", tiles };
+  return { label: "Turnaround", basis: "working days (Mon–Fri) · on time = by the Final Delivery Deadline", tiles };
 }

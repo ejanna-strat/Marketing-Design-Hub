@@ -2,17 +2,18 @@
 
 import { NavLink } from "@/components/shell/NavLink";
 
-// Creative Hub's own settings (Super Admins and Lead Designers): Requester
-// FAQs and Archive (owner, Nov 24).
+// Creative Hub's own settings: Requester FAQs and Archive (Super Admins and
+// Lead Designers, owner Nov 24) and Tiers (the whole team, owner Dec 14).
 const TABS = [
-  { href: "/admin/settings/faqs", label: "Requester FAQs" },
-  { href: "/admin/settings/archive", label: "Archive" },
+  { href: "/admin/settings/faqs", label: "Requester FAQs", managers: true },
+  { href: "/admin/settings/tiers", label: "Tiers", managers: false },
+  { href: "/admin/settings/archive", label: "Archive", managers: true },
 ];
 
-export function HubSettingsTabs() {
+export function HubSettingsTabs({ isManager }: { isManager: boolean }) {
   return (
     <nav aria-label="Hub settings" className="flex gap-1 overflow-x-auto border-b">
-      {TABS.map((t) => (
+      {TABS.filter((t) => isManager || !t.managers).map((t) => (
         <NavLink
           key={t.href}
           href={t.href}

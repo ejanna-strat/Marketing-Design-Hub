@@ -122,9 +122,9 @@ export function PipelineTable({
         ),
       }),
       col.accessor("created_at", { header: "Request Date", cell: (info) => formatDate(info.getValue()) }),
-      // Both deadlines (owner, Nov 26); "Date Needed" is the Final Deadline.
+      // Both deadlines (owner, Nov 26); "Date Needed" is the Final Delivery Deadline.
       col.accessor("first_draft_due", { header: "First Draft", cell: (info) => formatDate(info.getValue()) }),
-      col.accessor("date_needed", { header: "Final Deadline", cell: (info) => formatDate(info.getValue()) }),
+      col.accessor("date_needed", { header: "Final Delivery", cell: (info) => formatDate(info.getValue()) }),
       col.accessor("title", { header: "Request Title", cell: (info) => <Highlight text={info.getValue()} /> }),
       ...dealColumns,
       col.accessor((r) => r.request_type?.name ?? "", {

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 14, 2026 · version 0.85.2_
+_Last updated: Dec 14, 2026 · version 0.86.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 14, 2026 · version 0.85.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.86.0 (owner, Dec 14, Release 1 of 3 of the Creative Brief): the New Design Request form follows the Brand & Creatives Creative Brief. New general questions every type answers (Objective, How will you know it worked?, Where will it be used; Audience and Message; Common Creative Inputs incl. What to avoid; Fixed external date) and new per-type questions, all required (N/A allowed); Project Overview is now "and Background"; HubSpot landing page removed. Tiers + tier mapping (`0052_creative_brief_form.sql`, Hub settings → Tiers, pre-filled from Claude's draft for the team to correct); the form shows the estimated tier (ⓘ tier table) and flags RUSH when a deadline is shorter than the tier turnaround (BU Head name and email required, recorded only); "Before you submit" Definition of Ready panel; required Requester Acknowledgement. "Final Deadline" is now **Final Delivery Deadline**. Next: Release 2 (tier on the staff side, V4, Marketing Lead rush approval, proposed dates, WIP points, On hold reason, turnaround from acceptance) and Release 3 (revision requests, Approve, auto-closure).
 - v0.85.2 (owner, Dec 14): staging was paused on Dec 8 despite the keep-awake job (its refused "permission denied" ping didn't count as activity). The job now runs daily and calls `keep_alive()` (`0051_keep_alive.sql`, applied to staging and production), which returns the time and touches no data.
 - v0.85.1 (owner, Dec 1): the Turnaround row (Dashboard and Analytics) shows **Average review rounds** of completed requests instead of "1st draft on time".
 - v0.85.0 (owner, Nov 27): a request's own designers (who accepted it) can also move it back to an earlier review round to fix a mistake, not only Lead Designers and Super Admins (migration 0050).

@@ -59,7 +59,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
                     <th className={th}>To 1st draft</th>
                     <th className={th}>To completed</th>
                     <th className={th}>1st draft on time</th>
-                    <th className={th}>Final Deadline met</th>
+                    <th className={th}>Final Delivery Deadline met</th>
                     <th className={th}>Review stretch</th>
                     <th className={th}>Requester</th>
                     <th className={th}>Designer</th>

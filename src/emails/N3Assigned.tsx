@@ -24,7 +24,7 @@ export function N3Assigned(p: {
         { label: "Requested by", value: p.requesterName },
         { label: "Requester's Team", value: p.team },
         ...(p.firstDraftDue ? [{ label: "First draft deadline", value: p.firstDraftDue }] : []),
-        { label: "Final deadline", value: p.dateNeeded },
+        { label: "Final delivery deadline", value: p.dateNeeded },
       ]}
       button={{ text: "View My Pipeline", href: p.url }}
       footer={FOOTERS.design}
