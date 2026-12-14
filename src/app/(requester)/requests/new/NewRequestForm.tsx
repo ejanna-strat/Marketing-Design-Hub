@@ -43,6 +43,7 @@ import { updateMyRequest } from "../../my-requests/[code]/edit/actions";
 import { submitRequest } from "./actions";
 
 type Option = { id: string; name: string };
+type TeamOption = Option & { is_marketing: boolean };
 
 // The New Design Request form, in the order of the Brand & Creatives Creative
 // Brief (owner, Dec 14). With `edit`, the same form edits one of the
@@ -58,7 +59,7 @@ export function NewRequestForm({
   recentApprovers = [],
 }: {
   user: { name: string; email: string; teamId: string | null };
-  teams: Option[];
+  teams: TeamOption[];
   requestTypes: Option[];
   // Every type's own questions plus the general ones (with a section).
   questions: FormQuestion[];
@@ -80,6 +81,7 @@ export function NewRequestForm({
     return { questionsByType: byType, general: bySection };
   }, [questions]);
   const generalQuestions = useMemo(() => questions.filter((q) => q.section), [questions]);
+  const marketingTeamIds = useMemo(() => teams.filter((t) => t.is_marketing).map((t) => t.id), [teams]);
 
   // The rules depend on the chosen type, so build the schema at check time.
   const resolver = useCallback<Resolver<RequestFormValues>>(
@@ -91,9 +93,10 @@ export function NewRequestForm({
           tiers,
           mapping,
           requireAck: !edit,
+          marketingTeamIds,
         }),
       )(values, context, options) as ReturnType<Resolver<RequestFormValues>>,
-    [questionsByType, generalQuestions, today, edit, tiers, mapping],
+    [questionsByType, generalQuestions, today, edit, tiers, mapping, marketingTeamIds],
   );
 
   const {
@@ -144,6 +147,8 @@ export function NewRequestForm({
   const progress = { request_type_id: typeId, answers, first_draft_due: firstDraftDue, date_needed: dateNeeded };
   const tier = estimatedTier(progress, questions, tiers, mapping);
   const rush = requestIsRush(progress, questions, tiers, mapping, today);
+  // Marketing's own requests are still RUSH, but need no BU Head (owner, Dec 14).
+  const fromMarketing = marketingTeamIds.includes(watch("team_id"));
 
   const sectionQuestions = (section: QuestionSection) => (
     <QuestionList questions={general.get(section) ?? []} control={control} errors={answerErrors} />
@@ -588,28 +593,37 @@ export function NewRequestForm({
                       Your deadlines are shorter than the usual turnaround for {tierLabel(tier)} (1st draft in{" "}
                       {tier.first_draft_days} and final delivery in {tier.final_days} working days).
                     </p>
-                    <p>{RUSH_NOTE} You can still submit it.</p>
+                    {fromMarketing ? (
+                      <p>
+                        Fulfilling a rush request means we must pause another active request. As a Marketing request, it
+                        doesn&apos;t need BU Head approval.
+                      </p>
+                    ) : (
+                      <p>{RUSH_NOTE} You can still submit it.</p>
+                    )}
                   </div>
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="BU Head Name" htmlFor="bu_head_name" required error={errors.bu_head_name?.message}>
-                    <Input
-                      id="bu_head_name"
-                      className="bg-background"
-                      aria-invalid={!!errors.bu_head_name || undefined}
-                      {...register("bu_head_name")}
-                    />
-                  </Field>
-                  <Field label="BU Head Email" htmlFor="bu_head_email" required error={errors.bu_head_email?.message}>
-                    <Input
-                      id="bu_head_email"
-                      type="email"
-                      className="bg-background"
-                      aria-invalid={!!errors.bu_head_email || undefined}
-                      {...register("bu_head_email")}
-                    />
-                  </Field>
-                </div>
+                {!fromMarketing && (
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <Field label="BU Head Name" htmlFor="bu_head_name" required error={errors.bu_head_name?.message}>
+                      <Input
+                        id="bu_head_name"
+                        className="bg-background"
+                        aria-invalid={!!errors.bu_head_name || undefined}
+                        {...register("bu_head_name")}
+                      />
+                    </Field>
+                    <Field label="BU Head Email" htmlFor="bu_head_email" required error={errors.bu_head_email?.message}>
+                      <Input
+                        id="bu_head_email"
+                        type="email"
+                        className="bg-background"
+                        aria-invalid={!!errors.bu_head_email || undefined}
+                        {...register("bu_head_email")}
+                      />
+                    </Field>
+                  </div>
+                )}
               </div>
             )}
 

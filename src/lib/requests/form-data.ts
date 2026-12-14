@@ -15,6 +15,13 @@ export async function loadFormQuestions(supabase: Supabase, typeId: string | nul
   return data.map(toFormQuestion);
 }
 
+// Marketing's own business units: their rush requests need no BU Head.
+export async function loadMarketingTeamIds(supabase: Supabase): Promise<string[]> {
+  const { data, error } = await supabase.from("teams").select("id").eq("is_marketing", true);
+  if (error) throw new Error(error.message);
+  return data.map((t) => t.id);
+}
+
 // Tiers and the Output Needed → tier mapping (Hub settings → Tiers).
 export async function loadTierData(supabase: Supabase): Promise<{ tiers: Tier[]; mapping: TierMapping[] }> {
   const [tiers, mapping] = await Promise.all([

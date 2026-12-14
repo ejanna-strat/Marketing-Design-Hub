@@ -17,7 +17,7 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
   if (!canRequesterEdit(request)) redirect(`/my-requests/${request.request_code}`);
 
   const [teams, types, questions, tierData, approvers] = await Promise.all([
-    supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
+    supabase.from("teams").select("id, name, is_marketing").eq("active", true).order("sort_order"),
     supabase.from("request_types").select("id, name").order("sort_order"),
     loadFormQuestions(supabase, request.request_type_id),
     loadTierData(supabase),
