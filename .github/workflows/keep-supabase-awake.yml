@@ -1,11 +1,16 @@
 # Free Supabase projects pause after 7 days without activity (owner, Oct 26).
-# Every 2 days this reads one row from staging and production so they stay
+# Every day this runs one small query on staging and production so they stay
 # awake. Uses the public (anon) keys, stored as GitHub secrets.
+#
+# Dec 14: the old ping read a table and was refused ("permission denied");
+# Supabase paused staging anyway, so a refused request doesn't seem to count.
+# It now calls keep_alive() (migration 0051), which answers normally with the
+# current time and touches no data.
 name: Keep Supabase awake
 
 on:
   schedule:
-    - cron: "0 1 */2 * *" # 9AM Manila, every other day
+    - cron: "0 1 * * *" # 9AM Manila, every day
   workflow_dispatch:
 
 jobs:
@@ -16,14 +21,12 @@ jobs:
       matrix:
         project: [STAGING, PROD]
     steps:
-      - name: Read one row from ${{ matrix.project }}
+      - name: Run a query on ${{ matrix.project }}
         env:
           URL: ${{ secrets[format('SUPABASE_{0}_URL', matrix.project)] }}
           KEY: ${{ secrets[format('SUPABASE_{0}_ANON_KEY', matrix.project)] }}
-        # Anonymous visitors can't read any table (RLS + no grants), so the
-        # database answers "permission denied" (42501). That answer still
-        # comes from the database, which is the activity Supabase counts.
         run: |
-          body=$(curl -s -w "\nHTTP %{http_code}" "$URL/rest/v1/teams?select=id&limit=1" -H "apikey: $KEY")
-          echo "$body" | tail -1
-          echo "$body" | grep -qE '"code":"42501"|^HTTP 200$'
+          body=$(curl -s -X POST -w "\nHTTP %{http_code}" "$URL/rest/v1/rpc/keep_alive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "$body"
+          echo "$body" | grep -q '^HTTP 200$'
