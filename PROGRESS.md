@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 1, 2026 · version 0.85.1_
+_Last updated: Dec 14, 2026 · version 0.85.2_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 1, 2026 · version 0.85.1_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.85.2 (owner, Dec 14): staging was paused on Dec 8 despite the keep-awake job (its refused "permission denied" ping didn't count as activity). The job now runs daily and calls `keep_alive()` (`0051_keep_alive.sql`, applied to staging and production), which returns the time and touches no data.
 - v0.85.1 (owner, Dec 1): the Turnaround row (Dashboard and Analytics) shows **Average review rounds** of completed requests instead of "1st draft on time".
 - v0.85.0 (owner, Nov 27): a request's own designers (who accepted it) can also move it back to an earlier review round to fix a mistake, not only Lead Designers and Super Admins (migration 0050).
 - v0.84.2 (owner, Nov 27): shorter Final Deadline description on the request form.
