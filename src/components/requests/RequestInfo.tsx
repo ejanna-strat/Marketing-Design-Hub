@@ -98,12 +98,8 @@ export function RequestInfo({
                 }
               />
             )}
-            {request.is_rush && (
-              <Item
-                label="BU Head (rush request)"
-                wide
-                value={request.bu_head_name && `${request.bu_head_name} · ${request.bu_head_email}`}
-              />
+            {request.is_rush && request.bu_head_name && (
+              <Item label="BU Head (rush request)" wide value={`${request.bu_head_name} · ${request.bu_head_email}`} />
             )}
             <Item label="Final Approver of the Design" value={approver} wide />
             <Item
