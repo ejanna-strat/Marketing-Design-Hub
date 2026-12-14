@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
 import { getRequestByCode } from "@/lib/requests/detail";
-import { type AnswerValue, QUESTION_COLUMNS, toFormQuestion } from "@/lib/requests/schema";
+import { loadFormQuestions } from "@/lib/requests/form-data";
+import type { AnswerValue } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 import { SpecsForm } from "./SpecsForm";
 
@@ -14,15 +15,10 @@ export default async function EditSpecificationsPage({ params }: { params: Promi
   const request = await getRequestByCode(supabase, code);
   if (!request) notFound();
   // Cancelled and Returned requests are read-only (owner, Oct 21).
-  if (request.status === "cancelled" || request.status === "rejected") redirect(`/admin/requests/${request.request_code}`);
+  if (request.status === "cancelled" || request.status === "rejected")
+    redirect(`/admin/requests/${request.request_code}`);
 
-  const { data: rows, error } = await supabase
-    .from("form_questions")
-    .select(QUESTION_COLUMNS)
-    .eq("request_type_id", request.request_type_id)
-    .eq("active", true)
-    .order("sort_order");
-  if (error) throw new Error(error.message);
+  const questions = await loadFormQuestions(supabase, request.request_type_id);
 
   const answers: Record<string, AnswerValue> = {};
   for (const a of request.answers) {
@@ -36,7 +32,7 @@ export default async function EditSpecificationsPage({ params }: { params: Promi
       code={request.request_code}
       title={request.title}
       typeName={request.request_type?.name ?? ""}
-      questions={(rows ?? []).map(toFormQuestion)}
+      questions={questions}
       initialAnswers={answers}
     />
   );

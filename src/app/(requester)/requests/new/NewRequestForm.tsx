@@ -2,17 +2,20 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
-import { CalendarIcon, InfoIcon, LightbulbIcon } from "lucide-react";
+import { CalendarIcon, InfoIcon, LightbulbIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Controller, type Resolver, useForm } from "react-hook-form";
+import { type Control, Controller, type Resolver, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { type Approver, ApproverNameInput } from "@/components/form/ApproverNameInput";
 import { DynamicQuestion } from "@/components/form/DynamicQuestion";
+import { ReadyChecklist } from "@/components/form/ReadyChecklist";
+import { TierGuide } from "@/components/form/TierGuide";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,53 +23,77 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { links } from "@/config/links";
-import { FIRST_DRAFT_HELP, PROJECT_OVERVIEW_HELP } from "@/lib/requests/schema";
 import { formatDate, todayInManila } from "@/lib/dates";
 import { digitsOnly } from "@/lib/money";
-import { buildRequestSchema, FINAL_APPROVER, type FormQuestion, type RequestFormValues } from "@/lib/requests/schema";
+import {
+  buildRequestSchema,
+  estimatedTier,
+  FINAL_APPROVER,
+  FIRST_DRAFT_HELP,
+  type FormQuestion,
+  PROJECT_OVERVIEW_HELP,
+  PROJECT_OVERVIEW_LABEL,
+  type QuestionSection,
+  type RequestFormValues,
+  requestIsRush,
+  SECTION_TITLES,
+} from "@/lib/requests/schema";
+import { RUSH_NOTE, type Tier, type TierMapping, tierLabel } from "@/lib/tiers";
 import { updateMyRequest } from "../../my-requests/[code]/edit/actions";
 import { submitRequest } from "./actions";
 
 type Option = { id: string; name: string };
 
-// The New Design Request form. With `edit`, the same form edits one of the
+// The New Design Request form, in the order of the Brand & Creatives Creative
+// Brief (owner, Dec 14). With `edit`, the same form edits one of the
 // requester's own requests (before it is accepted); the type is fixed.
 export function NewRequestForm({
   user,
   teams,
   requestTypes,
   questions,
+  tiers,
+  mapping,
   edit,
   recentApprovers = [],
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: Option[];
   requestTypes: Option[];
+  // Every type's own questions plus the general ones (with a section).
   questions: FormQuestion[];
+  tiers: Tier[];
+  mapping: TierMapping[];
   edit?: { requestId: string; code: string; values: RequestFormValues };
   // The requester's last 5 approvers, suggested under Approver Name.
   recentApprovers?: Approver[];
 }) {
   const today = useMemo(() => todayInManila(), []);
 
-  const questionsByType = useMemo(() => {
-    const map = new Map<string, FormQuestion[]>();
-    for (const q of questions) map.set(q.requestTypeId, [...(map.get(q.requestTypeId) ?? []), q]);
-    return map;
+  const { questionsByType, general } = useMemo(() => {
+    const byType = new Map<string, FormQuestion[]>();
+    const bySection = new Map<QuestionSection, FormQuestion[]>();
+    for (const q of questions) {
+      if (q.section) bySection.set(q.section, [...(bySection.get(q.section) ?? []), q]);
+      else byType.set(q.requestTypeId, [...(byType.get(q.requestTypeId) ?? []), q]);
+    }
+    return { questionsByType: byType, general: bySection };
   }, [questions]);
+  const generalQuestions = useMemo(() => questions.filter((q) => q.section), [questions]);
 
   // The rules depend on the chosen type, so build the schema at check time.
   const resolver = useCallback<Resolver<RequestFormValues>>(
     (values, context, options) =>
       zodResolver(
-        buildRequestSchema(
-          questionsByType.get(values.request_type_id) ?? [],
-          today,
-          edit?.values.date_needed,
-          edit?.values.first_draft_due || undefined,
-        ),
+        buildRequestSchema([...(questionsByType.get(values.request_type_id) ?? []), ...generalQuestions], today, {
+          keepDate: edit?.values.date_needed,
+          keepFirstDraft: edit?.values.first_draft_due || undefined,
+          tiers,
+          mapping,
+          requireAck: !edit,
+        }),
       )(values, context, options) as ReturnType<Resolver<RequestFormValues>>,
-    [questionsByType, today, edit?.values.date_needed, edit?.values.first_draft_due],
+    [questionsByType, generalQuestions, today, edit, tiers, mapping],
   );
 
   const {
@@ -94,6 +121,9 @@ export function NewRequestForm({
       is_deal: "" as never,
       deal_name: "",
       deal_size: "",
+      bu_head_name: "",
+      bu_head_email: "",
+      acknowledged: false,
       answers: {},
     },
   });
@@ -102,9 +132,22 @@ export function NewRequestForm({
   const typeId = watch("request_type_id");
   const approver = watch("final_approver");
   const isDeal = watch("is_deal") === "yes";
+  const answers = watch("answers");
+  const firstDraftDue = watch("first_draft_due");
+  const dateNeeded = watch("date_needed");
   const typeQuestions = questionsByType.get(typeId) ?? [];
   const typeName = requestTypes.find((t) => t.id === typeId)?.name;
   const answerErrors = errors.answers as Record<string, { message?: string }> | undefined;
+
+  // The estimated tier and RUSH, live (owner, Dec 14). The database works
+  // them out again when the request is saved.
+  const progress = { request_type_id: typeId, answers, first_draft_due: firstDraftDue, date_needed: dateNeeded };
+  const tier = estimatedTier(progress, questions, tiers, mapping);
+  const rush = requestIsRush(progress, questions, tiers, mapping, today);
+
+  const sectionQuestions = (section: QuestionSection) => (
+    <QuestionList questions={general.get(section) ?? []} control={control} errors={answerErrors} />
+  );
 
   const onSubmit = handleSubmit(
     async (values) => {
@@ -122,422 +165,619 @@ export function NewRequestForm({
   );
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate autoComplete="off" className="mx-auto max-w-3xl space-y-6">
-      {edit ? (
-        <UnsavedChangesGuard active={isDirty && !isSubmitting} onSave={() => formRef.current?.requestSubmit()} />
-      ) : (
-        <UnsavedChangesGuard
-          active={isDirty && !isSubmitting}
-          title="Leave this request?"
-          description="You haven't submitted your request yet. If you leave now, what you've filled in will be lost."
-          stayLabel="Continue filling out my request"
-          leaveLabel="Leave without submitting"
-        />
-      )}
-      {edit ? (
-        <div className="space-y-3">
+    <div className="mx-auto max-w-3xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-8">
+      <form ref={formRef} onSubmit={onSubmit} noValidate autoComplete="off" className="min-w-0 space-y-6">
+        {edit ? (
+          <UnsavedChangesGuard active={isDirty && !isSubmitting} onSave={() => formRef.current?.requestSubmit()} />
+        ) : (
+          <UnsavedChangesGuard
+            active={isDirty && !isSubmitting}
+            title="Leave this request?"
+            description="You haven't submitted your request yet. If you leave now, what you've filled in will be lost."
+            stayLabel="Continue filling out my request"
+            leaveLabel="Leave without submitting"
+          />
+        )}
+        {edit ? (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <p className="font-mono text-sm text-muted-foreground">{edit.code}</p>
+              <h1 className="text-2xl font-bold">Edit Request</h1>
+            </div>
+            <p className="rounded-xl border border-brand/20 bg-brand-soft/60 p-4 text-sm leading-relaxed">
+              You can edit your request until it is accepted by the reviewer. The type of design request can&apos;t be
+              changed. If you need a different type, please cancel this request and file a new design request.
+            </p>
+          </div>
+        ) : (
           <div className="space-y-1">
-            <p className="font-mono text-sm text-muted-foreground">{edit.code}</p>
-            <h1 className="text-2xl font-bold">Edit Request</h1>
+            <h1 className="text-2xl font-bold">New Design Request</h1>
+            <p className="text-muted-foreground">Marketing Design Request Form</p>
           </div>
-          <p className="rounded-xl border border-brand/20 bg-brand-soft/60 p-4 text-sm leading-relaxed">
-            You can edit your request until it is accepted by the reviewer. The type of design request can&apos;t be
-            changed. If you need a different type, please cancel this request and file a new design request.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold">New Design Request</h1>
-          <p className="text-muted-foreground">Marketing Design Request Form</p>
-        </div>
-      )}
+        )}
 
-      {!edit && (
-        <div className="space-y-3 rounded-xl border border-brand/20 bg-brand-soft/60 p-5 text-sm leading-relaxed">
-          <p className="font-medium">Welcome to the Marketing Team’s Design Request Form!</p>
-          <p>
-            Please allow us one working day to acknowledge receipt of your request. If you do not receive a response
-            within this time, please follow up with <span className="font-bold">Jerome Casupanan</span> via Google Chat
-            or email at{" "}
-            <a className="font-medium text-brand underline" href="mailto:jerome.casupanan@stratpoint.com">
-              jerome.casupanan@stratpoint.com
-            </a>
-            .
-          </p>
-          <p>
-            <span className="font-medium">Please note:</span> All requests are subject to review and approval.
-            Submission does not mean work has started. Your request will only be considered in progress once you receive
-            confirmation from one of our designers.
-          </p>
-          <p>Thank you!</p>
-          <div className="space-y-1 border-t border-brand/20 pt-3">
-            <p className="flex gap-2 font-medium">
-              <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
-              Please submit a separate request for each design type.
+        {!edit && (
+          <div className="space-y-3 rounded-xl border border-brand/20 bg-brand-soft/60 p-5 text-sm leading-relaxed">
+            <p className="font-medium">Welcome to the Marketing Team’s Design Request Form!</p>
+            <p>
+              Please allow us one working day to acknowledge receipt of your request. If you do not receive a response
+              within this time, please follow up with <span className="font-bold">Jerome Casupanan</span> via Google
+              Chat or email at{" "}
+              <a className="font-medium text-brand underline" href="mailto:jerome.casupanan@stratpoint.com">
+                jerome.casupanan@stratpoint.com
+              </a>
+              .
             </p>
-            <p className="flex gap-2 font-medium">
-              <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
-              <span>
-                Reminder: Please review our <SlaLink /> to set expectations for request turnaround times.
-              </span>
+            <p>
+              <span className="font-medium">Please note:</span> All requests are subject to review and approval.
+              Submission does not mean work has started. Your request will only be considered in progress once you
+              receive confirmation from one of our designers.
             </p>
+            <p>Thank you!</p>
+            <div className="space-y-1 border-t border-brand/20 pt-3">
+              <p className="flex gap-2 font-medium">
+                <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
+                Please submit a separate request for each design type.
+              </p>
+              <p className="flex gap-2 font-medium">
+                <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
+                Every field is required. Write N/A for anything that doesn&apos;t apply.
+              </p>
+              <p className="flex gap-2 font-medium">
+                <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
+                <span>
+                  Reminder: Please review our <SlaLink /> to set expectations for request turnaround times.
+                </span>
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>General Information</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Name" htmlFor="requester_name" required error={errors.requester_name?.message}>
-              <Input
-                id="requester_name"
-                autoComplete="name"
-                aria-invalid={!!errors.requester_name || undefined}
-                {...register("requester_name")}
-              />
-            </Field>
-            <Field label="Email" htmlFor="email" required>
-              <Input id="email" value={user.email} readOnly disabled />
-            </Field>
-          </div>
+        {/* On phones and tablets the checklist sits here, folded. */}
+        <ReadyChecklist className="lg:hidden" />
 
-          <Field label="Business Unit" htmlFor="team_id" required error={errors.team_id?.message}>
-            <Controller
-              control={control}
-              name="team_id"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="team_id" className="w-full" aria-invalid={!!errors.team_id || undefined}>
-                    <SelectValue placeholder="Select your business unit" />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {teams.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
-
-          <Field
-            label="Request Title"
-            htmlFor="title"
-            required
-            help='A short, descriptive title of your request (e.g. "Pitch Deck - GCash", "AICON Event Visual Identity", "Blog Launch: 5 Tips on How to Code")'
-            error={errors.title?.message}
-          >
-            <Input id="title" aria-invalid={!!errors.title || undefined} {...register("title")} />
-          </Field>
-
-          {/* Moved here from the specifications so every type asks it (owner, Oct 22). */}
-          <Field
-            label="Project Overview and Objective"
-            htmlFor="project_overview"
-            required
-            help={PROJECT_OVERVIEW_HELP}
-            error={errors.project_overview?.message}
-          >
-            <Textarea
-              id="project_overview"
-              rows={4}
-              aria-invalid={!!errors.project_overview || undefined}
-              {...register("project_overview")}
-            />
-          </Field>
-
-          {/* Two deadlines (owner, Nov 26): the First Draft Deadline, then
-              the Final Deadline (stored as date_needed), which keeps the SLA link. */}
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field
-              label="First Draft Deadline"
-              htmlFor="first_draft_due"
-              required
-              help={FIRST_DRAFT_HELP}
-              error={errors.first_draft_due?.message}
-            >
-              <Controller
-                control={control}
-                name="first_draft_due"
-                render={({ field }) => (
-                  <DateInput
-                    id="first_draft_due"
-                    value={field.value}
-                    onChange={field.onChange}
-                    invalid={!!errors.first_draft_due}
-                    today={today}
-                    latest={watch("date_needed") || undefined}
-                  />
-                )}
-              />
-            </Field>
-            <Field
-              label="Final Deadline"
-              htmlFor="date_needed"
-              required
-              help={
-                <>
-                  When designers deliver the completed output. Send any final feedback or revisions before this date;
-                  after it, the request is marked complete. Turnaround times: see our <SlaLink />.
-                </>
-              }
-              error={errors.date_needed?.message}
-            >
-              <Controller
-                control={control}
-                name="date_needed"
-                render={({ field }) => (
-                  <DateInput
-                    id="date_needed"
-                    value={field.value}
-                    onChange={field.onChange}
-                    invalid={!!errors.date_needed}
-                    today={today}
-                    earliest={watch("first_draft_due") || undefined}
-                  />
-                )}
-              />
-            </Field>
-          </div>
-
-          <Field
-            label="Final Approver of the Design"
-            htmlFor="final_approver"
-            required
-            error={errors.final_approver?.message}
-          >
-            <Controller
-              control={control}
-              name="final_approver"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="final_approver" className="w-full sm:w-80">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    <SelectItem value="myself">{FINAL_APPROVER.myself}</SelectItem>
-                    <SelectItem value="other">{FINAL_APPROVER.other}</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
-          {approver === "other" && (
-            <div className="grid gap-5 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2">
-              <Field label="Approver Name" htmlFor="approver_name" required error={errors.approver_name?.message}>
-                <Controller
-                  control={control}
-                  name="approver_name"
-                  render={({ field }) => (
-                    <ApproverNameInput
-                      id="approver_name"
-                      value={field.value}
-                      onChange={field.onChange}
-                      recent={recentApprovers}
-                      invalid={!!errors.approver_name}
-                      onPick={(a) => {
-                        const opts = { shouldDirty: true, shouldValidate: true };
-                        setValue("approver_name", a.name, opts);
-                        setValue("approver_email", a.email, opts);
-                      }}
-                    />
-                  )}
+        <Card>
+          <CardHeader>
+            <CardTitle>Requester and Approval</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Name" htmlFor="requester_name" required error={errors.requester_name?.message}>
+                <Input
+                  id="requester_name"
+                  autoComplete="name"
+                  aria-invalid={!!errors.requester_name || undefined}
+                  {...register("requester_name")}
                 />
               </Field>
-              <Field label="Approver Email" htmlFor="approver_email" required error={errors.approver_email?.message}>
-                <Input
-                  id="approver_email"
-                  type="email"
-                  aria-invalid={!!errors.approver_email || undefined}
-                  {...register("approver_email")}
-                />
+              <Field label="Email" htmlFor="email" required>
+                <Input id="email" value={user.email} readOnly disabled />
               </Field>
             </div>
-          )}
 
-          <div className="space-y-3">
-            <Field
-              label="Is this design request associated with a deal?"
-              htmlFor="is_deal"
-              required
-              help="Select Yes if this design supports an active sales deal or client opportunity (e.g. a proposal deck or pitch for a prospect). Add the deal name and its estimated size in Philippine pesos."
-              error={errors.is_deal?.message}
-            >
+            <Field label="Business Unit" htmlFor="team_id" required error={errors.team_id?.message}>
               <Controller
                 control={control}
-                name="is_deal"
+                name="team_id"
                 render={({ field }) => (
-                  <RadioGroup
-                    id="is_deal"
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    className="flex gap-6"
-                    aria-invalid={!!errors.is_deal || undefined}
-                  >
-                    {(["yes", "no"] as const).map((v) => (
-                      <div key={v} className="flex items-center gap-2">
-                        <RadioGroupItem id={`is_deal-${v}`} value={v} />
-                        <Label htmlFor={`is_deal-${v}`} className="font-normal">
-                          {v === "yes" ? "Yes" : "None"}
-                        </Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="team_id" className="w-full" aria-invalid={!!errors.team_id || undefined}>
+                      <SelectValue placeholder="Select your business unit" />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {teams.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               />
             </Field>
-            {isDeal && (
+
+            <Field
+              label="Final Approver of the Design"
+              htmlFor="final_approver"
+              required
+              help="The one person who signs off on the design. Feedback from other stakeholders must be gathered by you and given to us as one unified list."
+              error={errors.final_approver?.message}
+            >
+              <Controller
+                control={control}
+                name="final_approver"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="final_approver" className="w-full sm:w-80">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      <SelectItem value="myself">{FINAL_APPROVER.myself}</SelectItem>
+                      <SelectItem value="other">{FINAL_APPROVER.other}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            {approver === "other" && (
               <div className="grid gap-5 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2">
-                <Field label="Deal Name Associated" htmlFor="deal_name" required error={errors.deal_name?.message}>
-                  <Input id="deal_name" aria-invalid={!!errors.deal_name || undefined} {...register("deal_name")} />
-                </Field>
-                <Field
-                  label="Deal Size Associated (PHP)"
-                  htmlFor="deal_size"
-                  required
-                  error={errors.deal_size?.message}
-                >
+                <Field label="Approver Name" htmlFor="approver_name" required error={errors.approver_name?.message}>
                   <Controller
                     control={control}
-                    name="deal_size"
+                    name="approver_name"
                     render={({ field }) => (
-                      <div className="relative">
-                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
-                          ₱
-                        </span>
-                        <Input
-                          id="deal_size"
-                          inputMode="numeric"
-                          placeholder="1,250,000"
-                          className="pl-6"
-                          aria-invalid={!!errors.deal_size || undefined}
-                          value={field.value ? Number(field.value).toLocaleString("en-PH") : ""}
-                          onChange={(e) => field.onChange(digitsOnly(e.target.value).slice(0, 15))}
-                        />
-                      </div>
+                      <ApproverNameInput
+                        id="approver_name"
+                        value={field.value}
+                        onChange={field.onChange}
+                        recent={recentApprovers}
+                        invalid={!!errors.approver_name}
+                        onPick={(a) => {
+                          const opts = { shouldDirty: true, shouldValidate: true };
+                          setValue("approver_name", a.name, opts);
+                          setValue("approver_email", a.email, opts);
+                        }}
+                      />
                     )}
+                  />
+                </Field>
+                <Field label="Approver Email" htmlFor="approver_email" required error={errors.approver_email?.message}>
+                  <Input
+                    id="approver_email"
+                    type="email"
+                    aria-invalid={!!errors.approver_email || undefined}
+                    {...register("approver_email")}
                   />
                 </Field>
               </div>
             )}
-          </div>
-
-          <Field
-            label="Type of Design Request"
-            htmlFor="request_type_id"
-            required
-            error={errors.request_type_id?.message}
-          >
-            <Controller
-              control={control}
-              name="request_type_id"
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  disabled={!!edit}
-                  onValueChange={(v) => {
-                    field.onChange(v);
-                    clearErrors("answers");
-                  }}
-                >
-                  <SelectTrigger
-                    id="request_type_id"
-                    className="w-full"
-                    aria-invalid={!!errors.request_type_id || undefined}
-                  >
-                    <SelectValue placeholder="Select the type of design request" />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {requestTypes.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {/* The type can't change on an edit (owner, Oct 21). */}
-            {edit && (
-              <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
-                <InfoIcon className="mt-0.5 size-4 shrink-0" />
-                The type of design request can&apos;t be changed. To change it, please cancel this request and file a
-                new design request.
-              </p>
-            )}
-          </Field>
-        </CardContent>
-      </Card>
-
-      {typeName && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Request Specifications</CardTitle>
-            <CardDescription>{typeName}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {typeQuestions.map((q) => (
-              <Controller
-                key={q.id}
-                control={control}
-                name={`answers.${q.id}`}
-                render={({ field }) => (
-                  <DynamicQuestion
-                    question={q}
-                    value={field.value}
-                    onChange={field.onChange}
-                    error={answerErrors?.[q.id]?.message}
-                  />
-                )}
-              />
-            ))}
           </CardContent>
         </Card>
-      )}
 
-      {!edit && (
-        <div className="flex gap-3 rounded-xl border bg-background p-4 text-sm leading-relaxed">
-          <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
-          <p>
-            <span className="font-medium">Need to make changes after submitting?</span> You can edit your request
-            details anytime before the request is accepted by the reviewer. Just go to{" "}
-            <Link href="/my-requests" className="font-bold text-brand hover:underline">
-              Track My Request
-            </Link>
-            .
-          </p>
-        </div>
-      )}
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.overview}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <Field
+              label="Request Title"
+              htmlFor="title"
+              required
+              help='A short, descriptive title of your request (e.g. "Pitch Deck - GCash", "AICON Event Visual Identity", "Blog Launch: 5 Tips on How to Code")'
+              error={errors.title?.message}
+            >
+              <Input id="title" aria-invalid={!!errors.title || undefined} {...register("title")} />
+            </Field>
 
-      <div className="flex items-center justify-end gap-3">
-        <p className="text-sm text-muted-foreground">
-          <span className="text-destructive">*</span> Required
-        </p>
-        {edit && (
-          <Button asChild variant="outline" size="lg">
-            <Link href={`/my-requests/${edit.code}`}>Cancel</Link>
-          </Button>
+            <Field
+              label={PROJECT_OVERVIEW_LABEL}
+              htmlFor="project_overview"
+              required
+              help={PROJECT_OVERVIEW_HELP}
+              error={errors.project_overview?.message}
+            >
+              <Textarea
+                id="project_overview"
+                rows={4}
+                aria-invalid={!!errors.project_overview || undefined}
+                {...register("project_overview")}
+              />
+            </Field>
+
+            {sectionQuestions("overview")}
+
+            <div className="space-y-3">
+              <Field
+                label="Is this design request associated with a deal?"
+                htmlFor="is_deal"
+                required
+                help="Select Yes if this design supports an active sales deal or client opportunity (e.g. a proposal deck or pitch for a prospect). Add the deal name and its estimated size in Philippine pesos."
+                error={errors.is_deal?.message}
+              >
+                <Controller
+                  control={control}
+                  name="is_deal"
+                  render={({ field }) => (
+                    <RadioGroup
+                      id="is_deal"
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      className="flex gap-6"
+                      aria-invalid={!!errors.is_deal || undefined}
+                    >
+                      {(["yes", "no"] as const).map((v) => (
+                        <div key={v} className="flex items-center gap-2">
+                          <RadioGroupItem id={`is_deal-${v}`} value={v} />
+                          <Label htmlFor={`is_deal-${v}`} className="font-normal">
+                            {v === "yes" ? "Yes" : "None"}
+                          </Label>
+                        </div>
+                      ))}
+                    </RadioGroup>
+                  )}
+                />
+              </Field>
+              {isDeal && (
+                <div className="grid gap-5 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2">
+                  <Field label="Deal Name Associated" htmlFor="deal_name" required error={errors.deal_name?.message}>
+                    <Input id="deal_name" aria-invalid={!!errors.deal_name || undefined} {...register("deal_name")} />
+                  </Field>
+                  <Field
+                    label="Deal Size Associated (PHP)"
+                    htmlFor="deal_size"
+                    required
+                    error={errors.deal_size?.message}
+                  >
+                    <Controller
+                      control={control}
+                      name="deal_size"
+                      render={({ field }) => (
+                        <div className="relative">
+                          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
+                            ₱
+                          </span>
+                          <Input
+                            id="deal_size"
+                            inputMode="numeric"
+                            placeholder="1,250,000"
+                            className="pl-6"
+                            aria-invalid={!!errors.deal_size || undefined}
+                            value={field.value ? Number(field.value).toLocaleString("en-PH") : ""}
+                            onChange={(e) => field.onChange(digitsOnly(e.target.value).slice(0, 15))}
+                          />
+                        </div>
+                      )}
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Type of Design Request</CardTitle>
+            <CardDescription>
+              Select one type. Submit a separate request for each additional type, and one request per merchandise item.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Field
+              label="Type of Design Request"
+              htmlFor="request_type_id"
+              required
+              error={errors.request_type_id?.message}
+            >
+              <Controller
+                control={control}
+                name="request_type_id"
+                render={({ field }) => (
+                  <Select
+                    value={field.value}
+                    disabled={!!edit}
+                    onValueChange={(v) => {
+                      field.onChange(v);
+                      clearErrors("answers");
+                    }}
+                  >
+                    <SelectTrigger
+                      id="request_type_id"
+                      className="w-full"
+                      aria-invalid={!!errors.request_type_id || undefined}
+                    >
+                      <SelectValue placeholder="Select the type of design request" />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {requestTypes.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {/* The type can't change on an edit (owner, Oct 21). */}
+              {edit && (
+                <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+                  <InfoIcon className="mt-0.5 size-4 shrink-0" />
+                  The type of design request can&apos;t be changed. To change it, please cancel this request and file a
+                  new design request.
+                </p>
+              )}
+            </Field>
+          </CardContent>
+        </Card>
+
+        {typeName && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Request Specifications</CardTitle>
+              <CardDescription>{typeName}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <QuestionList questions={typeQuestions} control={control} errors={answerErrors} />
+            </CardContent>
+          </Card>
         )}
-        <Button
-          type="submit"
-          size="lg"
-          disabled={isSubmitting || (!!edit && !isDirty)}
-          title={edit && !isDirty ? "No changes to save yet" : undefined}
-        >
-          {edit ? (isSubmitting ? "Saving…" : "Save changes") : isSubmitting ? "Submitting…" : "Submit Request"}
-        </Button>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.audience}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">{sectionQuestions("audience")}</CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.common}</CardTitle>
+            <CardDescription>For every type of request.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">{sectionQuestions("common")}</CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.timeline}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <EstimatedTier tier={tier} tiers={tiers} />
+
+            {/* Two deadlines (owner, Nov 26): the First Draft Deadline, then
+                the Final Delivery Deadline (stored as date_needed), which keeps the SLA link. */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="First Draft Deadline"
+                htmlFor="first_draft_due"
+                required
+                help={FIRST_DRAFT_HELP}
+                error={errors.first_draft_due?.message}
+              >
+                <Controller
+                  control={control}
+                  name="first_draft_due"
+                  render={({ field }) => (
+                    <DateInput
+                      id="first_draft_due"
+                      value={field.value}
+                      onChange={field.onChange}
+                      invalid={!!errors.first_draft_due}
+                      today={today}
+                      latest={dateNeeded || undefined}
+                    />
+                  )}
+                />
+              </Field>
+              <Field
+                label="Final Delivery Deadline"
+                htmlFor="date_needed"
+                required
+                help={
+                  <>
+                    When designers deliver the completed output. Send any final feedback or revisions before this date;
+                    after it, the request is marked complete. Turnaround times: see our <SlaLink />.
+                  </>
+                }
+                error={errors.date_needed?.message}
+              >
+                <Controller
+                  control={control}
+                  name="date_needed"
+                  render={({ field }) => (
+                    <DateInput
+                      id="date_needed"
+                      value={field.value}
+                      onChange={field.onChange}
+                      invalid={!!errors.date_needed}
+                      today={today}
+                      earliest={firstDraftDue || undefined}
+                    />
+                  )}
+                />
+              </Field>
+            </div>
+
+            {rush && tier && (
+              <div className="space-y-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-700 dark:bg-amber-950/40">
+                <div className="flex gap-2.5">
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="space-y-1.5 leading-relaxed">
+                    <p className="font-semibold">This will be a RUSH request</p>
+                    <p>
+                      Your deadlines are shorter than the usual turnaround for {tierLabel(tier)} (1st draft in{" "}
+                      {tier.first_draft_days} and final delivery in {tier.final_days} working days).
+                    </p>
+                    <p>{RUSH_NOTE} You can still submit it.</p>
+                  </div>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="BU Head Name" htmlFor="bu_head_name" required error={errors.bu_head_name?.message}>
+                    <Input
+                      id="bu_head_name"
+                      className="bg-background"
+                      aria-invalid={!!errors.bu_head_name || undefined}
+                      {...register("bu_head_name")}
+                    />
+                  </Field>
+                  <Field label="BU Head Email" htmlFor="bu_head_email" required error={errors.bu_head_email?.message}>
+                    <Input
+                      id="bu_head_email"
+                      type="email"
+                      className="bg-background"
+                      aria-invalid={!!errors.bu_head_email || undefined}
+                      {...register("bu_head_email")}
+                    />
+                  </Field>
+                </div>
+              </div>
+            )}
+
+            {sectionQuestions("timeline")}
+
+            <p className="flex gap-2 text-sm text-muted-foreground">
+              <InfoIcon className="mt-0.5 size-4 shrink-0" />
+              The turnaround clock starts once your request is complete and accepted by the team.
+            </p>
+          </CardContent>
+        </Card>
+
+        {!edit && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Requester Acknowledgement</CardTitle>
+              <CardDescription>
+                By submitting this request, I confirm that I have read and agree to the following.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm leading-relaxed">
+              <ol className="list-decimal space-y-2 pl-5">
+                <li>
+                  <span className="font-medium">Consolidated feedback.</span> All feedback is combined into one unified
+                  list per stage. I gather input from all stakeholders before sending.
+                </li>
+                <li>
+                  <span className="font-medium">Revision cap.</span> My request includes the maximum number of revision
+                  rounds for its tier (see the tier table under Timeline). Further revisions need a new request and
+                  re-enter the queue.
+                </li>
+                <li>
+                  <span className="font-medium">Scope.</span> Additional items beyond this request need a separate
+                  request. Copy revisions of more than 20% restart the SLA timer for standard campaign items. For decks,
+                  expansion of more than 5 slides triggers re-estimation.
+                </li>
+                <li>
+                  <span className="font-medium">Follow-ups and auto-closure.</span> If I do not respond after two
+                  follow-ups from the designer, the request is considered complete. Late feedback requires a new
+                  submission.
+                </li>
+                <li>
+                  <span className="font-medium">Centralized record.</span> All communications, links and sign-offs are
+                  logged in the Creative Hub.
+                </li>
+              </ol>
+              <div className="space-y-2">
+                <Controller
+                  control={control}
+                  name="acknowledged"
+                  render={({ field }) => (
+                    <div className="flex items-start gap-2.5">
+                      <Checkbox
+                        id="acknowledged"
+                        checked={field.value}
+                        onCheckedChange={(on) => field.onChange(on === true)}
+                        aria-invalid={!!errors.acknowledged || undefined}
+                        className="mt-0.5"
+                      />
+                      <Label htmlFor="acknowledged" className="leading-snug">
+                        I have read and agree to the above.
+                        <span className="text-destructive" aria-hidden>
+                          {" "}
+                          *
+                        </span>
+                      </Label>
+                    </div>
+                  )}
+                />
+                {errors.acknowledged && <p className="text-sm text-destructive">{errors.acknowledged.message}</p>}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {!edit && (
+          <div className="flex gap-3 rounded-xl border bg-background p-4 text-sm leading-relaxed">
+            <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+            <p>
+              <span className="font-medium">Need to make changes after submitting?</span> You can edit your request
+              details anytime before the request is accepted by the reviewer. Just go to{" "}
+              <Link href="/my-requests" className="font-bold text-brand hover:underline">
+                Track My Request
+              </Link>
+              .
+            </p>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-3">
+          <p className="text-sm text-muted-foreground">
+            <span className="text-destructive">*</span> Required
+          </p>
+          {edit && (
+            <Button asChild variant="outline" size="lg">
+              <Link href={`/my-requests/${edit.code}`}>Cancel</Link>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isSubmitting || (!!edit && !isDirty)}
+            title={edit && !isDirty ? "No changes to save yet" : undefined}
+          >
+            {edit ? (isSubmitting ? "Saving…" : "Save changes") : isSubmitting ? "Submitting…" : "Submit Request"}
+          </Button>
+        </div>
+      </form>
+
+      {/* On wide screens the checklist stays beside the form, open. */}
+      <aside className="sticky top-20 hidden lg:block">
+        <ReadyChecklist open />
+      </aside>
+    </div>
+  );
+}
+
+// Questions from form_questions (a type's or a general section's).
+function QuestionList({
+  questions,
+  control,
+  errors,
+}: {
+  questions: FormQuestion[];
+  control: Control<RequestFormValues>;
+  errors?: Record<string, { message?: string }>;
+}) {
+  return questions.map((q) => (
+    <Controller
+      key={q.id}
+      control={control}
+      name={`answers.${q.id}`}
+      render={({ field }) => (
+        <DynamicQuestion question={q} value={field.value} onChange={field.onChange} error={errors?.[q.id]?.message} />
+      )}
+    />
+  ));
+}
+
+// The tier the form estimates from the type and Output Needed answer, with
+// the ⓘ tier table. The team confirms the tier on Accept.
+function EstimatedTier({ tier, tiers }: { tier: Tier | undefined; tiers: Tier[] }) {
+  return (
+    <div className="space-y-1 rounded-lg border bg-muted/40 p-4 text-sm">
+      <div className="flex items-center gap-1">
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Estimated tier</p>
+        <TierGuide tiers={tiers} />
       </div>
-    </form>
+      {tier ? (
+        <>
+          <p className="font-medium">{tierLabel(tier)}</p>
+          <p className="text-muted-foreground">
+            Usually 1st draft in {tier.first_draft_days} and final delivery in {tier.final_days} working days, with up
+            to {tier.revision_rounds} revision round{tier.revision_rounds === 1 ? "" : "s"}. The team confirms the tier
+            when it accepts your request.
+          </p>
+        </>
+      ) : (
+        <p className="text-muted-foreground">
+          Choose the type of design request and its output needed to see the estimated tier.
+        </p>
+      )}
+    </div>
   );
 }
 
 // A date picker for the deadlines: no past dates, and the First Draft
-// Deadline can't be after the Final Deadline (and the other way round).
+// Deadline can't be after the Final Delivery Deadline (and the other way round).
 function DateInput({
   id,
   value,

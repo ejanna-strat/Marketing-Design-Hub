@@ -27,7 +27,7 @@ export function N1Reminder(p: {
         { label: "Requested by", value: p.requesterName },
         { label: "Team", value: p.team },
         ...(p.firstDraftDue ? [{ label: "First draft deadline", value: p.firstDraftDue }] : []),
-        { label: "Final deadline", value: p.dateNeeded },
+        { label: "Final delivery deadline", value: p.dateNeeded },
         { label: "Waiting since", value: p.waitingSince },
       ]}
       button={{ text: "View New Design Request", href: p.url }}

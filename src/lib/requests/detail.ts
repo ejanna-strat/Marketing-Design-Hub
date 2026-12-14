@@ -7,10 +7,11 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 const DETAIL_COLUMNS = `
   *,
   request_type:request_types(name),
+  tier_info:tiers(name),
   team:teams(name),
   request_designers(designer_id, response, responded_at, added_at, designer:designers(display_name, email)),
   feedback(process_rating, output_rating, comments, submitted_at),
-  answers:request_answers(id, question_id, question_label_snapshot, value, question:form_questions(sort_order))
+  answers:request_answers(id, question_id, question_label_snapshot, value, question:form_questions(sort_order, section))
 `;
 
 // One request with its answers (in form order). Row Level Security decides

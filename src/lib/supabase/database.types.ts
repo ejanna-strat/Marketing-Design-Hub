@@ -315,6 +315,7 @@ export type Database = {
           options: Json;
           request_type_id: string | null;
           required: boolean;
+          section: string | null;
           sort_order: number;
         };
         Insert: {
@@ -328,6 +329,7 @@ export type Database = {
           options?: Json;
           request_type_id?: string | null;
           required?: boolean;
+          section?: string | null;
           sort_order?: number;
         };
         Update: {
@@ -341,6 +343,7 @@ export type Database = {
           options?: Json;
           request_type_id?: string | null;
           required?: boolean;
+          section?: string | null;
           sort_order?: number;
         };
         Relationships: [
@@ -552,6 +555,11 @@ export type Database = {
       requests: {
         Row: {
           accepted_notice_at: string | null;
+          acknowledged_at: string | null;
+          bu_head_email: string | null;
+          bu_head_name: string | null;
+          is_rush: boolean;
+          tier: number | null;
           assigned_designer_id: string | null;
           cancel_reason: string | null;
           cancelled_by: string | null;
@@ -600,6 +608,11 @@ export type Database = {
         };
         Insert: {
           accepted_notice_at?: string | null;
+          acknowledged_at?: string | null;
+          bu_head_email?: string | null;
+          bu_head_name?: string | null;
+          is_rush?: boolean;
+          tier?: number | null;
           assigned_designer_id?: string | null;
           cancel_reason?: string | null;
           cancelled_by?: string | null;
@@ -648,6 +661,11 @@ export type Database = {
         };
         Update: {
           accepted_notice_at?: string | null;
+          acknowledged_at?: string | null;
+          bu_head_email?: string | null;
+          bu_head_name?: string | null;
+          is_rush?: boolean;
+          tier?: number | null;
           assigned_designer_id?: string | null;
           cancel_reason?: string | null;
           cancelled_by?: string | null;
@@ -723,7 +741,89 @@ export type Database = {
             referencedRelation: "teams";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "requests_tier_fkey";
+            columns: ["tier"];
+            isOneToOne: false;
+            referencedRelation: "tiers";
+            referencedColumns: ["id"];
+          },
         ];
+      };
+      tier_mapping: {
+        Row: {
+          option: string;
+          request_type_id: string;
+          tier: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          option?: string;
+          request_type_id: string;
+          tier: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          option?: string;
+          request_type_id?: string;
+          tier?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tier_mapping_request_type_id_fkey";
+            columns: ["request_type_id"];
+            isOneToOne: false;
+            referencedRelation: "request_types";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tier_mapping_tier_fkey";
+            columns: ["tier"];
+            isOneToOne: false;
+            referencedRelation: "tiers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      tiers: {
+        Row: {
+          deliverables: string;
+          final_days: number;
+          first_draft_days: number;
+          id: number;
+          name: string;
+          revision_rounds: number;
+          updated_at: string;
+          updated_by: string | null;
+          wip_points: number;
+        };
+        Insert: {
+          deliverables?: string;
+          final_days: number;
+          first_draft_days: number;
+          id: number;
+          name: string;
+          revision_rounds: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          wip_points: number;
+        };
+        Update: {
+          deliverables?: string;
+          final_days?: number;
+          first_draft_days?: number;
+          id?: number;
+          name?: string;
+          revision_rounds?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          wip_points?: number;
+        };
+        Relationships: [];
       };
       team_members: {
         Row: {
@@ -811,7 +911,11 @@ export type Database = {
         Args: { r: Database["public"]["Enums"]["app_role"] };
         Returns: boolean;
       };
+      can_edit_tiers: { Args: never; Returns: boolean };
+      estimate_tier: { Args: { p_output: string; p_type: string }; Returns: number };
+      is_rush_for: { Args: { p_final: string; p_first: string; p_tier: number }; Returns: boolean };
       keep_alive: { Args: never; Returns: string };
+      working_days_until: { Args: { p_date: string }; Returns: number };
       keep_on_hold: { Args: { p_request_id: string }; Returns: Json };
       log_archive_export: { Args: { p_count: number; p_year: number }; Returns: undefined };
       resume_request: { Args: { p_request_id: string }; Returns: Json };

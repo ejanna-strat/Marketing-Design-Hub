@@ -14,7 +14,8 @@ import {
   notifyReassigned,
   notifyReturned,
 } from "@/lib/email/notifications";
-import { buildAnswersSchema, QUESTION_COLUMNS, toAnswersPayload, toFormQuestion } from "@/lib/requests/schema";
+import { loadFormQuestions } from "@/lib/requests/form-data";
+import { buildAnswersSchema, toAnswersPayload } from "@/lib/requests/schema";
 import { adminOnly, reviewStage } from "@/lib/statuses";
 import { Constants } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -56,8 +57,8 @@ const patchSchema = z
     project_overview: z
       .string()
       .trim()
-      .min(1, "Please answer: Project Overview and Objective")
-      .max(5000, "Please keep the Project Overview and Objective under 5,000 characters."),
+      .min(1, "Please answer: Project Overview and Background")
+      .max(5000, "Please keep the Project Overview and Background under 5,000 characters."),
     requester_name: z.string().trim().min(1, "Please enter the requester's name.").max(200),
     team_id: z.uuid("Please choose a business unit."),
     final_approver_name: z.string().trim().min(1, "Please enter the approver's name.").max(200),
@@ -165,14 +166,10 @@ export async function updateSpecifications(requestId: string, answers: unknown):
     .maybeSingle();
   if (!request) return { ok: false, error: "Request not found." };
 
-  const { data: rows } = await supabase
-    .from("form_questions")
-    .select(QUESTION_COLUMNS)
-    .eq("request_type_id", request.request_type_id)
-    .eq("active", true)
-    .order("sort_order");
-  const questions = (rows ?? []).map(toFormQuestion);
-  const parsed = buildAnswersSchema(questions).safeParse({ answers });
+  // The type's questions and the general ones (owner, Dec 14); staff edits
+  // don't require answers, since older requests don't have the newer questions.
+  const questions = await loadFormQuestions(supabase, request.request_type_id);
+  const parsed = buildAnswersSchema(questions, { required: false }).safeParse({ answers });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the answers." };
 
   const { error } = await supabase.rpc("update_request_specs", {
