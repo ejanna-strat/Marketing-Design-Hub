@@ -268,9 +268,9 @@ export async function notifyForReview(requestId: string, appUrl: string, stage: 
 const REMIND_STATUSES = ["new_request", ...OPEN_WORK_STATUSES] as const;
 
 // N10 — run every weekday at 8AM (Manila) by Vercel Cron. Sends once per
-// request and Final Deadline (Date Needed) to Lead Designers, "Copy me on Lead Designer
+// request and Final Delivery Deadline (Date Needed) to Lead Designers, "Copy me on Lead Designer
 // emails" members (owner, Oct 30) + every designer on it (Nov 12), for requests due
-// within the next 3 days (so weekends aren't skipped). A changed Final Deadline
+// within the next 3 days (so weekends aren't skipped). A changed Final Delivery Deadline
 // gets its own reminder.
 export async function sendDueReminders(appUrl: string) {
   const today = todayInManila();

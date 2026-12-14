@@ -581,9 +581,9 @@ export function LinkEditor({
   );
 }
 
-// Quick date editors on the request page's Pipeline section: Final Deadline
+// Quick date editors on the request page's Pipeline section: Final Delivery Deadline
 // (`date_needed`) and First Draft Deadline (owner, Nov 26). The First Draft
-// Deadline can't be after the Final Deadline (the database checks too).
+// Deadline can't be after the Final Delivery Deadline (the database checks too).
 export function DateNeededEditor({
   requestId,
   value,
@@ -597,7 +597,7 @@ export function DateNeededEditor({
     <DateFieldEditor
       requestId={requestId}
       value={value}
-      label="Final Deadline"
+      label="Final Delivery Deadline"
       onPick={(next) => ({ date_needed: next })}
       disabled={firstDraftDue ? { before: parseISO(firstDraftDue) } : undefined}
     />
@@ -720,7 +720,7 @@ export type GeneralInfo = {
 };
 
 // Edit the request's title and General Information (any Marketing team
-// member), including the Final Deadline (owner, Oct 22) and First Draft
+// member), including the Final Delivery Deadline (owner, Oct 22) and First Draft
 // Deadline (Nov 26); both also keep quick editors in the Pipeline section.
 export function GeneralInfoEditor({
   requestId,
@@ -754,7 +754,7 @@ export function GeneralInfoEditor({
     if (form.title.trim() !== value.title) patch.title = form.title;
     if (form.projectOverview.trim() !== value.projectOverview) {
       if (!form.projectOverview.trim()) {
-        toast.error("Please answer: Project Overview and Objective");
+        toast.error("Please answer: Project Overview and Background");
         return;
       }
       patch.project_overview = form.projectOverview;
@@ -762,7 +762,7 @@ export function GeneralInfoEditor({
     if (form.requesterName.trim() !== value.requesterName) patch.requester_name = form.requesterName;
     if (form.teamId !== value.teamId) patch.team_id = form.teamId;
     if (form.firstDraftDue && form.firstDraftDue > form.dateNeeded) {
-      toast.error("The First Draft Deadline must be on or before the Final Deadline.");
+      toast.error("The First Draft Deadline must be on or before the Final Delivery Deadline.");
       return;
     }
     if (form.dateNeeded !== value.dateNeeded) patch.date_needed = form.dateNeeded;
@@ -840,7 +840,7 @@ export function GeneralInfoEditor({
               <Input id="gi-title" value={form.title} onChange={set("title")} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="gi-overview">Project Overview and Objective</Label>
+              <Label htmlFor="gi-overview">Project Overview and Background</Label>
               <Textarea id="gi-overview" rows={4} value={form.projectOverview} onChange={set("projectOverview")} />
             </div>
             <div className="space-y-2">
@@ -873,7 +873,7 @@ export function GeneralInfoEditor({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="gi-date">Final Deadline</Label>
+                <Label htmlFor="gi-date">Final Delivery Deadline</Label>
                 <DatePickerField
                   id="gi-date"
                   value={form.dateNeeded}

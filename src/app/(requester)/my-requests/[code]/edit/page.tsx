@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { canRequesterEdit, getRequestByCode } from "@/lib/requests/detail";
-import { type AnswerValue, QUESTION_COLUMNS, toFormQuestion } from "@/lib/requests/schema";
+import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import type { AnswerValue } from "@/lib/requests/schema";
 import { recentApprovers } from "@/lib/requests/recent-approvers";
 import { createClient } from "@/lib/supabase/server";
 import { NewRequestForm } from "../../../requests/new/NewRequestForm";
@@ -15,18 +16,14 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
   if (!request) notFound();
   if (!canRequesterEdit(request)) redirect(`/my-requests/${request.request_code}`);
 
-  const [teams, types, questions, approvers] = await Promise.all([
+  const [teams, types, questions, tierData, approvers] = await Promise.all([
     supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
     supabase.from("request_types").select("id, name").order("sort_order"),
-    supabase
-      .from("form_questions")
-      .select(QUESTION_COLUMNS)
-      .eq("request_type_id", request.request_type_id)
-      .eq("active", true)
-      .order("sort_order"),
+    loadFormQuestions(supabase, request.request_type_id),
+    loadTierData(supabase),
     recentApprovers(supabase, user.id, user.email),
   ]);
-  const error = teams.error ?? types.error ?? questions.error;
+  const error = teams.error ?? types.error;
   if (error) throw new Error(error.message);
 
   const answers: Record<string, AnswerValue> = {};
@@ -43,7 +40,9 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
       user={{ name: request.requester_name, email: request.requester_email, teamId: request.team_id }}
       teams={teams.data ?? []}
       requestTypes={(types.data ?? []).filter((t) => t.id === request.request_type_id)}
-      questions={(questions.data ?? []).map(toFormQuestion)}
+      questions={questions}
+      tiers={tierData.tiers}
+      mapping={tierData.mapping}
       recentApprovers={approvers}
       edit={{
         requestId: request.id,
@@ -62,6 +61,9 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
           deal_name: request.deal_name ?? "",
           deal_size: request.deal_size === null ? "" : String(request.deal_size),
           project_overview: request.project_overview ?? "",
+          bu_head_name: request.bu_head_name ?? "",
+          bu_head_email: request.bu_head_email ?? "",
+          acknowledged: true,
           answers,
         },
       }}

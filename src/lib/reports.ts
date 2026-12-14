@@ -106,7 +106,7 @@ export function reportCsv(a: Analytics, period: string, opts: { byMonth: boolean
     ["Average turnaround to the 1st draft (working days)", avgDays(t.avgFirstDraft)],
     ["Average turnaround to completed (working days)", avgDays(t.avgTurnaround)],
     ["1st drafts sent on time", pct(t.firstOnTime, t.firstOnTimeOf)],
-    ["Completed by the Final Deadline", pct(t.finalOnTime, t.finalOnTimeOf)],
+    ["Completed by the Final Delivery Deadline", pct(t.finalOnTime, t.finalOnTimeOf)],
     ["Review: 1st draft to completed (working days)", avgDays(t.avgReviewDays)],
     ["Review: waiting on the requester (working days)", avgDays(t.avgRequesterDays)],
     ["Review: with the designer (working days)", avgDays(t.avgDesignerDays)],

@@ -7,7 +7,8 @@ import { getAppUrl } from "@/lib/app-url";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { notifyNewRequest } from "@/lib/email/notifications";
-import { buildRequestSchema, QUESTION_COLUMNS, toFormQuestion, toSubmitPayload } from "@/lib/requests/schema";
+import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 
 // Checks the form again on the server (never trust the browser), then saves
@@ -19,16 +20,15 @@ export async function submitRequest(values: unknown): Promise<{ error: string }>
   const typeId = z.object({ request_type_id: z.uuid() }).safeParse(values);
   if (!typeId.success) return { error: "Please choose a type of design request." };
 
-  const { data: rows, error: questionsError } = await supabase
-    .from("form_questions")
-    .select(QUESTION_COLUMNS)
-    .eq("request_type_id", typeId.data.request_type_id)
-    .eq("active", true)
-    .order("sort_order");
-  if (questionsError) return { error: "We couldn't load the form. Please try again." };
-  const questions = rows.map(toFormQuestion);
+  let loaded;
+  try {
+    loaded = await Promise.all([loadFormQuestions(supabase, typeId.data.request_type_id), loadTierData(supabase)]);
+  } catch {
+    return { error: "We couldn't load the form. Please try again." };
+  }
+  const [questions, { tiers, mapping }] = loaded;
 
-  const parsed = buildRequestSchema(questions, todayInManila()).safeParse(values);
+  const parsed = buildRequestSchema(questions, todayInManila(), { tiers, mapping, requireAck: true }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
 
   const { data, error } = await supabase.rpc("submit_request", {

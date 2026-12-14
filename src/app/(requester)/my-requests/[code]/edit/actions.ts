@@ -5,7 +5,8 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { canRequesterEdit } from "@/lib/requests/detail";
-import { buildRequestSchema, QUESTION_COLUMNS, toFormQuestion, toSubmitPayload } from "@/lib/requests/schema";
+import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 
 // Saves the requester's changes to their own request, while it is not yet
@@ -26,21 +27,20 @@ export async function updateMyRequest(requestId: string, values: unknown): Promi
     return { error: "This request has already been accepted, so it can no longer be edited." };
   }
 
-  const { data: rows, error: questionsError } = await supabase
-    .from("form_questions")
-    .select(QUESTION_COLUMNS)
-    .eq("request_type_id", request.request_type_id)
-    .eq("active", true)
-    .order("sort_order");
-  if (questionsError) return { error: "We couldn't load the form. Please try again." };
-  const questions = rows.map(toFormQuestion);
+  let loaded;
+  try {
+    loaded = await Promise.all([loadFormQuestions(supabase, request.request_type_id), loadTierData(supabase)]);
+  } catch {
+    return { error: "We couldn't load the form. Please try again." };
+  }
+  const [questions, { tiers, mapping }] = loaded;
 
-  const parsed = buildRequestSchema(
-    questions,
-    todayInManila(),
-    request.date_needed,
-    request.first_draft_due ?? undefined,
-  ).safeParse(values);
+  const parsed = buildRequestSchema(questions, todayInManila(), {
+    keepDate: request.date_needed,
+    keepFirstDraft: request.first_draft_due ?? undefined,
+    tiers,
+    mapping,
+  }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
   if (parsed.data.request_type_id !== request.request_type_id) {
     return { error: "The type of request can't be changed. Please submit a new request instead." };
