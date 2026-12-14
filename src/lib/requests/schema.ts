@@ -81,11 +81,13 @@ export type RequestSchemaOptions = {
   mapping?: TierMapping[];
   // New requests: the Requester Acknowledgement must be ticked.
   requireAck?: boolean;
+  // Business units whose rush requests need no BU Head (Marketing, owner Dec 14).
+  marketingTeamIds?: string[];
 };
 
 // `questions`: the chosen type's questions plus the general ones.
 export function buildRequestSchema(questions: FormQuestion[], today: string, options: RequestSchemaOptions = {}) {
-  const { keepDate, keepFirstDraft, tiers = [], mapping = [], requireAck = false } = options;
+  const { keepDate, keepFirstDraft, tiers = [], mapping = [], requireAck = false, marketingTeamIds = [] } = options;
   return z
     .object({
       requester_name: z.string().trim().min(1, "Please enter your name.").max(200),
@@ -140,7 +142,7 @@ export function buildRequestSchema(questions: FormQuestion[], today: string, opt
           message: "Please read and tick the acknowledgement before submitting.",
         });
       }
-      if (requestIsRush(v, questions, tiers, mapping, today)) {
+      if (requestIsRush(v, questions, tiers, mapping, today) && !marketingTeamIds.includes(v.team_id)) {
         if (!v.bu_head_name) {
           ctx.addIssue({ code: "custom", path: ["bu_head_name"], message: "Please enter the BU Head's name." });
         }

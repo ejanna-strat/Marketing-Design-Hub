@@ -7,7 +7,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { notifyNewRequest } from "@/lib/email/notifications";
-import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import { loadFormQuestions, loadMarketingTeamIds, loadTierData } from "@/lib/requests/form-data";
 import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,13 +22,22 @@ export async function submitRequest(values: unknown): Promise<{ error: string }>
 
   let loaded;
   try {
-    loaded = await Promise.all([loadFormQuestions(supabase, typeId.data.request_type_id), loadTierData(supabase)]);
+    loaded = await Promise.all([
+      loadFormQuestions(supabase, typeId.data.request_type_id),
+      loadTierData(supabase),
+      loadMarketingTeamIds(supabase),
+    ]);
   } catch {
     return { error: "We couldn't load the form. Please try again." };
   }
-  const [questions, { tiers, mapping }] = loaded;
+  const [questions, { tiers, mapping }, marketingTeamIds] = loaded;
 
-  const parsed = buildRequestSchema(questions, todayInManila(), { tiers, mapping, requireAck: true }).safeParse(values);
+  const parsed = buildRequestSchema(questions, todayInManila(), {
+    tiers,
+    mapping,
+    requireAck: true,
+    marketingTeamIds,
+  }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
 
   const { data, error } = await supabase.rpc("submit_request", {
