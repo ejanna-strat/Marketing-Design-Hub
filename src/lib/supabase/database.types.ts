@@ -270,6 +270,39 @@ export type Database = {
           },
         ];
       };
+      form_fixed_fields: {
+        Row: {
+          help_text: string | null;
+          key: string;
+          label: string;
+          options: Json;
+          section: string;
+          sort_order: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          help_text?: string | null;
+          key: string;
+          label: string;
+          options?: Json;
+          section: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          help_text?: string | null;
+          key?: string;
+          label?: string;
+          options?: Json;
+          section?: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       form_questions: {
         Row: {
           active: boolean;

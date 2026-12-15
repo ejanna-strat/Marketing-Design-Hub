@@ -23,16 +23,14 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { links } from "@/config/links";
+import { FaqAnswer, FaqInlineText } from "@/components/FaqAnswer";
+import type { FixedFields, FixedKey } from "@/lib/requests/fixed-fields";
 import { formatDate, todayInManila } from "@/lib/dates";
 import { digitsOnly } from "@/lib/money";
 import {
   buildRequestSchema,
   estimatedTier,
-  FINAL_APPROVER,
-  FIRST_DRAFT_HELP,
   type FormQuestion,
-  PROJECT_OVERVIEW_HELP,
-  PROJECT_OVERVIEW_LABEL,
   type QuestionSection,
   type RequestFormValues,
   requestIsRush,
@@ -55,6 +53,7 @@ export function NewRequestForm({
   questions,
   tiers,
   mapping,
+  fixed,
   edit,
   recentApprovers = [],
 }: {
@@ -65,11 +64,14 @@ export function NewRequestForm({
   questions: FormQuestion[];
   tiers: Tier[];
   mapping: TierMapping[];
+  // The fixed fields' wording (Hub settings → Request form, owner Dec 15).
+  fixed: FixedFields;
   edit?: { requestId: string; code: string; values: RequestFormValues };
   // The requester's last 5 approvers, suggested under Approver Name.
   recentApprovers?: Approver[];
 }) {
   const today = useMemo(() => todayInManila(), []);
+  const help = (key: FixedKey) => (fixed[key].help ? <FaqInlineText text={fixed[key].help!} /> : undefined);
 
   const { questionsByType, general } = useMemo(() => {
     const byType = new Map<string, FormQuestion[]>();
@@ -247,7 +249,13 @@ export function NewRequestForm({
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Name" htmlFor="requester_name" required error={errors.requester_name?.message}>
+              <Field
+                label={fixed.requester_name.label}
+                help={help("requester_name")}
+                htmlFor="requester_name"
+                required
+                error={errors.requester_name?.message}
+              >
                 <Input
                   id="requester_name"
                   autoComplete="name"
@@ -255,12 +263,18 @@ export function NewRequestForm({
                   {...register("requester_name")}
                 />
               </Field>
-              <Field label="Email" htmlFor="email" required>
+              <Field label={fixed.email.label} help={help("email")} htmlFor="email" required>
                 <Input id="email" value={user.email} readOnly disabled />
               </Field>
             </div>
 
-            <Field label="Business Unit" htmlFor="team_id" required error={errors.team_id?.message}>
+            <Field
+              label={fixed.team_id.label}
+              help={help("team_id")}
+              htmlFor="team_id"
+              required
+              error={errors.team_id?.message}
+            >
               <Controller
                 control={control}
                 name="team_id"
@@ -282,10 +296,10 @@ export function NewRequestForm({
             </Field>
 
             <Field
-              label="Final Approver of the Design"
+              label={fixed.final_approver.label}
               htmlFor="final_approver"
               required
-              help="The one person who signs off on the design. Feedback from other stakeholders must be gathered by you and given to us as one unified list."
+              help={help("final_approver")}
               error={errors.final_approver?.message}
             >
               <Controller
@@ -297,8 +311,8 @@ export function NewRequestForm({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent position="popper">
-                      <SelectItem value="myself">{FINAL_APPROVER.myself}</SelectItem>
-                      <SelectItem value="other">{FINAL_APPROVER.other}</SelectItem>
+                      <SelectItem value="myself">{fixed.final_approver.options.myself}</SelectItem>
+                      <SelectItem value="other">{fixed.final_approver.options.other}</SelectItem>
                     </SelectContent>
                   </Select>
                 )}
@@ -306,7 +320,13 @@ export function NewRequestForm({
             </Field>
             {approver === "other" && (
               <div className="grid gap-5 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2">
-                <Field label="Approver Name" htmlFor="approver_name" required error={errors.approver_name?.message}>
+                <Field
+                  label={fixed.approver_name.label}
+                  help={help("approver_name")}
+                  htmlFor="approver_name"
+                  required
+                  error={errors.approver_name?.message}
+                >
                   <Controller
                     control={control}
                     name="approver_name"
@@ -326,7 +346,13 @@ export function NewRequestForm({
                     )}
                   />
                 </Field>
-                <Field label="Approver Email" htmlFor="approver_email" required error={errors.approver_email?.message}>
+                <Field
+                  label={fixed.approver_email.label}
+                  help={help("approver_email")}
+                  htmlFor="approver_email"
+                  required
+                  error={errors.approver_email?.message}
+                >
                   <Input
                     id="approver_email"
                     type="email"
@@ -345,20 +371,20 @@ export function NewRequestForm({
           </CardHeader>
           <CardContent className="space-y-5">
             <Field
-              label="Request Title"
+              label={fixed.title.label}
               htmlFor="title"
               required
-              help='A short, descriptive title of your request (e.g. "Pitch Deck - GCash", "AICON Event Visual Identity", "Blog Launch: 5 Tips on How to Code")'
+              help={help("title")}
               error={errors.title?.message}
             >
               <Input id="title" aria-invalid={!!errors.title || undefined} {...register("title")} />
             </Field>
 
             <Field
-              label={PROJECT_OVERVIEW_LABEL}
+              label={fixed.project_overview.label}
               htmlFor="project_overview"
               required
-              help={PROJECT_OVERVIEW_HELP}
+              help={help("project_overview")}
               error={errors.project_overview?.message}
             >
               <Textarea
@@ -373,10 +399,10 @@ export function NewRequestForm({
 
             <div className="space-y-3">
               <Field
-                label="Is this design request associated with a deal?"
+                label={fixed.is_deal.label}
                 htmlFor="is_deal"
                 required
-                help="Select Yes if this design supports an active sales deal or client opportunity (e.g. a proposal deck or pitch for a prospect). Add the deal name and its estimated size in Philippine pesos."
+                help={help("is_deal")}
                 error={errors.is_deal?.message}
               >
                 <Controller
@@ -394,7 +420,7 @@ export function NewRequestForm({
                         <div key={v} className="flex items-center gap-2">
                           <RadioGroupItem id={`is_deal-${v}`} value={v} />
                           <Label htmlFor={`is_deal-${v}`} className="font-normal">
-                            {v === "yes" ? "Yes" : "None"}
+                            {fixed.is_deal.options[v]}
                           </Label>
                         </div>
                       ))}
@@ -404,11 +430,18 @@ export function NewRequestForm({
               </Field>
               {isDeal && (
                 <div className="grid gap-5 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2">
-                  <Field label="Deal Name Associated" htmlFor="deal_name" required error={errors.deal_name?.message}>
+                  <Field
+                    label={fixed.deal_name.label}
+                    help={help("deal_name")}
+                    htmlFor="deal_name"
+                    required
+                    error={errors.deal_name?.message}
+                  >
                     <Input id="deal_name" aria-invalid={!!errors.deal_name || undefined} {...register("deal_name")} />
                   </Field>
                   <Field
-                    label="Deal Size Associated (PHP)"
+                    label={fixed.deal_size.label}
+                    help={help("deal_size")}
                     htmlFor="deal_size"
                     required
                     error={errors.deal_size?.message}
@@ -443,13 +476,11 @@ export function NewRequestForm({
         <Card>
           <CardHeader>
             <CardTitle>Type of Design Request</CardTitle>
-            <CardDescription>
-              Select one type. Submit a separate request for each additional type, and one request per merchandise item.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <Field
-              label="Type of Design Request"
+              label={fixed.request_type_id.label}
+              help={help("request_type_id")}
               htmlFor="request_type_id"
               required
               error={errors.request_type_id?.message}
@@ -533,10 +564,10 @@ export function NewRequestForm({
                 the Final Delivery Deadline (stored as date_needed), which keeps the SLA link. */}
             <div className="grid gap-5 sm:grid-cols-2">
               <Field
-                label="First Draft Deadline"
+                label={fixed.first_draft_due.label}
                 htmlFor="first_draft_due"
                 required
-                help={FIRST_DRAFT_HELP}
+                help={help("first_draft_due")}
                 error={errors.first_draft_due?.message}
               >
                 <Controller
@@ -555,15 +586,10 @@ export function NewRequestForm({
                 />
               </Field>
               <Field
-                label="Final Delivery Deadline"
+                label={fixed.date_needed.label}
                 htmlFor="date_needed"
                 required
-                help={
-                  <>
-                    When designers deliver the completed output. Send any final feedback or revisions before this date;
-                    after it, the request is marked complete. Turnaround times: see our <SlaLink />.
-                  </>
-                }
+                help={help("date_needed")}
                 error={errors.date_needed?.message}
               >
                 <Controller
@@ -605,7 +631,13 @@ export function NewRequestForm({
                 </div>
                 {!fromMarketing && (
                   <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="BU Head Name" htmlFor="bu_head_name" required error={errors.bu_head_name?.message}>
+                    <Field
+                      label={fixed.bu_head_name.label}
+                      help={help("bu_head_name")}
+                      htmlFor="bu_head_name"
+                      required
+                      error={errors.bu_head_name?.message}
+                    >
                       <Input
                         id="bu_head_name"
                         className="bg-background"
@@ -613,7 +645,13 @@ export function NewRequestForm({
                         {...register("bu_head_name")}
                       />
                     </Field>
-                    <Field label="BU Head Email" htmlFor="bu_head_email" required error={errors.bu_head_email?.message}>
+                    <Field
+                      label={fixed.bu_head_email.label}
+                      help={help("bu_head_email")}
+                      htmlFor="bu_head_email"
+                      required
+                      error={errors.bu_head_email?.message}
+                    >
                       <Input
                         id="bu_head_email"
                         type="email"
@@ -640,36 +678,9 @@ export function NewRequestForm({
           <Card>
             <CardHeader>
               <CardTitle>Requester Acknowledgement</CardTitle>
-              <CardDescription>
-                By submitting this request, I confirm that I have read and agree to the following.
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-sm leading-relaxed">
-              <ol className="list-decimal space-y-2 pl-5">
-                <li>
-                  <span className="font-medium">Consolidated feedback.</span> All feedback is combined into one unified
-                  list per stage. I gather input from all stakeholders before sending.
-                </li>
-                <li>
-                  <span className="font-medium">Revision cap.</span> My request includes the maximum number of revision
-                  rounds for its tier (see the tier table under Timeline). Further revisions need a new request and
-                  re-enter the queue.
-                </li>
-                <li>
-                  <span className="font-medium">Scope.</span> Additional items beyond this request need a separate
-                  request. Copy revisions of more than 20% restart the SLA timer for standard campaign items. For decks,
-                  expansion of more than 5 slides triggers re-estimation.
-                </li>
-                <li>
-                  <span className="font-medium">Follow-ups and auto-closure.</span> If I do not respond after two
-                  follow-ups from the designer, the request is considered complete. Late feedback requires a new
-                  submission.
-                </li>
-                <li>
-                  <span className="font-medium">Centralized record.</span> All communications, links and sign-offs are
-                  logged in the Creative Hub.
-                </li>
-              </ol>
+              {fixed.acknowledgement.help && <FaqAnswer text={fixed.acknowledgement.help} numbered />}
               <div className="space-y-2">
                 <Controller
                   control={control}
@@ -684,7 +695,7 @@ export function NewRequestForm({
                         className="mt-0.5"
                       />
                       <Label htmlFor="acknowledged" className="leading-snug">
-                        I have read and agree to the above.
+                        {fixed.acknowledgement.label}
                         <span className="text-destructive" aria-hidden>
                           {" "}
                           *

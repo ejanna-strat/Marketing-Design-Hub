@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { canRequesterEdit, getRequestByCode } from "@/lib/requests/detail";
-import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import { loadFixedFields, loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
 import type { AnswerValue } from "@/lib/requests/schema";
 import { recentApprovers } from "@/lib/requests/recent-approvers";
 import { createClient } from "@/lib/supabase/server";
@@ -16,12 +16,13 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
   if (!request) notFound();
   if (!canRequesterEdit(request)) redirect(`/my-requests/${request.request_code}`);
 
-  const [teams, types, questions, tierData, approvers] = await Promise.all([
+  const [teams, types, questions, tierData, approvers, fixed] = await Promise.all([
     supabase.from("teams").select("id, name, is_marketing").eq("active", true).order("sort_order"),
     supabase.from("request_types").select("id, name").order("sort_order"),
     loadFormQuestions(supabase, request.request_type_id),
     loadTierData(supabase),
     recentApprovers(supabase, user.id, user.email),
+    loadFixedFields(supabase),
   ]);
   const error = teams.error ?? types.error;
   if (error) throw new Error(error.message);
@@ -44,6 +45,7 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
       tiers={tierData.tiers}
       mapping={tierData.mapping}
       recentApprovers={approvers}
+      fixed={fixed}
       edit={{
         requestId: request.id,
         code: request.request_code,

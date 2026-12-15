@@ -1,4 +1,5 @@
 import "server-only";
+import { toFixedFields } from "@/lib/requests/fixed-fields";
 import { QUESTION_COLUMNS, toFormQuestion } from "@/lib/requests/schema";
 import type { createClient } from "@/lib/supabase/server";
 import { TIER_COLUMNS, type Tier, type TierMapping } from "@/lib/tiers";
@@ -31,4 +32,11 @@ export async function loadTierData(supabase: Supabase): Promise<{ tiers: Tier[];
   const error = tiers.error ?? mapping.error;
   if (error) throw new Error(error.message);
   return { tiers: tiers.data ?? [], mapping: mapping.data ?? [] };
+}
+
+// The fixed fields' wording (Hub settings → Request form).
+export async function loadFixedFields(supabase: Supabase) {
+  const { data, error } = await supabase.from("form_fixed_fields").select("key, label, help_text, options");
+  if (error) throw new Error(error.message);
+  return toFixedFields(data ?? []);
 }

@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
+import { loadFixedFields, loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
 import { createClient } from "@/lib/supabase/server";
 import { recentApprovers } from "@/lib/requests/recent-approvers";
 import { NewRequestForm } from "./NewRequestForm";
@@ -8,12 +8,13 @@ export default async function NewRequestPage() {
   const user = await requireUser();
   const supabase = await createClient();
 
-  const [teams, types, questions, tierData, approvers] = await Promise.all([
+  const [teams, types, questions, tierData, approvers, fixed] = await Promise.all([
     supabase.from("teams").select("id, name, is_marketing").eq("active", true).order("sort_order"),
     supabase.from("request_types").select("id, name").eq("active", true).order("sort_order"),
     loadFormQuestions(supabase, null),
     loadTierData(supabase),
     recentApprovers(supabase, user.id, user.email),
+    loadFixedFields(supabase),
   ]);
   const error = teams.error ?? types.error;
   if (error) throw new Error(error.message);
@@ -27,6 +28,7 @@ export default async function NewRequestPage() {
       tiers={tierData.tiers}
       mapping={tierData.mapping}
       recentApprovers={approvers}
+      fixed={fixed}
     />
   );
 }
