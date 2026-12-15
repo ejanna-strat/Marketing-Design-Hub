@@ -4,9 +4,14 @@ import { theme } from "@/config/theme";
 
 // Turnaround and deadlines (owner, Nov 26), shared by the Dashboard and
 // Analytics:
-// - First draft turnaround: working days from the request date to the first
+// - Turnaround starts when the dates were settled (owner, Dec 15:
+//   `dates_settled_at`, the designer's acceptance or the requester accepting
+//   proposed dates); requests from before that have the request date.
+// - First draft turnaround: working days from that start to the first
 //   time it was sent as "For review – 1st draft" (`first_draft_at`).
-// - Final turnaround: working days from the request date to Completed.
+// - Final turnaround: working days from that start to Completed.
+// - Waiting time: working time from filing to the dates being settled, or to
+//   being returned or cancelled for requests that never got that far.
 // - On time: the 1st draft was sent on or before the First Draft Deadline;
 //   the request was Completed on or before the Final Delivery Deadline (Date Needed).
 
@@ -41,13 +46,38 @@ export function workingTime(from: string, to: string): number {
 export type DeadlineRow = {
   status: string;
   created_at: string;
+  updated_at: string;
+  dates_settled_at: string | null;
   date_completed: string | null;
   date_needed: string;
   first_draft_at: string | null;
   first_draft_due: string | null;
 };
 
+// When turnaround starts for a request.
+export const turnaroundStart = (r: { created_at: string; dates_settled_at: string | null }) =>
+  r.dates_settled_at && r.dates_settled_at > r.created_at ? r.dates_settled_at : r.created_at;
+
+// Working days from the start to Completed.
+export const daysToComplete = (r: {
+  created_at: string;
+  dates_settled_at: string | null;
+  date_completed: string | null;
+}) => workingDays(turnaroundStart(r), r.date_completed!);
+
+// When a request stopped waiting: dates settled, or (never settled) returned
+// or cancelled. Closed requests can't be edited, so `updated_at` is when they
+// closed. Null while it's still waiting.
+export function waitEnd(r: DeadlineRow): string | null {
+  if (r.dates_settled_at) return r.dates_settled_at;
+  return r.status === "rejected" || r.status === "cancelled" ? r.updated_at : null;
+}
+
 export type DeadlineStats = {
+  // Average working time (days, with fractions) from filing to the dates
+  // being settled (or returned / cancelled), and how many requests.
+  avgWaiting: number | null;
+  waited: number;
   // Average working days to the 1st draft, and how many 1st drafts.
   avgFirstDraft: number | null;
   firstDrafts: number;
@@ -60,13 +90,17 @@ export type DeadlineStats = {
 };
 
 // `within`: whether a moment is in the period. A 1st draft counts in the
-// period it was sent; a completion in the period it was completed.
+// period it was sent; a completion in the period it was completed; a wait in
+// the period it ended.
 export function deadlineStats(rows: DeadlineRow[], within: (ts: string | null) => boolean): DeadlineStats {
   const drafts = rows.filter((r) => within(r.first_draft_at));
   const dueDrafts = drafts.filter((r) => r.first_draft_due);
   const done = rows.filter((r) => r.status === "completed" && within(r.date_completed));
+  const waited = rows.filter((r) => within(waitEnd(r)));
   return {
-    avgFirstDraft: average(drafts.map((r) => workingDays(r.created_at, r.first_draft_at!))),
+    avgWaiting: average(waited.map((r) => workingTime(r.created_at, waitEnd(r)!))),
+    waited: waited.length,
+    avgFirstDraft: average(drafts.map((r) => workingDays(turnaroundStart(r), r.first_draft_at!))),
     firstDrafts: drafts.length,
     firstOnTime: dueDrafts.filter((r) => manilaDay(r.first_draft_at!) <= r.first_draft_due!).length,
     firstOnTimeOf: dueDrafts.length,

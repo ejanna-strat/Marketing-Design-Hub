@@ -1,4 +1,4 @@
-import { PencilIcon } from "lucide-react";
+import { MailIcon, PencilIcon } from "lucide-react";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import Link from "next/link";
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { type EmailLogEntry, loadEmailLog } from "@/lib/email/log";
 import { one } from "@/lib/feedback";
 import { getRequestByCode } from "@/lib/requests/detail";
 import { myRow, sortDesigners } from "@/lib/requests/designers";
@@ -59,20 +60,22 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
     ]);
   if (!request) notFound();
-  const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }] = await Promise.all([
-    request.returned_by
-      ? supabase.from("profiles").select("full_name").eq("id", request.returned_by).maybeSingle()
-      : { data: null },
-    request.cancelled_by && request.cancelled_by !== request.requester_id
-      ? supabase.from("profiles").select("full_name").eq("id", request.cancelled_by).maybeSingle()
-      : { data: null },
-    request.proposed_by
-      ? supabase.from("profiles").select("full_name").eq("id", request.proposed_by).maybeSingle()
-      : { data: null },
-    request.rush_decided_by
-      ? supabase.from("profiles").select("full_name").eq("id", request.rush_decided_by).maybeSingle()
-      : { data: null },
-  ]);
+  const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }, emails] =
+    await Promise.all([
+      request.returned_by
+        ? supabase.from("profiles").select("full_name").eq("id", request.returned_by).maybeSingle()
+        : { data: null },
+      request.cancelled_by && request.cancelled_by !== request.requester_id
+        ? supabase.from("profiles").select("full_name").eq("id", request.cancelled_by).maybeSingle()
+        : { data: null },
+      request.proposed_by
+        ? supabase.from("profiles").select("full_name").eq("id", request.proposed_by).maybeSingle()
+        : { data: null },
+      request.rush_decided_by
+        ? supabase.from("profiles").select("full_name").eq("id", request.rush_decided_by).maybeSingle()
+        : { data: null },
+      loadEmailLog(request.id),
+    ]);
   const designerOptions = (designers ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }));
 
   const closed = request.status === "cancelled" || request.status === "rejected";
@@ -290,6 +293,8 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
                     value={<ProposeDatesButton requestId={request.id} current={currentDates} />}
                   />
                 )}
+                {/* Turnaround counts from here (owner, Dec 15). */}
+                <Item label="Dates settled" value={formatDate(request.dates_settled_at)} />
                 <Item label="Date Started" value={formatDate(request.date_started)} />
                 <Item label="Date Completed" value={formatDate(request.date_completed)} />
               </dl>
@@ -344,7 +349,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
             <CardTitle>Activity Log</CardTitle>
           </CardHeader>
           <CardContent>
-            <ActivityLog entries={log ?? []} />
+            <ActivityLog entries={log ?? []} emails={emails} />
           </CardContent>
         </Card>
       </div>
@@ -425,47 +430,84 @@ function showValue(action: string, value: string | null) {
   return value;
 }
 
-function ActivityLog({ entries }: { entries: LogEntry[] }) {
-  if (entries.length === 0) return <p className="text-sm text-muted-foreground">No activity yet.</p>;
+function LogItem({ e }: { e: LogEntry }) {
+  return (
+    <li className="relative text-sm">
+      <span className="absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-background bg-brand" />
+      <p>
+        <span className="font-medium">{e.actor?.full_name ?? e.actor_label ?? "System"}</span>{" "}
+        {sentence(e) ? (
+          sentence(e)
+        ) : e.action === "feedback" ? (
+          <>
+            shared feedback: <span className="font-medium">{Number(e.to_value).toFixed(1)} ⭐</span>
+          </>
+        ) : e.action === "dates_proposed" ? (
+          <>
+            proposed new dates <span className="text-muted-foreground">(first draft / final)</span>
+          </>
+        ) : (
+          <>
+            changed <span className="font-medium">{FIELD_NAMES[e.action] ?? e.action}</span>
+          </>
+        )}
+      </p>
+      {!sentence(e) && e.action !== "feedback" && (
+        <p className="mt-1 break-words text-muted-foreground">
+          <span className="line-through decoration-muted-foreground/50">{showValue(e.action, e.from_value)}</span>
+          {" → "}
+          <span className="text-foreground">{showValue(e.action, e.to_value)}</span>
+        </p>
+      )}
+      {e.note &&
+        (!sentence(e) || ["returned", "reassign_requested", "on_hold_reason", "rush_declined"].includes(e.action)) &&
+        e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
+      <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
+        {formatDateTime(e.created_at)}
+      </time>
+    </li>
+  );
+}
+
+// Automated emails sit in the same timeline (owner, Dec 15), with a grey
+// envelope instead of the blue dot.
+function EmailItem({ e }: { e: EmailLogEntry }) {
+  const shown = e.to.slice(0, 3);
+  const more = e.to.length - shown.length;
+  return (
+    <li className="relative text-sm">
+      <span className="absolute top-0.5 -left-[29px] flex size-4.5 items-center justify-center rounded-full border-2 border-background bg-muted text-muted-foreground">
+        <MailIcon className="size-2.5" />
+      </span>
+      <p>
+        <span className="text-muted-foreground">Email sent:</span> <span className="font-medium">{e.name}</span>
+      </p>
+      {e.to.length > 0 && (
+        <p className="mt-1 break-words text-muted-foreground" title={more > 0 ? e.to.join(", ") : undefined}>
+          To {shown.join(", ")}
+          {more > 0 && ` and ${more} more`}
+        </p>
+      )}
+      <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.sentAt}>
+        {formatDateTime(e.sentAt)}
+      </time>
+    </li>
+  );
+}
+
+function ActivityLog({ entries, emails }: { entries: LogEntry[]; emails: EmailLogEntry[] }) {
+  if (entries.length === 0 && emails.length === 0)
+    return <p className="text-sm text-muted-foreground">No activity yet.</p>;
+  // One timeline, newest first.
+  const items = [
+    ...entries.map((e) => ({ at: e.created_at, entry: e, email: null })),
+    ...emails.map((m) => ({ at: m.sentAt, entry: null, email: m })),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return (
     <ol className="relative space-y-5 border-l pl-5">
-      {entries.map((e) => (
-        <li key={e.id} className="relative text-sm">
-          <span className="absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-background bg-brand" />
-          <p>
-            <span className="font-medium">{e.actor?.full_name ?? e.actor_label ?? "System"}</span>{" "}
-            {sentence(e) ? (
-              sentence(e)
-            ) : e.action === "feedback" ? (
-              <>
-                shared feedback: <span className="font-medium">{Number(e.to_value).toFixed(1)} ⭐</span>
-              </>
-            ) : e.action === "dates_proposed" ? (
-              <>
-                proposed new dates <span className="text-muted-foreground">(first draft / final)</span>
-              </>
-            ) : (
-              <>
-                changed <span className="font-medium">{FIELD_NAMES[e.action] ?? e.action}</span>
-              </>
-            )}
-          </p>
-          {!sentence(e) && e.action !== "feedback" && (
-            <p className="mt-1 break-words text-muted-foreground">
-              <span className="line-through decoration-muted-foreground/50">{showValue(e.action, e.from_value)}</span>
-              {" → "}
-              <span className="text-foreground">{showValue(e.action, e.to_value)}</span>
-            </p>
-          )}
-          {e.note &&
-            (!sentence(e) ||
-              ["returned", "reassign_requested", "on_hold_reason", "rush_declined"].includes(e.action)) &&
-            e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
-          <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
-            {formatDateTime(e.created_at)}
-          </time>
-        </li>
-      ))}
+      {items.map(({ entry: e, email }) =>
+        email ? <EmailItem key={`email-${email.id}`} e={email} /> : <LogItem key={e!.id} e={e!} />,
+      )}
     </ol>
   );
 }

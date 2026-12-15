@@ -35,10 +35,16 @@ export function MetricRows({
             <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               {row.label} <span className="font-normal tracking-normal normal-case">· {row.basis}</span>
             </p>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className={cn("grid grid-cols-2 gap-3", row.tiles.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
               {row.tiles.map((t) => {
                 const body = (
-                  <div className={cn("h-full rounded-xl px-4 py-3", TONES[t.tone], t.href && "transition-shadow hover:shadow-md")}>
+                  <div
+                    className={cn(
+                      "h-full rounded-xl px-4 py-3",
+                      TONES[t.tone],
+                      t.href && "transition-shadow hover:shadow-md",
+                    )}
+                  >
                     <p className="text-sm font-medium">{t.label}</p>
                     <p className="text-3xl font-bold tabular-nums">
                       {t.value}
