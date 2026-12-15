@@ -19,11 +19,10 @@ import { PipelineMenu } from "./PipelineMenu";
 
 type MenuItem = { title: string; icon: typeof ClipboardListIcon; href?: string } | "pipeline" | "pendings";
 
-// Later phases show as disabled "Coming soon" items. Hub settings: Requester
-// FAQs and Archive for Super Admins and Lead Designers, Tiers for the whole
-// team (owner, Dec 14); Members and Announcements are in the Marketing
+// Later phases show as disabled "Coming soon" items. Hub settings is for the
+// whole team; its tabs follow Settings → Access (owner, Dec 15); Members and Announcements are in the Marketing
 // Support Hub's Settings (profile menu, owner Nov 20).
-function menuFor(isManager: boolean): MenuItem[] {
+function menuFor(): MenuItem[] {
   return [
     { title: "Dashboard", icon: LayoutDashboardIcon, href: "/admin/dashboard" },
     "pipeline",
@@ -33,7 +32,7 @@ function menuFor(isManager: boolean): MenuItem[] {
     { title: "Inactive Requests", icon: ArchiveIcon, href: "/admin/inactive" },
     { title: "Feedback", icon: MessageSquareHeartIcon, href: "/admin/feedback" },
     { title: "Analytics", icon: BarChart3Icon, href: "/admin/analytics" },
-    { title: "Hub settings", icon: SettingsIcon, href: isManager ? "/admin/settings/faqs" : "/admin/settings/tiers" },
+    { title: "Hub settings", icon: SettingsIcon, href: "/admin/settings" },
   ];
 }
 
@@ -79,7 +78,7 @@ export async function StaffMenu({ user }: { user: CurrentUser }) {
   const { pendingTabs, pipelineItems } = await loadMenuData(user.designerId);
   return (
     <>
-      {menuFor(user.isManager).map((item) =>
+      {menuFor().map((item) =>
         item === "pipeline" ? (
           <Suspense key="pipeline">
             <PipelineMenu items={pipelineItems} />

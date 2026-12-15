@@ -37,8 +37,8 @@ export function ReadyChecklist({ open, className }: { open?: boolean; className?
           ))}
         </ul>
         <p className="text-muted-foreground">
-          Write <span className="font-medium text-foreground">N/A</span> for anything that doesn&apos;t apply. Requests
-          that aren&apos;t ready may be returned to you.
+          Tick <span className="font-medium text-foreground">Not applicable</span> for anything that doesn&apos;t apply.
+          Requests that aren&apos;t ready may be returned to you.
         </p>
       </div>
     </details>

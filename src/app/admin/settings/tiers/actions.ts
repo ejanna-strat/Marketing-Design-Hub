@@ -7,9 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 
 type Result = { ok: true } | { ok: false; error: string };
 
-// Designers, Lead Designers and Super Admins (can_edit_tiers() in the
-// database, which checks again through Row Level Security).
-const NOT_ALLOWED = "Only Designers, Lead Designers and Super Admins can edit the tiers.";
+// Super Admins and the people ticked in Settings → Access (can_edit_tiers()
+// in the database, which checks again through Row Level Security).
+const NOT_ALLOWED = "You don't have access to edit the tiers. A Super Admin can give it in Settings → Access.";
 
 const tierSchema = z
   .object({
@@ -37,7 +37,7 @@ export type MappingInput = z.input<typeof mappingSchema>;
 
 async function editor() {
   const user = await getCurrentUser();
-  return user && (user.isSuperAdmin || user.isDesigner) ? user : null;
+  return user?.canEditTiers ? user : null;
 }
 
 function refresh() {

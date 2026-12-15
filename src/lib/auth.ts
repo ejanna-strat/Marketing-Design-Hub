@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import type { AccessArea } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 import { isTheme, type Theme } from "@/lib/theme/shared";
 import type { Enums } from "@/lib/supabase/database.types";
@@ -25,8 +26,12 @@ export type CurrentUser = {
   isManager: boolean;
   // Super Admin, Admin or Lead Designer: Settings → Members.
   canManageMembers: boolean;
-  // Super Admins, plus team members a Super Admin ticked (Admins too): Announcements (owner, Nov 23).
+  // Settings → Access (owner, Dec 15): Super Admins always; others when a
+  // Super Admin ticked them (and they're still on the team).
   canPostAnnouncements: boolean;
+  canEditForm: boolean;
+  canEditTiers: boolean;
+  canEditFaqs: boolean;
   // Marketing Support Hub Settings (/settings): Members or Announcements.
   canOpenSettings: boolean;
   // Admin, Lead Designer or Designer: can open the pipeline.
@@ -48,7 +53,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "full_name, email, team_id, theme, user_roles(role), designers(id), poster:announcement_posters!announcement_posters_user_id_fkey(user_id)",
+      "full_name, email, team_id, theme, user_roles(role), designers(id), access:setting_access!setting_access_user_id_fkey(area)",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -60,9 +65,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const isLeadDesigner = roles.includes("lead_designer");
   const isDesigner = isLeadDesigner || roles.includes("designer");
   const isStaff = isAdmin || isDesigner;
-  const poster = Array.isArray(profile?.poster) ? profile.poster[0] : profile?.poster;
-  // Posters must be on the team (Settings is team-only).
-  const canPostAnnouncements = isSuperAdmin || (isStaff && !!poster);
+  const areas = new Set((profile?.access ?? []).map((a) => a.area));
+  // Ticked people must still be on the team (has_setting_access() in the database).
+  const can = (area: AccessArea) => isSuperAdmin || (isStaff && areas.has(area));
   return {
     id: userId,
     email: profile?.email ?? (typeof claims.email === "string" ? claims.email : ""),
@@ -76,7 +81,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isDesigner,
     isManager: isSuperAdmin || isLeadDesigner,
     canManageMembers: isAdmin || isLeadDesigner,
-    canPostAnnouncements,
+    canPostAnnouncements: can("announcements"),
+    canEditForm: can("request_form"),
+    canEditTiers: can("tiers"),
+    canEditFaqs: can("faqs"),
     // Everyone on the Marketing team sees Settings → Usage (owner, Nov 24).
     canOpenSettings: isStaff,
     isStaff,
