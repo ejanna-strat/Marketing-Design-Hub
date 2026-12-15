@@ -67,10 +67,14 @@ export function TierPicker({
   ctx,
   choice,
   id,
+  askRush = true,
 }: {
   ctx: TierContext;
   choice: ReturnType<typeof useTierChoice>;
   id: string;
+  // false: the RUSH question is left to the caller (the request page's
+  // editor has its own RUSH choice).
+  askRush?: boolean;
 }) {
   const picked = ctx.tiers.find((t) => t.id === choice.tier);
   return (
@@ -100,7 +104,7 @@ export function TierPicker({
           </p>
         )}
       </div>
-      {choice.question && (
+      {askRush && choice.question && (
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
           <p className="text-sm font-medium">
             {choice.question === "remove"
@@ -136,23 +140,31 @@ export function TierPicker({
   );
 }
 
-// The tier on the staff request page, with a pencil for the request's
-// designers and Lead Designers / Super Admins while it's open (owner, Dec 14).
+// The tier and RUSH on the staff request page (owner, Dec 14), with a
+// Change button for the request's designers and Lead Designers / Super
+// Admins. RUSH can be tagged or removed here at any time, also on past
+// (Completed) requests (owner, Dec 15); the deadlines check is a hint only.
 export function TierEditor({ requestId, ctx, canEdit }: { requestId: string; ctx: TierContext; canEdit: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const choice = useTierChoice(ctx);
+  const [rush, setRush] = useState(ctx.isRush);
   const current = ctx.tiers.find((t) => t.id === ctx.tier);
-  const unchanged = choice.tier === ctx.tier && choice.question === null;
+  const picked = ctx.tiers.find((t) => t.id === choice.tier);
+  const today = todayInManila();
+  // The hint only makes sense while the Final Delivery Deadline is ahead.
+  const upcoming = ctx.dateNeeded >= today;
+  const tooSoon = upcoming && !!picked && isRush(picked, ctx.firstDraftDue ?? "", ctx.dateNeeded, today);
+  const unchanged = choice.tier === ctx.tier && rush === ctx.isRush;
   function save() {
     startTransition(async () => {
-      const result = await setRequestTier(requestId, choice.tier!, choice.rush);
+      const result = await setRequestTier(requestId, choice.tier!, rush);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success("Tier saved");
+      toast.success("Saved");
       setOpen(false);
       router.refresh();
     });
@@ -163,32 +175,62 @@ export function TierEditor({ requestId, ctx, canEdit }: { requestId: string; ctx
       {ctx.isRush && <RushTag />}
       {canEdit && (
         <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          aria-label="Change tier"
+          variant="outline"
+          size="sm"
+          className="h-7"
           onClick={() => {
             choice.reset();
+            setRush(ctx.isRush);
             setOpen(true);
           }}
         >
           <PencilIcon />
+          Change tier or RUSH
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Change the tier</DialogTitle>
+            <DialogTitle>Tier and RUSH</DialogTitle>
             <DialogDescription>
               The tier sets the turnaround, the last review round and the WIP points. Changes show in the activity log.
             </DialogDescription>
           </DialogHeader>
-          <TierPicker ctx={ctx} choice={choice} id="tier-edit" />
+          <TierPicker ctx={ctx} choice={choice} id="tier-edit" askRush={false} />
+          <div className="space-y-2">
+            <Label>RUSH</Label>
+            <RadioGroup
+              value={rush ? "rush" : "not_rush"}
+              onValueChange={(v) => setRush(v === "rush")}
+              className="gap-2"
+            >
+              {(
+                [
+                  ["rush", "RUSH request"],
+                  ["not_rush", "Not rush"],
+                ] as const
+              ).map(([value, label]) => (
+                <div key={value} className="flex items-center gap-2.5">
+                  <RadioGroupItem id={`tier-edit-${value}`} value={value} />
+                  <Label htmlFor={`tier-edit-${value}`} className="font-normal">
+                    {label}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+            {picked && upcoming && (
+              <p className="text-xs text-muted-foreground">
+                {tooSoon
+                  ? "The deadlines are sooner than this tier's turnaround."
+                  : "The deadlines fit this tier's turnaround."}
+              </p>
+            )}
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={!choice.ready || unchanged || pending} onClick={save}>
+            <Button disabled={!picked || unchanged || pending} onClick={save}>
               Save
             </Button>
           </DialogFooter>
