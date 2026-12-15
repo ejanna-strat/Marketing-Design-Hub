@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { FIXED_KEYS, type FixedKey } from "@/lib/requests/fixed-fields";
 import { createClient } from "@/lib/supabase/server";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -237,6 +238,99 @@ export async function reorderRequestTypes(ids: string[]): Promise<Result> {
   for (const [i, id] of ids.entries()) {
     const { error } = await supabase
       .from("request_types")
+      .update({ sort_order: i + 1 })
+      .eq("id", id);
+    if (error) return failed(error);
+  }
+  refresh();
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const fixedSchema = z.object({
+  key: z.enum(FIXED_KEYS as [FixedKey, ...FixedKey[]]),
+  label: z.string().trim().min(1, "Please enter the label.").max(300, "Please keep the label under 300 characters."),
+  help: z.string().trim().max(3000, "Please keep the help text under 3,000 characters."),
+  options: z.record(
+    z.string(),
+    z
+      .string()
+      .trim()
+      .min(1, "Please give every option some wording.")
+      .max(200, "Please keep each option under 200 characters."),
+  ),
+});
+
+// A fixed field's wording: label, help text and option wording only.
+export async function saveFixedField(input: z.input<typeof fixedSchema>): Promise<Result> {
+  const user = await editor();
+  if (!user) return { ok: false, error: NOT_ALLOWED };
+  const parsed = fixedSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the field." };
+  const { key, label, help, options } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("form_fixed_fields")
+    .update({ label, help_text: help || null, options, updated_at: new Date().toISOString(), updated_by: user.id })
+    .eq("key", key);
+  if (error) return failed(error);
+  refresh();
+  revalidatePath("/my-requests", "layout");
+  return { ok: true };
+}
+
+const teamSchema = z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(1, "Please enter the name.").max(100, "Please keep the name under 100 characters."),
+  isMarketing: z.boolean(),
+});
+
+// Adds a business unit at the bottom, or renames one / changes its Marketing tick.
+export async function saveTeam(input: z.input<typeof teamSchema>): Promise<Result> {
+  if (!(await editor())) return { ok: false, error: NOT_ALLOWED };
+  const parsed = teamSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the name." };
+  const { id, name, isMarketing } = parsed.data;
+  const supabase = await createClient();
+  if (id) {
+    const { error } = await supabase.from("teams").update({ name, is_marketing: isMarketing }).eq("id", id);
+    if (error) return failed(error);
+  } else {
+    const { data, error: lastError } = await supabase
+      .from("teams")
+      .select("sort_order")
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lastError) return failed(lastError);
+    const { error } = await supabase
+      .from("teams")
+      .insert({ name, is_marketing: isMarketing, sort_order: (data?.sort_order ?? 0) + 1 });
+    if (error) return failed(error);
+  }
+  refresh();
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Hidden business units leave the form; old requests keep theirs.
+export async function setTeamActive(id: string, active: boolean): Promise<Result> {
+  if (!(await editor())) return { ok: false, error: NOT_ALLOWED };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Please try again." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("teams").update({ active }).eq("id", id);
+  if (error) return failed(error);
+  refresh();
+  return { ok: true };
+}
+
+export async function reorderTeams(ids: string[]): Promise<Result> {
+  if (!(await editor())) return { ok: false, error: NOT_ALLOWED };
+  if (!z.array(z.uuid()).max(200).safeParse(ids).success) return { ok: false, error: "Please try again." };
+  const supabase = await createClient();
+  for (const [i, id] of ids.entries()) {
+    const { error } = await supabase
+      .from("teams")
       .update({ sort_order: i + 1 })
       .eq("id", id);
     if (error) return failed(error);

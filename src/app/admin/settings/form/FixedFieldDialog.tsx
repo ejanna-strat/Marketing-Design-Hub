@@ -1,0 +1,348 @@
+"use client";
+
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LockIcon,
+  PencilIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { type FixedField, FIXED_REASONS } from "@/lib/requests/fixed-fields";
+import { cn } from "@/lib/utils";
+import { reorderTeams, saveFixedField, saveTeam, setTeamActive } from "./actions";
+
+export type EditorTeam = { id: string; name: string; isMarketing: boolean; active: boolean };
+
+type Result = { ok: true } | { ok: false; error: string };
+
+// Edits a fixed field's wording (label, help text, option wording). It can't
+// be hidden, deleted or change type. Business Unit also manages its list.
+export function FixedFieldDialog({
+  field,
+  teams,
+  onManageTypes,
+  onClose,
+}: {
+  field: FixedField;
+  teams: EditorTeam[];
+  onManageTypes: () => void;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [label, setLabel] = useState(field.label);
+  const [help, setHelp] = useState(field.help ?? "");
+  const [options, setOptions] = useState(field.options);
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  const isAck = field.key === "acknowledgement";
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(undefined);
+    startTransition(async () => {
+      const result = await saveFixedField({ key: field.key, label, help, options });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success("The wording was updated on the form");
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <form onSubmit={submit} className="space-y-5">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <LockIcon className="size-4 text-muted-foreground" />
+              Edit fixed field
+            </DialogTitle>
+            <DialogDescription>
+              {FIXED_REASONS[field.key]} It can&apos;t be hidden or deleted, and its response type stays the same.
+              Saving changes the form right away.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            <Label htmlFor="fixed-label">{isAck ? "Tick box text" : "Label"}</Label>
+            <Input id="fixed-label" maxLength={300} value={label} onChange={(e) => setLabel(e.target.value)} required />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="fixed-help">{isAck ? "What the requester agrees to" : "Help text (optional)"}</Label>
+            <Textarea
+              id="fixed-help"
+              rows={isAck ? 10 : 3}
+              maxLength={3000}
+              value={help}
+              onChange={(e) => setHelp(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Formatting: **bold**, *italic*, [link text](https://…)
+              {isAck ? ". Start a line with “- ” for a numbered point; leave a blank line between paragraphs." : "."}
+            </p>
+          </div>
+
+          {Object.keys(options).length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Option wording</legend>
+              <p className="text-xs text-muted-foreground">
+                These choices are part of how the app works, so there are always exactly these{" "}
+                {Object.keys(options).length}. You can change how they read.
+              </p>
+              {Object.entries(options).map(([value, text], i) => (
+                <Input
+                  key={value}
+                  aria-label={`Option ${i + 1}`}
+                  maxLength={200}
+                  value={text}
+                  onChange={(e) => setOptions((o) => ({ ...o, [value]: e.target.value }))}
+                />
+              ))}
+            </fieldset>
+          )}
+
+          {field.key === "request_type_id" && (
+            <div className="space-y-2 rounded-lg border p-4 text-sm">
+              <p className="font-medium">Choices</p>
+              <p className="text-muted-foreground">The choices are the types of request.</p>
+              <Button type="button" variant="outline" size="sm" onClick={onManageTypes}>
+                Manage types of request
+              </Button>
+            </div>
+          )}
+
+          {field.key === "team_id" && <TeamsManager teams={teams} />}
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Save wording"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// The Business Unit choices: add, rename, mark as Marketing, hide or reorder.
+// Each change saves on its own.
+function TeamsManager({ teams }: { teams: EditorTeam[] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [newName, setNewName] = useState("");
+
+  function run(action: () => Promise<Result>, success: string, after?: () => void) {
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(success);
+      after?.();
+      router.refresh();
+    });
+  }
+
+  function move(i: number, by: number) {
+    const ids = teams.map((t) => t.id);
+    const [id] = ids.splice(i, 1);
+    ids.splice(i + by, 0, id!);
+    run(() => reorderTeams(ids), "The order was saved");
+  }
+
+  return (
+    <fieldset className="space-y-3">
+      <legend className="text-sm font-medium">Business units</legend>
+      <p className="text-xs text-muted-foreground">
+        Changes here save right away. Hidden units leave the form, but old requests keep theirs. Tick
+        &ldquo;Marketing&rdquo; for Marketing&apos;s own units: their rush requests need no BU Head, and their feedback
+        is left out of the averages.
+      </p>
+      <ol className={cn("divide-y rounded-lg border", pending && "opacity-60")}>
+        {teams.map((t, i) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-1.5 p-2 pl-3">
+            {renaming?.id === t.id ? (
+              <div className="flex flex-1 items-center gap-1.5">
+                <Input
+                  aria-label="New name"
+                  maxLength={100}
+                  value={renaming.name}
+                  onChange={(e) => setRenaming({ id: t.id, name: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      run(
+                        () => saveTeam({ id: t.id, name: renaming.name, isMarketing: t.isMarketing }),
+                        "The business unit was renamed",
+                        () => setRenaming(null),
+                      );
+                    }
+                  }}
+                  autoFocus
+                />
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  aria-label="Save name"
+                  disabled={pending}
+                  onClick={() =>
+                    run(
+                      () => saveTeam({ id: t.id, name: renaming.name, isMarketing: t.isMarketing }),
+                      "The business unit was renamed",
+                      () => setRenaming(null),
+                    )
+                  }
+                >
+                  <CheckIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Cancel"
+                  onClick={() => setRenaming(null)}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ) : (
+              <>
+                <span className={cn("min-w-0 flex-1 text-sm", !t.active && "text-muted-foreground")}>
+                  {t.name}
+                  {!t.active && (
+                    <Badge variant="secondary" className="ml-2 align-middle">
+                      Hidden
+                    </Badge>
+                  )}
+                </span>
+                <label className="flex items-center gap-1.5 pr-1 text-xs text-muted-foreground">
+                  <Checkbox
+                    checked={t.isMarketing}
+                    disabled={pending}
+                    onCheckedChange={(on) =>
+                      run(
+                        () => saveTeam({ id: t.id, name: t.name, isMarketing: on === true }),
+                        on === true ? `${t.name} counts as Marketing` : `${t.name} no longer counts as Marketing`,
+                      )
+                    }
+                  />
+                  Marketing
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move "${t.name}" up`}
+                  disabled={i === 0 || pending}
+                  onClick={() => move(i, -1)}
+                >
+                  <ArrowUpIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move "${t.name}" down`}
+                  disabled={i === teams.length - 1 || pending}
+                  onClick={() => move(i, 1)}
+                >
+                  <ArrowDownIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Rename "${t.name}"`}
+                  onClick={() => setRenaming({ id: t.id, name: t.name })}
+                >
+                  <PencilIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    run(
+                      () => setTeamActive(t.id, !t.active),
+                      t.active ? `${t.name} is hidden from the form` : `${t.name} is back on the form`,
+                    )
+                  }
+                >
+                  {t.active ? <EyeOffIcon /> : <EyeIcon />}
+                  {t.active ? "Hide" : "Show"}
+                </Button>
+              </>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label="New business unit"
+          placeholder="New business unit"
+          maxLength={100}
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (newName.trim())
+                run(
+                  () => saveTeam({ name: newName, isMarketing: false }),
+                  "The business unit was added",
+                  () => setNewName(""),
+                );
+            }
+          }}
+        />
+        <Button
+          type="button"
+          disabled={pending || !newName.trim()}
+          onClick={() =>
+            run(
+              () => saveTeam({ name: newName, isMarketing: false }),
+              "The business unit was added",
+              () => setNewName(""),
+            )
+          }
+        >
+          <PlusIcon />
+          Add
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
