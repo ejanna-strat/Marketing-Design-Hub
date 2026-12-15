@@ -577,6 +577,7 @@ export type Database = {
           created_at: string;
           date_completed: string | null;
           date_needed: string;
+          dates_settled_at: string | null;
           date_started: string | null;
           deal_name: string | null;
           deal_size: number | null;
@@ -640,6 +641,7 @@ export type Database = {
           created_at?: string;
           date_completed?: string | null;
           date_needed: string;
+          dates_settled_at?: string | null;
           date_started?: string | null;
           deal_name?: string | null;
           deal_size?: number | null;
@@ -703,6 +705,7 @@ export type Database = {
           created_at?: string;
           date_completed?: string | null;
           date_needed?: string;
+          dates_settled_at?: string | null;
           date_started?: string | null;
           deal_name?: string | null;
           deal_size?: number | null;

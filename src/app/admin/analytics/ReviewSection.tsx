@@ -47,7 +47,9 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
           <CardHeader>
             <CardTitle>Turnaround and reviews by month</CardTitle>
             <CardDescription>
-              1st drafts count in the month they were sent; completions in the month they were completed.
+              Waiting time counts in the month the dates were settled (or the request was returned or cancelled); 1st
+              drafts in the month they were sent; completions in the month they were completed. Turnaround runs from the
+              dates being settled.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -56,6 +58,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
                 <thead>
                   <tr className="border-b text-muted-foreground">
                     <th className="sticky left-0 z-10 bg-card px-3 py-2 text-left font-medium">Month</th>
+                    <th className={th}>Waiting</th>
                     <th className={th}>To 1st draft</th>
                     <th className={th}>To completed</th>
                     <th className={th}>1st draft on time</th>
@@ -70,6 +73,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
                   {months.map((m) => (
                     <tr key={m.month} className="border-b last:border-0">
                       <td className="sticky left-0 z-10 bg-inherit px-3 py-2">{m.label}</td>
+                      <td className={td}>{num(m.avgWaiting)}</td>
                       <td className={td}>{num(m.avgFirstDraft)}</td>
                       <td className={td}>{num(m.avgTurnaround)}</td>
                       <td className={td}>{onTimeRate(m.firstOnTime, m.firstOnTimeOf)}</td>
