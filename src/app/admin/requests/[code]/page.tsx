@@ -78,7 +78,8 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   // The latest Ask to reassign, shown while other designers are still on it
   // (until the designers change again).
   // The tier: the request's designers and Lead Designers / Super Admins set
-  // or change it while the request is open (owner, Dec 14).
+  // or change it until it's cancelled or returned; Completed too, so past
+  // requests can be tagged RUSH (owner, Dec 14–15).
   const wip = wipPoints(openWork ?? [], tiers ?? []);
   const tierCtx = {
     tiers: tiers ?? [],
@@ -90,7 +91,6 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   const canChangeTier =
     !adminOnly(viewer) &&
     !closed &&
-    request.status !== "completed" &&
     (user.isManager || (!!user.designerId && request.designer_ids.includes(user.designerId)));
   const lastDesignerEvent = (log ?? []).find((e) =>
     ["designer_added", "designer_removed", "designer_accepted", "reassign_requested", "designer"].includes(e.action),
