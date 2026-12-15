@@ -596,6 +596,7 @@ export type Database = {
           link_to_output_3: string | null;
           on_hold_checked_at: string | null;
           on_hold_from: Database["public"]["Enums"]["request_status"] | null;
+          on_hold_reason: string | null;
           on_hold_since: string | null;
           link_label_1: string | null;
           link_label_2: string | null;
@@ -649,6 +650,7 @@ export type Database = {
           link_to_output_3?: string | null;
           on_hold_checked_at?: string | null;
           on_hold_from?: Database["public"]["Enums"]["request_status"] | null;
+          on_hold_reason?: string | null;
           on_hold_since?: string | null;
           link_label_1?: string | null;
           link_label_2?: string | null;
@@ -702,6 +704,7 @@ export type Database = {
           link_to_output_3?: string | null;
           on_hold_checked_at?: string | null;
           on_hold_from?: Database["public"]["Enums"]["request_status"] | null;
+          on_hold_reason?: string | null;
           on_hold_since?: string | null;
           link_label_1?: string | null;
           link_label_2?: string | null;
@@ -996,6 +999,9 @@ export type Database = {
       return_request: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
       cancel_my_request: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
       cancel_request: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
+      put_on_hold: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
+      set_request_tier: { Args: { p_request_id: string; p_rush: boolean | null; p_tier: number }; Returns: Json };
+      last_review_round: { Args: { p_tier: number }; Returns: number };
       can_manage_members: { Args: never; Returns: boolean };
       can_post_announcements: { Args: never; Returns: boolean };
       submit_feedback: {
@@ -1017,6 +1023,7 @@ export type Database = {
         | "for_review"
         | "for_review_v2"
         | "for_review_v3"
+        | "for_review_v4"
         | "for_revision"
         | "completed"
         | "rejected"
@@ -1048,6 +1055,7 @@ export const Constants = {
         "for_review",
         "for_review_v2",
         "for_review_v3",
+        "for_review_v4",
         "for_revision",
         "completed",
         "rejected",

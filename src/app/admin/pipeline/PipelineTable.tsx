@@ -14,7 +14,8 @@ import { one, overallRating } from "@/lib/feedback";
 import { formatPeso } from "@/lib/money";
 import { designerNames, joinNames, myRow, pending } from "@/lib/requests/designers";
 import type { RequestListRow } from "@/lib/requests/list";
-import { adminOnly, designerAccess, type DesignerViewer } from "@/lib/statuses";
+import { adminOnly, designerAccess, type DesignerViewer, lastReviewRound } from "@/lib/statuses";
+import { RushTag } from "@/components/requests/RushTag";
 
 const col = columnHelper<RequestListRow>();
 const INACTIVE = new Set(["cancelled", "rejected"]);
@@ -116,9 +117,12 @@ export function PipelineTable({
       col.accessor("request_code", {
         header: "Request ID",
         cell: (info) => (
-          <Link href={`/admin/requests/${info.getValue()}`} className="font-mono font-medium text-foreground">
-            <Highlight text={info.getValue()} />
-          </Link>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Link href={`/admin/requests/${info.getValue()}`} className="font-mono font-medium text-foreground">
+              <Highlight text={info.getValue()} />
+            </Link>
+            {info.row.original.is_rush && <RushTag />}
+          </span>
         ),
       }),
       col.accessor("created_at", { header: "Request Date", cell: (info) => formatDate(info.getValue()) }),
@@ -156,6 +160,7 @@ export function PipelineTable({
                   accepted={r.designer_response === "accepted"}
                   designTeamOnly={adminOnly(viewer)}
                   reviewRound={r.review_round}
+                  lastRound={lastReviewRound(one(r.tier_info)?.revision_rounds)}
                   canCorrectRound={
                     viewer.isManager || myRow(r.request_designers, viewer.designerId)?.response === "accepted"
                   }

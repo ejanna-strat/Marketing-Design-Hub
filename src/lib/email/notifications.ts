@@ -238,12 +238,12 @@ export async function notifyReassigned(requestId: string, designerId: string, ap
   }
 }
 
-// N7 — the requester, once per review round (1st draft, V2, V3).
+// N7 — the requester, once per review round (1st draft, V2, V3, V4).
 // Once per round: the 1st draft keeps the old key so earlier sends count.
 export async function notifyForReview(requestId: string, appUrl: string, stage: number = 1) {
   try {
     const r = await loadRequest(requestId);
-    const round = (stage === 2 || stage === 3 ? stage : 1) as ReviewStage;
+    const round = (stage >= 2 && stage <= 4 ? stage : 1) as ReviewStage;
     await sendEmail({
       key: round === 1 ? "N7_FOR_REVIEW" : `N7_FOR_REVIEW_V${round}`,
       requestId,

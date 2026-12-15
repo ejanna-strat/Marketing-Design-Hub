@@ -48,8 +48,9 @@ export type ReviewStats = {
   avgRequesterDays: number | null;
   avgDesignerDays: number | null;
   avgRounds: number | null;
-  // How many finished at the 1st draft, V2 and V3.
-  finishedAt: [number, number, number];
+  // How many finished at the 1st draft, V2, V3 and V4 (V4 since Dec 14;
+  // reports archived earlier saved three).
+  finishedAt: number[];
 };
 
 export const EMPTY_TURNAROUND: DeadlineStats & ReviewStats = {
@@ -64,7 +65,7 @@ export const EMPTY_TURNAROUND: DeadlineStats & ReviewStats = {
   avgRequesterDays: null,
   avgDesignerDays: null,
   avgRounds: null,
-  finishedAt: [0, 0, 0],
+  finishedAt: [0, 0, 0, 0],
 };
 
 export type PeriodTotals = DeadlineStats &
@@ -234,7 +235,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
       avgRequesterDays: average(splits.map((x) => x.requester)),
       avgDesignerDays: average(splits.map((x) => x.designer)),
       avgRounds: average(reviewed.map((r) => r.review_round)),
-      finishedAt: [1, 2, 3].map((n) => reviewed.filter((r) => r.review_round === n).length) as [number, number, number],
+      finishedAt: [1, 2, 3, 4].map((n) => reviewed.filter((r) => r.review_round === n).length),
     };
   };
   // Deal numbers leave out Returned and Cancelled requests (owner, Oct 21).

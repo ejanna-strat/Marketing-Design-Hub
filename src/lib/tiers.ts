@@ -51,3 +51,29 @@ export const tierLabel = (tier: Pick<Tier, "id" | "name">) => `Tier ${tier.id}: 
 
 export const RUSH_NOTE =
   "Rush requests need BU Head approval, coordinated with the Marketing Manager. Fulfilling a rush request means we must pause another active request.";
+
+// WIP points per designer (owner, Dec 14): the tier's points summed over the
+// accepted work still open (Designer assigned → For revision) that each
+// designer is on. A request with no tier counts 1.
+const WIP_STATUSES = new Set([
+  "designer_assigned",
+  "in_progress",
+  "for_review",
+  "for_review_v2",
+  "for_review_v3",
+  "for_review_v4",
+  "for_revision",
+]);
+export function wipPoints(
+  rows: { status: string; tier: number | null; designer_ids: string[] }[],
+  tiers: Pick<Tier, "id" | "wip_points">[],
+): Record<string, number> {
+  const points = new Map(tiers.map((t) => [t.id, t.wip_points]));
+  const wip: Record<string, number> = {};
+  for (const r of rows) {
+    if (!WIP_STATUSES.has(r.status)) continue;
+    const p = (r.tier !== null ? points.get(r.tier) : undefined) ?? 1;
+    for (const id of r.designer_ids) wip[id] = (wip[id] ?? 0) + p;
+  }
+  return wip;
+}
