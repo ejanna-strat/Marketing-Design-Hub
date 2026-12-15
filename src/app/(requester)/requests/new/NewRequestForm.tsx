@@ -226,7 +226,7 @@ export function NewRequestForm({
               </p>
               <p className="flex gap-2 font-medium">
                 <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
-                Every field is required. Write N/A for anything that doesn&apos;t apply.
+                Every field is required. If a question doesn&apos;t apply, tick Not applicable.
               </p>
               <p className="flex gap-2 font-medium">
                 <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
