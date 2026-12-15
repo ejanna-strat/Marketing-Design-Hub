@@ -1,11 +1,13 @@
 "use client";
 
 import {
+  ChevronDownIcon,
   EyeIcon,
   EyeOffIcon,
   GripVerticalIcon,
   InfoIcon,
   ListIcon,
+  LockIcon,
   PencilIcon,
   PlusIcon,
   StarIcon,
@@ -24,10 +26,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { faqPlainText } from "@/lib/faq-format";
+import { type FixedField, type FixedFields, type FixedSection, FIXED_KEYS } from "@/lib/requests/fixed-fields";
 import { type FormQuestion, type QuestionSection, SECTION_TITLES } from "@/lib/requests/schema";
 import { cn } from "@/lib/utils";
 import { deleteQuestion, reorderQuestions, setQuestionActive } from "./actions";
 import { FIELD_TYPE_LABELS } from "./field-types";
+import { FixedFieldDialog, type EditorTeam } from "./FixedFieldDialog";
 import { PreviewDialog } from "./PreviewDialog";
 import { QuestionDialog } from "./QuestionDialog";
 import { TypesDialog } from "./TypesDialog";
@@ -35,11 +40,20 @@ import { TypesDialog } from "./TypesDialog";
 export type EditorQuestion = FormQuestion & { active: boolean; answers: number };
 export type EditorType = { id: string; name: string; active: boolean };
 
-// The general sections, in form order (the type's own questions come after
-// Request Overview).
-export const SECTION_ORDER: QuestionSection[] = ["overview", "audience", "common", "timeline"];
+// The form's cards in order. Some hold only fixed fields; a type's own
+// questions come after "Type of Design Request".
+type Card = QuestionSection | "requester" | "type" | "acknowledgement";
+const CARDS: Card[] = ["requester", "overview", "type", "audience", "common", "timeline", "acknowledgement"];
+const CARD_TITLES: Record<Card, string> = {
+  requester: "Requester and Approval",
+  type: "Type of Design Request",
+  acknowledgement: "Requester Acknowledgement",
+  ...SECTION_TITLES,
+};
+const isQuestionSection = (c: string): c is QuestionSection =>
+  c === "overview" || c === "audience" || c === "common" || c === "timeline";
 
-// "section:overview" or "type:<id>".
+// "card:overview" or "type:<id>".
 type GroupKey = string;
 
 const REMINDERS = [
@@ -50,29 +64,52 @@ const REMINDERS = [
   "Changes go live on the form as soon as you save. Use Preview to check first.",
 ];
 
-export function FormEditor({ types, questions }: { types: EditorType[]; questions: EditorQuestion[] }) {
+export function FormEditor({
+  types,
+  questions,
+  fixed,
+  teams,
+}: {
+  types: EditorType[];
+  questions: EditorQuestion[];
+  fixed: FixedFields;
+  teams: EditorTeam[];
+}) {
   const router = useRouter();
-  const [group, setGroup] = useState<GroupKey>("section:overview");
+  const [group, setGroup] = useState<GroupKey>("card:requester");
   const [editing, setEditing] = useState<EditorQuestion | "new" | null>(null);
+  const [editingFixed, setEditingFixed] = useState<FixedField | null>(null);
   const [deleting, setDeleting] = useState<EditorQuestion | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [managingTypes, setManagingTypes] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const [kind, groupId] = group.split(":") as ["section" | "type", string];
+  const [kind, groupId] = group.split(":") as ["card" | "type", string];
   const currentType = kind === "type" ? types.find((t) => t.id === groupId) : undefined;
+  const section = kind === "card" && isQuestionSection(groupId) ? groupId : null;
+  // Fixed-only cards have no questions of their own.
+  const canAdd = kind === "type" || section !== null;
   const inGroup = questions.filter((q) =>
-    kind === "type" ? q.requestTypeId === groupId : q.requestTypeId === "" && q.section === groupId,
+    kind === "type" ? q.requestTypeId === groupId : section !== null && q.requestTypeId === "" && q.section === section,
   );
-  const groupTitle = kind === "type" ? (currentType?.name ?? "") : SECTION_TITLES[groupId as QuestionSection];
+  const visible = inGroup.filter((q) => q.active);
+  const hidden = inGroup.filter((q) => !q.active);
+  const fixedHere = kind === "card" ? FIXED_KEYS.map((k) => fixed[k]).filter((f) => f.section === groupId) : [];
+  const groupTitle = kind === "type" ? (currentType?.name ?? "") : CARD_TITLES[groupId as Card];
 
   // While dragging (and until the saved order comes back), the list follows
-  // this order instead of the server's.
+  // this order instead of the server's. Only questions on the form move.
   const [order, setOrder] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const byId = new Map(inGroup.map((q) => [q.id, q]));
-  const items = order ? order.map((id) => byId.get(id)).filter((q): q is EditorQuestion => !!q) : inGroup;
+  const byId = new Map(visible.map((q) => [q.id, q]));
+  const items = order ? order.map((id) => byId.get(id)).filter((q): q is EditorQuestion => !!q) : visible;
+
+  function pick(key: GroupKey) {
+    setGroup(key);
+    setShowHidden(false);
+  }
 
   function run(
     action: () => Promise<{ ok: true } | { ok: false; error: string }>,
@@ -92,7 +129,7 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
   }
 
   function saveOrder(ids: string[]) {
-    if (ids.join() === inGroup.map((q) => q.id).join()) {
+    if (ids.join() === visible.map((q) => q.id).join()) {
       setOrder(null);
       return;
     }
@@ -158,6 +195,110 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
     saveOrder(moveTo(ids, ids[index]!, index + by));
   }
 
+  function questionRow(q: EditorQuestion, i: number | null) {
+    return (
+      <li
+        key={q.id}
+        data-id={q.active ? q.id : undefined}
+        className={cn(
+          "flex items-start gap-2 p-4 pl-2 transition-colors",
+          dragging === q.id && "relative z-10 rounded-lg bg-brand-soft/60 shadow-md",
+        )}
+      >
+        {i !== null ? (
+          <>
+            <button
+              type="button"
+              aria-label={`Reorder "${q.label}" (drag, or use the up and down arrow keys)`}
+              title="Drag to reorder"
+              onPointerDown={(e) => startDrag(e, q.id)}
+              onKeyDown={(e) => nudge(e, i)}
+              className={cn(
+                "-my-1 shrink-0 touch-none rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                dragging === q.id ? "cursor-grabbing" : "cursor-grab",
+              )}
+            >
+              <GripVerticalIcon className="size-5" />
+            </button>
+            <span className="mt-0.5 w-5 shrink-0 text-right text-sm text-muted-foreground">{i + 1}.</span>
+          </>
+        ) : (
+          <span className="w-12 shrink-0" />
+        )}
+        <div className="min-w-0 flex-1 space-y-1.5 select-none">
+          <p className={cn("font-medium", !q.active && "text-muted-foreground")}>
+            {q.isOutputNeeded && (
+              <StarIcon
+                className="mr-1 inline size-4 fill-amber-400 align-text-bottom text-amber-500"
+                aria-label="Output Needed"
+              />
+            )}
+            {q.label}
+            {!q.required && <span className="font-normal text-muted-foreground"> (optional)</span>}
+          </p>
+          {q.helpText && <p className="line-clamp-1 text-sm text-muted-foreground">{q.helpText}</p>}
+          <div className="flex flex-wrap gap-1.5">
+            <Badge variant="outline">{FIELD_TYPE_LABELS[q.fieldType]}</Badge>
+            {q.options.length > 0 && (
+              <Badge variant="outline">
+                {q.options.length} option{q.options.length === 1 ? "" : "s"}
+                {q.allowOther && " + Other"}
+              </Badge>
+            )}
+            {q.allowNa && <Badge variant="outline">Not applicable allowed</Badge>}
+            {q.isOutputNeeded && <Badge variant="outline">Output Needed</Badge>}
+            {q.answers > 0 && (
+              <Badge variant="secondary">
+                {q.answers} answer{q.answers === 1 ? "" : "s"}
+              </Badge>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="icon-sm" aria-label={`Edit "${q.label}"`} onClick={() => setEditing(q)}>
+            <PencilIcon />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () => setQuestionActive(q.id, !q.active),
+                q.active ? "The question is hidden from the form" : "The question is back on the form",
+              )
+            }
+          >
+            {q.active ? <EyeOffIcon /> : <EyeIcon />}
+            {q.active ? "Hide" : "Show"}
+          </Button>
+          {q.answers === 0 ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Delete "${q.label}"`}
+              title="Delete (no answers yet)"
+              onClick={() => setDeleting(q)}
+              className="text-destructive hover:text-destructive"
+            >
+              <Trash2Icon />
+            </Button>
+          ) : (
+            // Not a button: it only explains why there's no delete.
+            <span
+              className="inline-flex size-8 cursor-help items-center justify-center text-muted-foreground/40"
+              title="Has answers, so it can only be hidden"
+              aria-label="Has answers, so it can only be hidden"
+              role="img"
+            >
+              <Trash2Icon className="size-4" />
+            </span>
+          )}
+        </div>
+      </li>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section className="space-y-2 rounded-xl border border-brand/30 bg-brand-soft/40 p-4 text-sm">
@@ -173,19 +314,34 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
             </li>
           ))}
         </ul>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-muted-foreground">
+          <span>
+            <StarIcon className="mr-1 inline size-4 fill-amber-400 align-text-bottom text-amber-500" />
+            Output Needed: fills the pipeline column and sets the tier.
+          </span>
+          <span>
+            <LockIcon className="mr-1 inline size-3.5 align-text-bottom" />
+            Fixed: the app uses it, so only its wording can change.
+          </span>
+        </p>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         <nav aria-label="Form sections" className="space-y-4">
           <div className="space-y-1">
             <p className="px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Every request</p>
-            {SECTION_ORDER.map((s) => (
+            {CARDS.map((c) => (
               <GroupButton
-                key={s}
-                active={group === `section:${s}`}
-                onClick={() => setGroup(`section:${s}`)}
-                label={SECTION_TITLES[s]}
-                count={questions.filter((q) => q.requestTypeId === "" && q.section === s && q.active).length}
+                key={c}
+                active={group === `card:${c}`}
+                onClick={() => pick(`card:${c}`)}
+                label={CARD_TITLES[c]}
+                count={
+                  FIXED_KEYS.filter((k) => fixed[k].section === (c as FixedSection)).length +
+                  (isQuestionSection(c)
+                    ? questions.filter((q) => q.requestTypeId === "" && q.section === c && q.active).length
+                    : 0)
+                }
               />
             ))}
           </div>
@@ -201,7 +357,7 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
               <GroupButton
                 key={t.id}
                 active={group === `type:${t.id}`}
-                onClick={() => setGroup(`type:${t.id}`)}
+                onClick={() => pick(`type:${t.id}`)}
                 label={t.name}
                 hidden={!t.active}
                 count={questions.filter((q) => q.requestTypeId === t.id && q.active).length}
@@ -224,9 +380,16 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
               </h2>
               <p className="text-sm text-muted-foreground">
                 {kind === "type"
-                  ? "Asked only when the requester picks this type, under Request Specifications."
-                  : "Asked on every request, whatever the type."}{" "}
-                Drag <GripVerticalIcon className="inline size-4 align-text-bottom" /> to change the order.
+                  ? "Asked only when the requester picks this type, under Request Specifications. Mark one question ★ Output Needed."
+                  : canAdd
+                    ? "Asked on every request, whatever the type."
+                    : "Fixed fields only: you can change their wording."}
+                {visible.length > 1 && (
+                  <>
+                    {" "}
+                    Drag <GripVerticalIcon className="inline size-4 align-text-bottom" /> to change the order.
+                  </>
+                )}
               </p>
             </div>
             <div className="flex gap-2">
@@ -234,118 +397,85 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
                 <EyeIcon />
                 Preview
               </Button>
-              <Button onClick={() => setEditing("new")}>
-                <PlusIcon />
-                Add question
-              </Button>
+              {canAdd && (
+                <Button onClick={() => setEditing("new")}>
+                  <PlusIcon />
+                  Add question
+                </Button>
+              )}
             </div>
           </div>
 
-          <ol
-            ref={listRef}
-            className={cn("divide-y rounded-xl border bg-background", pending && !dragging && "opacity-60")}
-          >
-            {items.length === 0 ? (
-              <li className="p-8 text-center text-muted-foreground">No questions here yet.</li>
-            ) : (
-              items.map((q, i) => (
-                <li
-                  key={q.id}
-                  data-id={q.id}
-                  className={cn(
-                    "flex items-start gap-2 p-4 pl-2 transition-colors",
-                    dragging === q.id && "relative z-10 rounded-lg bg-brand-soft/60 shadow-md",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-label={`Reorder "${q.label}" (drag, or use the up and down arrow keys)`}
-                    title="Drag to reorder"
-                    onPointerDown={(e) => startDrag(e, q.id)}
-                    onKeyDown={(e) => nudge(e, i)}
-                    className={cn(
-                      "-my-1 shrink-0 touch-none rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-                      dragging === q.id ? "cursor-grabbing" : "cursor-grab",
-                    )}
-                  >
-                    <GripVerticalIcon className="size-5" />
-                  </button>
-                  <span className="mt-0.5 w-5 shrink-0 text-right text-sm text-muted-foreground">{i + 1}.</span>
-                  <div className="min-w-0 flex-1 space-y-1.5 select-none">
-                    <p className={cn("font-medium", !q.active && "text-muted-foreground")}>
-                      {q.isOutputNeeded && (
-                        <StarIcon
-                          className="mr-1 inline size-4 fill-amber-400 align-text-bottom text-amber-500"
-                          aria-label="Output Needed"
-                        />
-                      )}
-                      {q.label}
-                      {!q.required && <span className="font-normal text-muted-foreground"> (optional)</span>}
-                    </p>
-                    {q.helpText && <p className="line-clamp-1 text-sm text-muted-foreground">{q.helpText}</p>}
+          {fixedHere.length > 0 && (
+            <ul className="divide-y rounded-xl border bg-muted/30">
+              {fixedHere.map((f) => (
+                <li key={f.key} className="flex items-start gap-2 p-4">
+                  <LockIcon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="font-medium">{f.label}</p>
+                    {f.help && <p className="line-clamp-2 text-sm text-muted-foreground">{faqPlainText(f.help)}</p>}
                     <div className="flex flex-wrap gap-1.5">
-                      <Badge variant="outline">{FIELD_TYPE_LABELS[q.fieldType]}</Badge>
-                      {q.options.length > 0 && (
-                        <Badge variant="outline">
-                          {q.options.length} option{q.options.length === 1 ? "" : "s"}
-                          {q.allowOther && " + Other"}
-                        </Badge>
+                      <Badge variant="outline">
+                        <LockIcon />
+                        Fixed
+                      </Badge>
+                      {Object.values(f.options).length > 0 && (
+                        <Badge variant="outline">{Object.values(f.options).join(" / ")}</Badge>
                       )}
-                      {q.allowNa && <Badge variant="outline">Not applicable allowed</Badge>}
-                      {q.isOutputNeeded && <Badge variant="outline">Output Needed</Badge>}
-                      {q.answers > 0 && (
-                        <Badge variant="secondary">
-                          {q.answers} answer{q.answers === 1 ? "" : "s"}
-                        </Badge>
-                      )}
-                      {!q.active && (
-                        <Badge variant="secondary">
-                          <EyeOffIcon />
-                          Hidden
-                        </Badge>
+                      {f.key === "team_id" && (
+                        <Badge variant="outline">{teams.filter((t) => t.active).length} business units</Badge>
                       )}
                     </div>
                   </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Edit "${q.label}"`}
-                      onClick={() => setEditing(q)}
-                    >
-                      <PencilIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={q.active ? `Hide "${q.label}"` : `Show "${q.label}"`}
-                      title={q.active ? "Hide from the form" : "Show on the form"}
-                      disabled={pending}
-                      onClick={() =>
-                        run(
-                          () => setQuestionActive(q.id, !q.active),
-                          q.active ? "The question is hidden from the form" : "The question is back on the form",
-                        )
-                      }
-                    >
-                      {q.active ? <EyeOffIcon /> : <EyeIcon />}
-                    </Button>
-                    {q.answers === 0 && (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete "${q.label}"`}
-                        onClick={() => setDeleting(q)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    )}
-                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Edit "${f.label}"`}
+                    onClick={() => setEditingFixed(f)}
+                  >
+                    <PencilIcon />
+                  </Button>
                 </li>
-              ))
-            )}
-          </ol>
+              ))}
+            </ul>
+          )}
+
+          {canAdd && (
+            <ol
+              ref={listRef}
+              className={cn("divide-y rounded-xl border bg-background", pending && !dragging && "opacity-60")}
+            >
+              {items.length === 0 ? (
+                <li className="p-8 text-center text-muted-foreground">No questions on the form here.</li>
+              ) : (
+                items.map((q, i) => questionRow(q, i))
+              )}
+            </ol>
+          )}
+
+          {hidden.length > 0 && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowHidden((v) => !v)}
+                aria-expanded={showHidden}
+                className="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+              >
+                <ChevronDownIcon className={cn("size-4 transition-transform", showHidden && "rotate-180")} />
+                {showHidden ? "Hide" : "Show"} hidden questions ({hidden.length})
+              </button>
+              {showHidden && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    Not on the form. Kept because old requests have answers to them; Show puts one back.
+                  </p>
+                  <ol className="divide-y rounded-xl border border-dashed bg-background">
+                    {hidden.map((q) => questionRow(q, null))}
+                  </ol>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -354,7 +484,7 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
           key={editing === "new" ? `new-${group}` : editing.id}
           question={editing === "new" ? null : editing}
           requestTypeId={kind === "type" ? groupId : null}
-          section={kind === "section" ? (groupId as QuestionSection) : null}
+          section={section}
           groupTitle={groupTitle}
           otherStar={
             kind === "type"
@@ -366,6 +496,19 @@ export function FormEditor({ types, questions }: { types: EditorType[]; question
             setEditing(null);
             router.refresh();
           }}
+        />
+      )}
+
+      {editingFixed && (
+        <FixedFieldDialog
+          key={editingFixed.key}
+          field={editingFixed}
+          teams={teams}
+          onManageTypes={() => {
+            setEditingFixed(null);
+            setManagingTypes(true);
+          }}
+          onClose={() => setEditingFixed(null)}
         />
       )}
 
