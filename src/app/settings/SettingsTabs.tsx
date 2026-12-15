@@ -2,8 +2,8 @@
 
 import { NavLink } from "@/components/shell/NavLink";
 
-// Marketing Support Hub Settings, one tab each. Members: Super Admins, Admins
-// and Lead Designers. Announcements: Super Admins and the people they tick.
+// Marketing Support Hub Settings, one tab each. Members and Access (owner,
+// Dec 15; only Super Admins tick): Super Admins, Admins and Lead Designers. Announcements: Super Admins and the people they tick.
 // Usage: everyone on the Marketing team.
 export function SettingsTabs({
   showMembers,
@@ -15,7 +15,12 @@ export function SettingsTabs({
   showUsage: boolean;
 }) {
   const tabs = [
-    ...(showMembers ? [{ href: "/settings/members", label: "Members" }] : []),
+    ...(showMembers
+      ? [
+          { href: "/settings/members", label: "Members" },
+          { href: "/settings/access", label: "Access" },
+        ]
+      : []),
     ...(showAnnouncements ? [{ href: "/settings/announcements", label: "Announcements" }] : []),
     ...(showUsage ? [{ href: "/settings/usage", label: "Usage" }] : []),
   ];

@@ -4,8 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { TiersManager, type TypeOptions } from "./TiersManager";
 
 // Hub settings → Tiers (owner, Dec 14): the deliverable tiers and which tier
-// each Output Needed option maps to. The whole team sees it; Designers, Lead
-// Designers and Super Admins edit it. Changes apply to new requests only.
+// each Output Needed option maps to. The whole team sees it; the people ticked
+// in Settings → Access edit it. Changes apply to new requests only.
 export default async function TiersPage() {
   const user = await requireStaff();
   const supabase = await createClient();
@@ -42,12 +42,7 @@ export default async function TiersPage() {
           estimate a request&apos;s tier and to flag rush requests. Changes apply to new requests only.
         </p>
       </div>
-      <TiersManager
-        tiers={tiers}
-        mapping={mapping}
-        types={typeOptions}
-        canEdit={user.isSuperAdmin || user.isDesigner}
-      />
+      <TiersManager tiers={tiers} mapping={mapping} types={typeOptions} canEdit={user.canEditTiers} />
     </div>
   );
 }

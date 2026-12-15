@@ -9,7 +9,7 @@ export default async function HubSettingsLayout({ children }: { children: React.
   const user = await requireStaff();
   return (
     <div className="space-y-6">
-      <HubSettingsTabs isManager={user.isManager} />
+      <HubSettingsTabs show={{ form: user.canEditForm, faqs: user.canEditFaqs, archive: user.isManager }} />
       {children}
     </div>
   );
