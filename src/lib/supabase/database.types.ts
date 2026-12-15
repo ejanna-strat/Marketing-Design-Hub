@@ -62,39 +62,6 @@ export type Database = {
           },
         ];
       };
-      announcement_posters: {
-        Row: {
-          added_at: string;
-          added_by: string | null;
-          user_id: string;
-        };
-        Insert: {
-          added_at?: string;
-          added_by?: string | null;
-          user_id: string;
-        };
-        Update: {
-          added_at?: string;
-          added_by?: string | null;
-          user_id?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "announcement_posters_added_by_fkey";
-            columns: ["added_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "announcement_posters_user_id_fkey";
-            columns: ["user_id"];
-            isOneToOne: true;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
       announcements: {
         Row: {
           created_at: string;
@@ -306,12 +273,15 @@ export type Database = {
       form_questions: {
         Row: {
           active: boolean;
+          allow_na: boolean;
           allow_other: boolean;
           field_type: Database["public"]["Enums"]["field_type"];
           help_text: string | null;
           id: string;
           is_output_needed: boolean;
           label: string;
+          max_value: number | null;
+          min_value: number | null;
           options: Json;
           request_type_id: string | null;
           required: boolean;
@@ -320,12 +290,15 @@ export type Database = {
         };
         Insert: {
           active?: boolean;
+          allow_na?: boolean;
           allow_other?: boolean;
           field_type: Database["public"]["Enums"]["field_type"];
           help_text?: string | null;
           id?: string;
           is_output_needed?: boolean;
           label: string;
+          max_value?: number | null;
+          min_value?: number | null;
           options?: Json;
           request_type_id?: string | null;
           required?: boolean;
@@ -334,12 +307,15 @@ export type Database = {
         };
         Update: {
           active?: boolean;
+          allow_na?: boolean;
           allow_other?: boolean;
           field_type?: Database["public"]["Enums"]["field_type"];
           help_text?: string | null;
           id?: string;
           is_output_needed?: boolean;
           label?: string;
+          max_value?: number | null;
+          min_value?: number | null;
           options?: Json;
           request_type_id?: string | null;
           required?: boolean;
@@ -825,6 +801,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      setting_access: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          area: string;
+          user_id: string;
+        };
+        Insert: {
+          added_at?: string;
+          added_by?: string | null;
+          area: string;
+          user_id: string;
+        };
+        Update: {
+          added_at?: string;
+          added_by?: string | null;
+          area?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "setting_access_added_by_fkey";
+            columns: ["added_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "setting_access_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       team_members: {
         Row: {
           added_at: string;
@@ -912,6 +924,7 @@ export type Database = {
         Returns: boolean;
       };
       can_edit_tiers: { Args: never; Returns: boolean };
+      has_setting_access: { Args: { p_area: string }; Returns: boolean };
       estimate_tier: { Args: { p_output: string; p_type: string }; Returns: number };
       is_rush_for: { Args: { p_final: string; p_first: string; p_tier: number }; Returns: boolean };
       keep_alive: { Args: never; Returns: string };
@@ -963,7 +976,7 @@ export type Database = {
     };
     Enums: {
       app_role: "super_admin" | "admin" | "lead_designer" | "designer" | "requester";
-      field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date";
+      field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -994,7 +1007,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["super_admin", "admin", "lead_designer", "designer", "requester"],
-      field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date"],
+      field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       request_status: [
         "new_request",
         "designer_assigned",
