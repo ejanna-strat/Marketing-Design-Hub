@@ -73,6 +73,18 @@ export default async function PipelinePage({
           </Link>
           .
         </p>
+        {/* What the WIP points beside each designer mean (owner, Dec 15); the
+            points per tier come from Hub settings → Tiers. */}
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">WIP points</span> show each designer&apos;s workload: every open
+          request they&apos;re on adds its tier&apos;s points (
+          {(tiers.data ?? [])
+            .sort((a, b) => a.id - b.id)
+            .map((t) => `Tier ${t.id}: ${t.wip_points}`)
+            .join(" · ")}
+          ; no tier yet: 1). Requests they were assigned but haven&apos;t accepted yet count too. On hold and Completed
+          requests don&apos;t count.
+        </p>
       </div>
       <RememberList label="Marketing Design Pipeline" />
       <DesignerTabs
