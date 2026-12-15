@@ -18,9 +18,20 @@ import { N15RushDecision, n15Subject } from "@/emails/N15RushDecision";
 import { N16RushDeclined, n16Subject } from "@/emails/N16RushDeclined";
 import { N17DatesProposed, n17Subject } from "@/emails/N17DatesProposed";
 import { N18DatesAccepted, n18Subject } from "@/emails/N18DatesAccepted";
+import { N19RevisionsRequested, n19Subject } from "@/emails/N19RevisionsRequested";
+import { N20ReviewFollowUp, n20Subject } from "@/emails/N20ReviewFollowUp";
+import { N21AutoCompleted, n21Subject } from "@/emails/N21AutoCompleted";
 import { addDays, format, parseISO } from "date-fns";
 import { formatDate, todayInManila } from "@/lib/dates";
-import { OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
+import {
+  lastReviewRound,
+  OPEN_WORK_STATUSES,
+  REVIEW_STATUSES,
+  reviewRoundLabel,
+  reviewStage,
+  statusLabel,
+} from "@/lib/statuses";
+import { workingDays } from "@/lib/turnaround";
 import { type OutputLinkFields, outputLinks } from "@/lib/links";
 import { accepted, joinNames, type RequestDesigner, sortDesigners } from "@/lib/requests/designers";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,7 +44,7 @@ async function loadRequest(requestId: string) {
   const { data, error } = await createAdminClient()
     .from("requests")
     .select(
-      "id, request_code, title, status, requester_name, requester_email, date_needed, first_draft_due, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, return_reason, returned_by, cancel_reason, team:teams(name), request_designers(designer_id, response, responded_at, added_at, designer:designers(display_name, email))",
+      "id, request_code, title, status, requester_name, requester_email, date_needed, first_draft_due, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, return_reason, returned_by, cancel_reason, review_round, team:teams(name), tier_info:tiers(revision_rounds), request_designers(designer_id, response, responded_at, added_at, designer:designers(display_name, email))",
     )
     .eq("id", requestId)
     .single();
@@ -245,10 +256,18 @@ export async function notifyReassigned(requestId: string, designerId: string, ap
 
 // N7 — the requester, once per review round (1st draft, V2, V3, V4).
 // Once per round: the 1st draft keeps the old key so earlier sends count.
-export async function notifyForReview(requestId: string, appUrl: string, stage: number = 1) {
+// Release 3: with the rounds left and the designer's note from Resolved.
+export async function notifyForReview(
+  requestId: string,
+  appUrl: string,
+  stage: number = 1,
+  designerNote: string | null = null,
+) {
   try {
     const r = await loadRequest(requestId);
     const round = (stage >= 2 && stage <= 4 ? stage : 1) as ReviewStage;
+    const tier = Array.isArray(r.tier_info) ? r.tier_info[0] : r.tier_info;
+    const roundsLeft = Math.max(0, lastReviewRound(tier?.revision_rounds) - round);
     await sendEmail({
       key: round === 1 ? "N7_FOR_REVIEW" : `N7_FOR_REVIEW_V${round}`,
       requestId,
@@ -261,6 +280,8 @@ export async function notifyForReview(requestId: string, appUrl: string, stage: 
         designerName: namesOf(accepted(r.request_designers), "the designer"),
         outputLinks: webLinks(r),
         url: `${appUrl}/my-requests/${r.request_code}`,
+        roundsLeft,
+        designerNote,
       }),
     });
   } catch (e) {
@@ -777,4 +798,121 @@ export async function notifyDatesAccepted(requestId: string, appUrl: string) {
   } catch (e) {
     console.error("[email N18] failed", e);
   }
+}
+
+// Release 3 (owner, Dec 14): revision requests and the review follow-ups ----
+
+// N19 — the request's designers, once per revision request.
+export async function notifyRevisionRequested(requestId: string, revisionId: string, appUrl: string) {
+  try {
+    const r = await loadRequest(requestId);
+    const { data: v, error } = await createAdminClient()
+      .from("revision_requests")
+      .select("round, body")
+      .eq("id", revisionId)
+      .single();
+    if (error) throw new Error(error.message);
+    await sendEmail({
+      key: `N19_REVISIONS:${revisionId}`,
+      requestId,
+      to: emailsOf(r.request_designers),
+      subject: n19Subject(r.title),
+      email: N19RevisionsRequested({
+        title: r.title,
+        code: r.request_code,
+        requesterName: r.requester_name,
+        round: reviewRoundLabel(v.round),
+        revisions: v.body,
+        url: `${appUrl}/admin/requests/${r.request_code}`,
+      }),
+    });
+  } catch (e) {
+    console.error("[email N19] failed", e);
+  }
+}
+
+// Daily at 8AM (weekdays): a review round with no answer gets a reminder
+// after 2 working days, a second 2 working days after the first, and 2
+// working days after that the request is marked Completed (N21). Each step
+// waits for the one before it to have gone out, so a missed run never skips a
+// reminder. Requester only. Keys carry the round's start (`review_since`),
+// so every round starts over.
+export async function sendReviewFollowUps(appUrl: string) {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("requests")
+    .select(
+      "id, request_code, title, status, requester_email, review_since, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(designer_id, response, responded_at, added_at, designer:designers(display_name, email))",
+    )
+    .in("status", [...REVIEW_STATUSES])
+    .not("review_since", "is", null);
+  if (error) throw new Error(error.message);
+  const results: Record<string, string> = {};
+  if (!data?.length) return results;
+
+  const { data: sent } = await db
+    .from("notifications_log")
+    .select("request_id, notification_key, sent_at")
+    .in(
+      "request_id",
+      data.map((r) => r.id),
+    )
+    .like("notification_key", "N20_REVIEW_%")
+    .eq("status", "sent");
+  const sentAt = (id: string, key: string) =>
+    (sent ?? []).find((s) => s.request_id === id && s.notification_key === key)?.sent_at;
+
+  const now = new Date().toISOString();
+  for (const r of data) {
+    const since = r.review_since!;
+    const first = sentAt(r.id, `N20_REVIEW_1:${since}`);
+    const second = sentAt(r.id, `N20_REVIEW_2:${since}`);
+    const team = accepted(sortDesigners(r.request_designers));
+    const designerName = namesOf(team, "the designer");
+    const links = webLinks(r);
+    const stage = reviewStage(r.status) ?? 1;
+
+    if (second) {
+      if (workingDays(second, now) < 2) continue;
+      const { data: done, error: closeError } = await db.rpc("auto_complete_review", { p_request_id: r.id });
+      if (closeError || !done) {
+        results[r.request_code] = `not completed: ${closeError?.message ?? "no longer for review"}`;
+        continue;
+      }
+      results[r.request_code] = `completed, ${await sendEmail({
+        key: "N21_AUTO_COMPLETED",
+        requestId: r.id,
+        to: [r.requester_email],
+        subject: n21Subject(r.title),
+        email: N21AutoCompleted({
+          title: r.title,
+          code: r.request_code,
+          designerName,
+          outputLinks: links,
+          url: `${appUrl}/my-requests/${r.request_code}`,
+          feedbackUrl: `${appUrl}/feedback/${r.request_code}`,
+        }),
+      })}`;
+      continue;
+    }
+    const isSecond = !!first;
+    if (workingDays(first ?? since, now) < 2) continue;
+    results[r.request_code] = await sendEmail({
+      key: `N20_REVIEW_${isSecond ? 2 : 1}:${since}`,
+      requestId: r.id,
+      to: [r.requester_email],
+      subject: n20Subject(r.title, isSecond),
+      email: N20ReviewFollowUp({
+        title: r.title,
+        code: r.request_code,
+        round: reviewRoundLabel(stage),
+        stage,
+        designerName,
+        outputLinks: links,
+        second: isSecond,
+        url: `${appUrl}/my-requests/${r.request_code}`,
+      }),
+    });
+  }
+  return results;
 }
