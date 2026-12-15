@@ -600,8 +600,8 @@ export default async function AnalyticsPage({
             <CardHeader>
               <CardDescription>
                 Each month column is the number of requests the designer completed that month (by Date Completed). Total
-                is the year&apos;s completed requests; turnaround counts working days from request to completed;
-                feedback leaves out Marketing team requesters.
+                is the year&apos;s completed requests; turnaround counts working days from the dates being settled to
+                completed; feedback leaves out Marketing team requesters.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1252,7 +1252,7 @@ function TurnaroundByType({ a, mom, year }: { a: Analytics; mom: boolean; year: 
       <CardHeader>
         <CardTitle>Turnaround per type of request</CardTitle>
         <CardDescription>
-          Working days (Mon–Fri) from request date to completed, for requests completed{" "}
+          Working days (Mon–Fri) from the dates being settled to completed, for requests completed{" "}
           {mom ? "each month" : "in this period"}. A basis for SLAs.
         </CardDescription>
       </CardHeader>

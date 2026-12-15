@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 15, 2026 · version 0.92.1_
+_Last updated: Dec 15, 2026 · version 0.93.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 15, 2026 · version 0.92.1_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.93.0 (owner, Dec 15, staging only; Release 2 part C): turnaround (to 1st draft, to completed, per type, per designer) now counts from when the dates were **settled** (the designer accepted, or the requester accepted proposed dates), shown as "Dates settled" on the team's request page. New **Waiting time** tile on the Dashboard and Analytics Turnaround row (filed → dates settled, or → returned / cancelled), also in the by-month review table and the report download. Every automated email (reminders included) now shows in the request page's Activity Log with who it went to. Migration `0063_dates_settled.sql` (staging only; existing requests filled in from their history). Next: Release 3.
 - v0.92.1 (owner, Dec 15, staging only): a question's options in Hub settings → Request form are reordered by dragging a row's grip (no more arrows; `useDragOrder`).
 - v0.92.0 (owner, Dec 15, staging only; Release 2 part B): **Marketing Lead** tag (Super Admins give it; sees what Admins see, no status changes) and the **Rush Approvals** page (menu item with a count). RUSH requests from Business Units other than Marketing wait for a Marketing Lead: email on submit + daily 8AM reminder; Accept & assign and Take stay locked; Decline needs a reason the requester sees (request stops being RUSH; Lead Designers + requester emailed). **Proposed dates**: Lead Designers / Super Admins propose new deadlines (declined RUSH, or "Dates not feasible"); the requester gets Accept new dates / Cancel request with the "coordinate with Jerome" note, an email and a follow-up every working day at 8AM; In progress and later stay locked until they accept; designers + Lead Designers are emailed when they do. Migrations `0061_marketing_lead_role.sql`, `0062_rush_approval_dates.sql` (staging only). Next: part C.
 - v0.91.0 (owner, Dec 15, staging only): the requester's My Requests list shows the On hold reason under the tag; WIP points also count requests a designer was assigned but hasn't accepted yet (New requests with designers), with a note under the pipeline title explaining the points (taken from Hub settings → Tiers).

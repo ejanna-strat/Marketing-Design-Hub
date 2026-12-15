@@ -3,7 +3,7 @@ import { addDays, addMonths, format, parseISO } from "date-fns";
 import { manilaDayStart } from "@/lib/dates";
 import { one } from "@/lib/feedback";
 import { ACCEPTED_STATUSES, OPEN_WORK_STATUSES, REVIEW_STATUSES } from "@/lib/statuses";
-import { average, deadlineStats, type DeadlineStats, manilaDay, workingDays, workingTime } from "@/lib/turnaround";
+import { average, daysToComplete, deadlineStats, type DeadlineStats, manilaDay, workingTime } from "@/lib/turnaround";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -54,6 +54,8 @@ export type ReviewStats = {
 };
 
 export const EMPTY_TURNAROUND: DeadlineStats & ReviewStats = {
+  avgWaiting: null,
+  waited: 0,
   avgFirstDraft: null,
   firstDrafts: 0,
   firstOnTime: 0,
@@ -111,7 +113,7 @@ export type MonthRow = PeriodTotals & {
 export type InactiveType = { label: string; returned: number; cancelled: number; dealSize: number };
 
 // Turnaround per type of request (owner, Oct 23, a basis for SLAs): requests
-// completed, and the average working days from request to completed.
+// completed, and the average working days from the dates being settled to completed.
 export type TypeTurnaround = { label: string; completed: number; avg: number | null };
 // Month on Month: the same per month, plus the whole range.
 export type TypeTurnaroundByMonth = TypeTurnaround & { months: { completed: number; avg: number | null }[] };
@@ -157,7 +159,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
       supabase
         .from("requests")
         .select(
-          "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, designer_ids, request_designers(designer_id, response), is_deal, deal_size, team:teams(name, is_marketing), request_type:request_types(name, sort_order), feedback(process_rating, output_rating)",
+          "id, status, created_at, updated_at, dates_settled_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, designer_ids, request_designers(designer_id, response), is_deal, deal_size, team:teams(name, is_marketing), request_type:request_types(name, sort_order), feedback(process_rating, output_rating)",
         )
         .lt("created_at", end)
         .order("created_at")
@@ -265,7 +267,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
       // Of this period's requests (owner, Oct 24: its own tile).
       waitingAtEnd: filed.filter((r) => statusAt(r.id, e) === "new_request").length,
       onHoldAccepted: filed.filter((r) => everAccepted(r) && statusAt(r.id, e) === "on_hold").length,
-      avgTurnaround: average(done.map((r) => workingDays(r.created_at, r.date_completed!))),
+      avgTurnaround: average(done.map((r) => daysToComplete(r))),
       dealRequests: deals.length,
       dealSize: deals.reduce((n, r) => n + (r.deal_size ?? 0), 0),
       feedbackRating: overall(fb),
@@ -348,7 +350,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
         active: d.active,
         handled: filed.filter((r) => onIt(r, d.id)).length,
         completed: done.length,
-        avgTurnaround: average(done.map((r) => workingDays(r.created_at, r.date_completed!))),
+        avgTurnaround: average(done.map((r) => daysToComplete(r))),
         feedbackRating: overall(counted.filter((f) => credited(one(f.request)).includes(d.id))),
         completedByMonth: months.map(
           (m) => done.filter((r) => manilaDay(r.date_completed!).startsWith(m.month)).length,
@@ -392,7 +394,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
         total: done.length,
         openAtEnd: requests.filter((r) => onIt(r, d.id) && r.created_at < end && !closed.has(statusAt(r.id, end)))
           .length,
-        avgTurnaround: average(done.map((r) => workingDays(r.created_at, r.date_completed!))),
+        avgTurnaround: average(done.map((r) => daysToComplete(r))),
         feedbackRating: p === null || o === null ? null : (p + o) / 2,
         feedbackCount: rated.length,
         feedbackOutOf: outside.length,
@@ -403,7 +405,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
   // Turnaround per type of request, in the range and (Month on Month) per
   // month, in the form's type order (owner, Oct 23).
   const typeOrder = new Map(requests.map((r) => [r.request_type?.name ?? "—", r.request_type?.sort_order ?? 99]));
-  const days = (list: Req[]) => average(list.map((r) => workingDays(r.created_at, r.date_completed!)));
+  const days = (list: Req[]) => average(list.map((r) => daysToComplete(r)));
   const typeTurnaround: TypeTurnaroundByMonth[] = [...new Set(doneInPeriod.map((r) => r.request_type?.name ?? "—"))]
     .sort((x, y) => (typeOrder.get(x) ?? 99) - (typeOrder.get(y) ?? 99))
     .map((label) => {
