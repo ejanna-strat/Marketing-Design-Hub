@@ -5,7 +5,7 @@ import { CalendarIcon, PencilIcon, PlusIcon, UsersIcon, XIcon } from "lucide-rea
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { cancelRequest, type RequestPatch, setDesigners, updateRequest } from "@/app/admin/actions";
+import { cancelRequest, putOnHold, type RequestPatch, setDesigners, updateRequest } from "@/app/admin/actions";
 import { ConfirmLeaveDialog } from "@/components/form/UnsavedChangesGuard";
 import { OutputLinkList, OutputLinksCell } from "@/components/LinkifiedText";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ import {
 } from "@/lib/links";
 import { digitsOnly } from "@/lib/money";
 import { type RequestDesigner, sortDesigners } from "@/lib/requests/designers";
-import { LINK_REQUIRED, NEEDS_DESIGNER, reviewLock, STATUSES, statusBadgeClass } from "@/lib/statuses";
+import { LINK_REQUIRED, NEEDS_DESIGNER, reviewLock, reviewStage, STATUSES, statusBadgeClass } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
 
 // Inline editors for pipeline fields, used in the Pipeline table and on the
@@ -101,6 +101,7 @@ export function StatusSelect({
   awaitingMe = false,
   reviewRound = 0,
   canCorrectRound = false,
+  lastRound = 3,
 }: {
   requestId: string;
   value: string;
@@ -115,11 +116,14 @@ export function StatusSelect({
   // The viewer is a designer on the request who hasn't accepted yet: no
   // status changes until they do (owner, Nov 12).
   awaitingMe?: boolean;
-  // The request's latest review round (0–3) and whether the viewer may move
+  // The request's latest review round (0–4) and whether the viewer may move
   // it back a round: Super Admins, Lead Designers and the request's own
   // designers (owner, Nov 27).
   reviewRound?: number;
   canCorrectRound?: boolean;
+  // The tier's last review round (`lastReviewRound`): V3, or V4 for Tiers
+  // 4–5 (owner, Dec 14). Later rounds aren't listed.
+  lastRound?: number;
 }) {
   const { save, pending } = useSave(requestId);
   const [current, setCurrent] = useState(value);
@@ -129,8 +133,10 @@ export function StatusSelect({
     setCurrent(value);
   }
   useStatusUpdates(requestId, setCurrent);
-  // Cancelling asks for a note first (owner, Oct 22).
+  // Cancelling asks for a note first (owner, Oct 22); On hold for a reason
+  // (owner, Dec 14).
   const [cancelling, setCancelling] = useState(false);
+  const [holding, setHolding] = useState(false);
 
   return (
     <>
@@ -143,12 +149,25 @@ export function StatusSelect({
           setCurrent("cancelled");
         }}
       />
+      <OnHoldDialog
+        requestId={requestId}
+        open={holding}
+        onClose={() => setHolding(false)}
+        onDone={() => {
+          setHolding(false);
+          setCurrent("on_hold");
+        }}
+      />
       <Select
         value={current}
         disabled={pending || awaitingMe || designTeamOnly}
         onValueChange={(next) => {
           if (next === "cancelled") {
             setCancelling(true);
+            return;
+          }
+          if (next === "on_hold") {
+            setHolding(true);
             return;
           }
           const previous = current;
@@ -171,12 +190,12 @@ export function StatusSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          {STATUSES.map((s) => {
+          {STATUSES.filter((s) => s.value === current || (reviewStage(s.value) ?? 0) <= lastRound).map((s) => {
             const reason =
               s.value === current
                 ? null
                 : (lockReason(s.value, hasDesigner, hasLink, accepted) ??
-                  reviewLock(s.value, reviewRound, canCorrectRound));
+                  reviewLock(s.value, reviewRound, canCorrectRound, lastRound));
             return (
               <SelectItem key={s.value} value={s.value} disabled={!!reason}>
                 {s.label}
@@ -245,6 +264,69 @@ export function CancelDialog({
           </Button>
           <Button variant="destructive" disabled={!note.trim() || pending} onClick={confirm}>
             Cancel request
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// On hold needs a reason, which the requester sees (owner, Dec 14).
+export function OnHoldDialog({
+  requestId,
+  open,
+  onClose,
+  onDone,
+}: {
+  requestId: string;
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [reason, setReason] = useState("");
+  const [pending, startTransition] = useTransition();
+  function confirm() {
+    startTransition(async () => {
+      const result = await putOnHold(requestId, reason);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Request put on hold");
+      setReason("");
+      onDone();
+      router.refresh();
+    });
+  }
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Put this request on hold</DialogTitle>
+          <DialogDescription>
+            The requester sees &ldquo;On hold&rdquo; with your reason on their request page. Nobody is emailed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor={`hold-reason-${requestId}`}>
+            Reason <span className="text-destructive">*</span>
+          </Label>
+          <Textarea
+            id={`hold-reason-${requestId}`}
+            rows={4}
+            maxLength={1000}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Waiting for the final copy from the requester."
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Go back
+          </Button>
+          <Button disabled={!reason.trim() || pending} onClick={confirm}>
+            Put on hold
           </Button>
         </DialogFooter>
       </DialogContent>

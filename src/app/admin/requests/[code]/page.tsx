@@ -13,6 +13,8 @@ import {
 } from "@/components/requests/editors";
 import { Item, RequestInfo } from "@/components/requests/RequestInfo";
 import { OnHoldBar } from "@/components/requests/OnHoldBar";
+import { RushTag } from "@/components/requests/RushTag";
+import { TierEditor } from "@/components/requests/TierPicker";
 import { WorkflowPanel } from "@/components/requests/WorkflowPanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +23,8 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { one } from "@/lib/feedback";
 import { getRequestByCode } from "@/lib/requests/detail";
 import { myRow, sortDesigners } from "@/lib/requests/designers";
-import { adminOnly, designerAccess, statusLabel } from "@/lib/statuses";
+import { adminOnly, designerAccess, lastReviewRound, OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
+import { TIER_COLUMNS, wipPoints } from "@/lib/tiers";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/database.types";
 import { outputLinks } from "@/lib/links";
@@ -35,18 +38,25 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   const supabase = await createClient();
   // All three load at once: the activity log is matched by request code, so
   // it doesn't have to wait for the request itself.
-  const [request, { data: designers }, { data: log }, { data: teams }] = await Promise.all([
-    getRequestByCode(supabase, code),
-    supabase.from("designers").select("id, display_name, active").order("display_name"),
-    supabase
-      .from("activity_log")
-      .select(
-        "id, action, from_value, to_value, note, created_at, actor_label, actor:profiles(full_name), request:requests!inner(request_code)",
-      )
-      .eq("request.request_code", code.toUpperCase())
-      .order("created_at", { ascending: false }),
-    supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
-  ]);
+  const [request, { data: designers }, { data: log }, { data: teams }, { data: tiers }, { data: openWork }] =
+    await Promise.all([
+      getRequestByCode(supabase, code),
+      supabase.from("designers").select("id, display_name, active").order("display_name"),
+      supabase
+        .from("activity_log")
+        .select(
+          "id, action, from_value, to_value, note, created_at, actor_label, actor:profiles(full_name), request:requests!inner(request_code)",
+        )
+        .eq("request.request_code", code.toUpperCase())
+        .order("created_at", { ascending: false }),
+      supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
+      supabase.from("tiers").select(TIER_COLUMNS).order("id"),
+      // For the WIP points beside each designer in Accept & assign (Dec 14).
+      supabase
+        .from("requests")
+        .select("designer_ids, status, tier")
+        .in("status", [...OPEN_WORK_STATUSES]),
+    ]);
   if (!request) notFound();
   const [{ data: returnedBy }, { data: cancelledBy }] = await Promise.all([
     request.returned_by
@@ -67,6 +77,21 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   const awaitingMe = !user.isManager && myRow(team, user.designerId)?.response === "pending";
   // The latest Ask to reassign, shown while other designers are still on it
   // (until the designers change again).
+  // The tier: the request's designers and Lead Designers / Super Admins set
+  // or change it while the request is open (owner, Dec 14).
+  const wip = wipPoints(openWork ?? [], tiers ?? []);
+  const tierCtx = {
+    tiers: tiers ?? [],
+    tier: request.tier,
+    isRush: request.is_rush,
+    firstDraftDue: request.first_draft_due,
+    dateNeeded: request.date_needed,
+  };
+  const canChangeTier =
+    !adminOnly(viewer) &&
+    !closed &&
+    request.status !== "completed" &&
+    (user.isManager || (!!user.designerId && request.designer_ids.includes(user.designerId)));
   const lastDesignerEvent = (log ?? []).find((e) =>
     ["designer_added", "designer_removed", "designer_accepted", "reassign_requested", "designer"].includes(e.action),
   );
@@ -83,7 +108,10 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
       <BackToList fallbackHref="/admin/pipeline" fallbackLabel="Marketing Design Pipeline" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <p className="font-mono text-sm text-muted-foreground">{request.request_code}</p>
+          <p className="flex items-center gap-2 font-mono text-sm text-muted-foreground">
+            {request.request_code}
+            {request.is_rush && <RushTag />}
+          </p>
           <h1 className="text-2xl font-bold">{request.title}</h1>
           <p className="text-sm text-muted-foreground">
             {request.request_type?.name} · Requested by {request.requester_name} ({request.team?.name})
@@ -93,7 +121,10 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
           isManager={user.isManager}
           myDesignerId={user.designerId}
           canAddMe={access.canAddMe}
-          designers={designerOptions.filter((d) => d.active).map((d) => ({ id: d.id, name: d.name }))}
+          tier={tierCtx}
+          designers={designerOptions
+            .filter((d) => d.active)
+            .map((d) => ({ id: d.id, name: d.name, wip: wip[d.id] ?? 0 }))}
           state={{
             requestId: request.id,
             status: request.status,
@@ -121,6 +152,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
           requestId={request.id}
           since={request.on_hold_since}
           from={request.on_hold_from}
+          reason={request.on_hold_reason}
           canAct={!adminOnly(viewer) && !awaitingMe}
         />
       )}
@@ -145,9 +177,14 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
                       designTeamOnly={adminOnly(viewer)}
                       awaitingMe={awaitingMe}
                       reviewRound={request.review_round}
+                      lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
                       canCorrectRound={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
                     />
                   }
+                />
+                <Item
+                  label="Tier"
+                  value={<TierEditor requestId={request.id} ctx={tierCtx} canEdit={canChangeTier} />}
                 />
                 <Item
                   label={team.length > 1 ? "Assigned Designers" : "Assigned Designer"}
@@ -283,6 +320,8 @@ const FIELD_NAMES: Record<string, string> = {
   date_needed: "Final Delivery Deadline",
   first_draft_due: "First Draft Deadline",
   output_needed: "Output Needed",
+  tier: "Tier",
+  rush: "RUSH",
 };
 
 // Log entries that are a sentence on their own (no old → new values).
@@ -295,6 +334,7 @@ const SENTENCES: Record<string, string> = {
   returned: "returned the request",
   cancelled: "cancelled the request",
   kept_on_hold: "kept the request on hold",
+  on_hold_reason: "gave the reason for On hold",
   project_overview: "changed Project Overview and Background",
 };
 
@@ -321,6 +361,7 @@ function showValue(action: string, value: string | null) {
   if (!value) return "—";
   if (action === "status") return statusLabel(value);
   if (action === "date_needed" || action === "first_draft_due") return formatDate(value);
+  if (action === "tier") return `Tier ${value}`;
   return value;
 }
 
@@ -353,7 +394,7 @@ function ActivityLog({ entries }: { entries: LogEntry[] }) {
             </p>
           )}
           {e.note &&
-            (!sentence(e) || e.action === "returned" || e.action === "reassign_requested") &&
+            (!sentence(e) || ["returned", "reassign_requested", "on_hold_reason"].includes(e.action)) &&
             e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
           <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
             {formatDateTime(e.created_at)}

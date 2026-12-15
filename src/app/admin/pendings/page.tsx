@@ -55,6 +55,7 @@ export default async function PendingsPage({
         filters={[
           { key: "assignee", label: "Designer", options: designerFilterOptions(designers.data ?? [], facets.assignee) },
         ]}
+        toggles={[{ key: "rush", label: "Rush", count: facets.rush }]}
       />
       <PipelineTable
         rows={rows}

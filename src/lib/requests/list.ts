@@ -43,6 +43,7 @@ export type ListParams = {
   to: string;
   view: View;
   deal: "" | "yes" | "no"; // Deal Associated filter
+  rush: boolean; // RUSH requests only (?rush=1, owner Dec 14)
   sort: SortColumn;
   dir: "asc" | "desc";
   page: number;
@@ -87,6 +88,7 @@ export function parseListParams(sp: SearchParams): ListParams {
     to: DAY.test(one(sp, "to")) ? one(sp, "to") : "",
     view: view === "on_hold" || view === "completed" || view === "inactive" || view === "all" ? view : "open",
     deal: one(sp, "deal") === "yes" || one(sp, "deal") === "no" ? (one(sp, "deal") as "yes" | "no") : "",
+    rush: one(sp, "rush") === "1",
     sort: (SORTABLE_COLUMNS as readonly string[]).includes(sort) ? (sort as SortColumn) : "created_at",
     dir: one(sp, "dir") === "asc" ? "asc" : "desc",
     page: Number.isFinite(page) && page > 0 ? page : 1,
@@ -96,6 +98,7 @@ export function parseListParams(sp: SearchParams): ListParams {
 
 const LIST_COLUMNS = `
   id, request_code, created_at, date_needed, first_draft_due, review_round, date_started, title, output_needed, status, link_to_output,
+  tier, is_rush, tier_info:tiers(revision_rounds),
   link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3,
   requester_name, requester_email, assigned_designer_id, designer_response, designer_ids, reassign_reason,
   is_deal, deal_name, deal_size, return_reason, cancel_reason, updated_at,
@@ -178,6 +181,7 @@ function applyFilters<Q>(base: Q, params: ListParams, options: ListOptions, sear
     if (params.view === "inactive") query = query.in("status", INACTIVE_STATUSES);
   }
   if (params.deal) query = query.eq("is_deal", params.deal === "yes");
+  if (params.rush) query = query.eq("is_rush", true);
   if (search) query = query.or(search);
   if (params.status.length) query = query.in("status", params.status);
   if (params.type.length) query = query.in("request_type_id", params.type);
@@ -228,13 +232,16 @@ export async function facetsInView(supabase: Supabase, params: ListParams, optio
       request_type_id: string;
       designer_ids: string[];
       accepted_designer_ids: string[];
+      is_rush: boolean;
     }) => string[],
   ) => {
     // Read in pages of 1,000 (the most the database returns at once).
     const found = new Map<string, number>();
     for (let from = 0; ; from += 1000) {
       const { data, error } = await applyFilters(
-        supabase.from("requests").select("status, team_id, request_type_id, designer_ids, accepted_designer_ids"),
+        supabase
+          .from("requests")
+          .select("status, team_id, request_type_id, designer_ids, accepted_designer_ids, is_rush"),
         p,
         options,
         search,
@@ -244,7 +251,7 @@ export async function facetsInView(supabase: Supabase, params: ListParams, optio
       if (!data || data.length < 1000) return found;
     }
   };
-  const [status, team, type, assignee] = await Promise.all([
+  const [status, team, type, assignee, rush] = await Promise.all([
     values({ ...params, status: [] }, (r) => [r.status]),
     values({ ...params, team: [] }, (r) => [r.team_id]),
     values({ ...params, type: [] }, (r) => [r.request_type_id]),
@@ -253,8 +260,10 @@ export async function facetsInView(supabase: Supabase, params: ListParams, optio
       const ids = options.scope === "requester" ? r.accepted_designer_ids : r.designer_ids;
       return ids.length ? ids : ["none"];
     }),
+    // The Rush chip's count.
+    values({ ...params, rush: false }, (r) => (r.is_rush ? ["rush"] : [])),
   ]);
-  return { status, team, type, assignee };
+  return { status, team, type, assignee, rush: rush.get("rush") ?? 0 };
 }
 
 // Designer filter options: Unassigned, then active designers, then former

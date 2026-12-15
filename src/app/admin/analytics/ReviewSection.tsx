@@ -11,7 +11,7 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? "
 // met, then how long the review rounds take and who they wait on. Month on
 // Month adds a month-by-month table.
 export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: MonthRow[]; mom: boolean }) {
-  const [at1, at2, at3] = t.finishedAt;
+  const [at1 = 0, at2 = 0, at3 = 0, at4 = 0] = t.finishedAt;
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -33,7 +33,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
         <SummaryBox
           title="Review rounds per request"
           value={num(t.avgRounds)}
-          lines={[`Finished at 1st draft ${at1} · V2 ${at2} · V3 ${at3}`]}
+          lines={[`Finished at 1st draft ${at1} · V2 ${at2} · V3 ${at3} · V4 ${at4}`]}
         />
       </div>
       <p className="text-xs text-muted-foreground">
