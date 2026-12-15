@@ -4,9 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { FaqsManager } from "./FaqsManager";
 
 export default async function FaqsPage() {
-  // Super Admins and Lead Designers only.
+  // Super Admins and the people ticked in Settings → Access (owner, Dec 15).
   const user = await requireStaff();
-  if (!user.isManager) redirect(user.canOpenSettings ? "/settings" : "/admin/pipeline");
+  if (!user.canEditFaqs) redirect(user.canOpenSettings ? "/settings" : "/admin/pipeline");
   const supabase = await createClient();
 
   const { data: faqs, error } = await supabase.from("faqs").select("id, question, answer, visible").order("position");

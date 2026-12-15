@@ -16,6 +16,11 @@ export type FormQuestion = {
   allowOther: boolean;
   required: boolean;
   isOutputNeeded: boolean;
+  // Shows a "Not applicable" tick box; ticking it saves "N/A" (owner, Dec 15).
+  allowNa: boolean;
+  // Number questions: the lowest and highest answer allowed.
+  minValue: number | null;
+  maxValue: number | null;
   // General questions every type answers (no type): "overview", "audience",
   // "timeline" or "common" (owner, Dec 14). Null for a type's own questions.
   section: QuestionSection | null;
@@ -24,7 +29,7 @@ export type FormQuestion = {
 export type QuestionSection = "overview" | "audience" | "timeline" | "common";
 
 export const QUESTION_COLUMNS =
-  "id, request_type_id, label, help_text, field_type, options, allow_other, required, is_output_needed, sort_order, section";
+  "id, request_type_id, label, help_text, field_type, options, allow_other, required, is_output_needed, sort_order, section, allow_na, min_value, max_value";
 
 export function toFormQuestion(
   row: Pick<
@@ -39,6 +44,9 @@ export function toFormQuestion(
     | "required"
     | "is_output_needed"
     | "section"
+    | "allow_na"
+    | "min_value"
+    | "max_value"
   >,
 ): FormQuestion {
   return {
@@ -52,6 +60,9 @@ export function toFormQuestion(
     required: row.required,
     isOutputNeeded: row.is_output_needed,
     section: (row.section as QuestionSection | null) ?? null,
+    allowNa: row.allow_na,
+    minValue: row.min_value,
+    maxValue: row.max_value,
   };
 }
 
@@ -63,6 +74,14 @@ export const otherText = (value: string) =>
   value.startsWith(OTHER_PREFIX) ? value.slice(OTHER_PREFIX.length) : value.slice("Other:".length);
 
 export type AnswerValue = string | string[];
+
+// The saved answer when "Not applicable" is ticked.
+export const NOT_APPLICABLE = "N/A";
+export const isNotApplicable = (q: Pick<FormQuestion, "allowNa">, value: AnswerValue | undefined) =>
+  q.allowNa && typeof value === "string" && value.trim() === NOT_APPLICABLE;
+
+export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const NUMBER_PATTERN = /^-?\d{1,12}(\.\d{1,4})?$/;
 
 export const FINAL_APPROVER = {
   myself: "Myself (same as the requester)",
@@ -193,6 +212,7 @@ function checkAnswers(
 ) {
   for (const q of questions) {
     const path = ["answers", q.id];
+    if (isNotApplicable(q, answers[q.id])) continue;
     const items = answerItems(answers[q.id]);
     if (items.length === 0) {
       if (q.required && required) ctx.addIssue({ code: "custom", path, message: "This question is required." });
@@ -206,7 +226,19 @@ function checkAnswers(
         else if (!otherText(item).trim())
           ctx.addIssue({ code: "custom", path, message: "Please type your answer for Other." });
       } else if ((q.fieldType === "single_select" || q.fieldType === "multi_select") && !q.options.includes(item)) {
-        ctx.addIssue({ code: "custom", path, message: "Please choose one of the options." });
+        if (required) ctx.addIssue({ code: "custom", path, message: "Please choose one of the options." });
+      } else if (q.fieldType === "email" && !EMAIL_PATTERN.test(item)) {
+        ctx.addIssue({ code: "custom", path, message: "Please enter a valid email address." });
+      } else if (q.fieldType === "number") {
+        if (!NUMBER_PATTERN.test(item)) {
+          ctx.addIssue({ code: "custom", path, message: "Please enter a number." });
+        } else if (required && q.minValue !== null && Number(item) < q.minValue) {
+          ctx.addIssue({ code: "custom", path, message: `Please enter ${q.minValue} or more.` });
+        } else if (required && q.maxValue !== null && Number(item) > q.maxValue) {
+          ctx.addIssue({ code: "custom", path, message: `Please enter ${q.maxValue} or less.` });
+        }
+      } else if (q.fieldType === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(item)) {
+        ctx.addIssue({ code: "custom", path, message: "Please choose a date." });
       }
     }
   }
@@ -289,6 +321,10 @@ export function toAnswersPayload(
 ): Record<string, string | string[]> {
   const answers: Record<string, string | string[]> = {};
   for (const q of questions) {
+    if (isNotApplicable(q, values[q.id])) {
+      answers[q.id] = NOT_APPLICABLE;
+      continue;
+    }
     const items = answerItems(values[q.id]).map(cleanItem);
     if (items.length === 0) continue;
     answers[q.id] = q.fieldType === "multi_select" ? items : items[0]!;
