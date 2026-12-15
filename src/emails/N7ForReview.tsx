@@ -5,8 +5,8 @@ import { REVIEW_STATUSES } from "@/lib/statuses";
 import { EmailLayout, FOOTERS, OutputLinksValue, Paragraph } from "./Layout";
 
 // N7 — to the requester at each review round (owner, Nov 26): the 1st draft
-// (the old "For requester's review"), V2 and V3. V3 is the last round.
-export type ReviewStage = 1 | 2 | 3;
+// (the old "For requester's review"), V2, V3 and, for Tiers 4–5, V4 (Dec 14).
+export type ReviewStage = 1 | 2 | 3 | 4;
 
 const COPY: Record<ReviewStage, { subject: string; label: string; output: string }> = {
   1: {
@@ -23,6 +23,11 @@ const COPY: Record<ReviewStage, { subject: string; label: string; output: string
     subject: "Revised Design Output Ready (V3)",
     label: "Revised Output for Review",
     output: "revised design output (V3)",
+  },
+  4: {
+    subject: "Revised Design Output Ready (V4)",
+    label: "Revised Output for Review",
+    output: "revised design output (V4)",
   },
 };
 

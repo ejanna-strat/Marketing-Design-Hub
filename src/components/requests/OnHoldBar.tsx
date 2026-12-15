@@ -19,11 +19,14 @@ export function OnHoldBar({
   requestId,
   since,
   from,
+  reason = null,
   canAct,
 }: {
   requestId: string;
   since: string | null;
   from: string | null;
+  // Why it's on hold (required since Dec 14; older holds have none).
+  reason?: string | null;
   canAct: boolean;
 }) {
   const router = useRouter();
@@ -59,6 +62,7 @@ export function OnHoldBar({
             {days !== null && ` for ${days} ${days === 1 ? "day" : "days"}`}
             {since && <span className="font-normal text-muted-foreground"> · since {formatDate(since)}</span>}
           </p>
+          {reason && <p className="mt-0.5 text-sm whitespace-pre-line">Reason: {reason}</p>}
           <p className="text-sm text-muted-foreground">
             {canAct
               ? "Keep it on hold, resume it, or cancel it if it's no longer needed. A reminder goes out every 30 days while it stays on hold."

@@ -4,7 +4,8 @@ import { CheckIcon, HandIcon, HourglassIcon, RotateCcwIcon, UndoIcon, UserCheckI
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { addMeAsDesigner, respondAsDesigner, returnRequest, setDesigners } from "@/app/admin/actions";
+import { addMeAsDesigner, respondAsDesigner, returnRequest, setDesigners, setRequestTier } from "@/app/admin/actions";
+import { type TierContext, TierPicker, useTierChoice } from "@/components/requests/TierPicker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,8 +49,12 @@ export function WorkflowPanel({
   myDesignerId = null,
   canAddMe = false,
   designers,
+  tier,
 }: {
   state: WorkflowState;
+  // The tier is confirmed or changed on Accept & assign, Take and Accept
+  // (Release 2, owner Dec 14).
+  tier: TierContext;
   isManager: boolean;
   // The viewer's own designer id (anyone in the Designer list can take a
   // fresh request for themselves, owner Oct 22).
@@ -57,7 +62,8 @@ export function WorkflowPanel({
   // Add me as a designer (owner, Nov 12): a designer not on it yet, once it
   // has a designer, until Completed / Cancelled / Returned.
   canAddMe?: boolean;
-  designers: { id: string; name: string }[];
+  // Active designers, with their WIP points (owner, Dec 14).
+  designers: { id: string; name: string; wip?: number }[];
 }) {
   const s = state;
   const hasDesigners = s.designers.length > 0;
@@ -71,16 +77,21 @@ export function WorkflowPanel({
   // Oct 22). Otherwise just the status tag sits top-right.
   if (showButtons) {
     const message = canRespond
-      ? { title: "This request is waiting for you to accept it", hint: "Accept to take it on, or ask to reassign it if you can't." }
+      ? {
+          title: "This request is waiting for you to accept it",
+          hint: "Accept to take it on, or ask to reassign it if you can't.",
+        }
       : !canReview
         ? {
             title: "New request waiting for a designer",
             hint: "Take it if you can work on it. A Lead Designer can also assign it.",
           }
         : {
-          title: s.reassignReason ? "Reassignment requested: pick another designer" : "New request waiting for review",
-          hint: s.reassignReason ?? "Accept and assign a designer, or return it to the requester with a reason.",
-        };
+            title: s.reassignReason
+              ? "Reassignment requested: pick another designer"
+              : "New request waiting for review",
+            hint: s.reassignReason ?? "Accept and assign a designer, or return it to the requester with a reason.",
+          };
     return (
       <div
         role="region"
@@ -97,11 +108,11 @@ export function WorkflowPanel({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canRespond && <DesignerButtons requestId={s.requestId} alone={s.designers.length === 1} />}
+          {canRespond && <DesignerButtons requestId={s.requestId} alone={s.designers.length === 1} tier={tier} />}
           {canReview && !hasDesigners && (
-            <AssignButton requestId={s.requestId} designers={designers} selfId={myDesignerId} />
+            <AssignButton requestId={s.requestId} designers={designers} selfId={myDesignerId} tier={tier} />
           )}
-          {canTake && <TakeButton requestId={s.requestId} primary={!canReview} />}
+          {canTake && <TakeButton requestId={s.requestId} primary={!canReview} tier={tier} />}
           {/* Return only before a designer is assigned (owner, Oct 20). */}
           {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
         </div>
@@ -184,20 +195,38 @@ function useRun() {
   return { run, pending };
 }
 
-// Accept & assign: tick one or more designers (owner, Nov 12). Each gets an
-// email and accepts on their own; ticking yourself counts as accepted.
+// Saves the tier (and RUSH answer) after another step succeeds.
+const thenTier =
+  (
+    requestId: string,
+    tier: number | null,
+    rush: boolean | null,
+    step: () => Promise<{ ok: boolean; error?: string }>,
+  ) =>
+  async () => {
+    const first = await step();
+    if (!first.ok || tier === null) return first;
+    return setRequestTier(requestId, tier, rush);
+  };
+
+// Accept & assign: tick one or more designers (owner, Nov 12) and confirm
+// the tier (Dec 14). Each designer gets an email and accepts on their own;
+// ticking yourself counts as accepted.
 function AssignButton({
   requestId,
   designers,
   selfId,
+  tier,
 }: {
   requestId: string;
-  designers: { id: string; name: string }[];
+  designers: { id: string; name: string; wip?: number }[];
   selfId: string | null;
+  tier: TierContext;
 }) {
   const { run, pending } = useRun();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const choice = useTierChoice(tier);
   return (
     <>
       <Button size="lg" onClick={() => setOpen(true)}>
@@ -208,7 +237,10 @@ function AssignButton({
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (next) setPicked([]);
+          if (next) {
+            setPicked([]);
+            choice.reset();
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
@@ -229,19 +261,27 @@ function AssignButton({
                 />
                 <Label htmlFor={`assign-${d.id}`} className="font-normal">
                   {d.id === selfId ? `${d.name} (me)` : d.name}
+                  {d.wip !== undefined && (
+                    <span className="text-xs text-muted-foreground tabular-nums">· {d.wip} WIP points</span>
+                  )}
                 </Label>
               </div>
             ))}
           </fieldset>
+          <TierPicker ctx={tier} choice={choice} id="assign" />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
             <Button
-              disabled={picked.length === 0 || pending}
+              disabled={picked.length === 0 || !choice.ready || pending}
               onClick={() =>
                 run(
-                  () => setDesigners(requestId, picked),
+                  // The tier first: Lead Designers may set it before anyone is on the request.
+                  async () => {
+                    const saved = await setRequestTier(requestId, choice.tier!, choice.rush);
+                    return saved.ok ? setDesigners(requestId, picked) : saved;
+                  },
                   picked.length > 1 ? "Designers assigned" : "Designer assigned",
                   () => setOpen(false),
                 )
@@ -271,8 +311,8 @@ function ReturnButton({ requestId }: { requestId: string }) {
           <DialogHeader>
             <DialogTitle>Return this request</DialogTitle>
             <DialogDescription>
-              The requester sees &ldquo;Returned&rdquo; with your reason and gets an email. They can file a new
-              request with the missing details.
+              The requester sees &ldquo;Returned&rdquo; with your reason and gets an email. They can file a new request
+              with the missing details.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -292,7 +332,13 @@ function ReturnButton({ requestId }: { requestId: string }) {
             <Button
               variant="destructive"
               disabled={!reason.trim() || pending}
-              onClick={() => run(() => returnRequest(requestId, reason), "Request returned", () => setOpen(false))}
+              onClick={() =>
+                run(
+                  () => returnRequest(requestId, reason),
+                  "Request returned",
+                  () => setOpen(false),
+                )
+              }
             >
               Return request
             </Button>
@@ -303,17 +349,24 @@ function ReturnButton({ requestId }: { requestId: string }) {
   );
 }
 
-function DesignerButtons({ requestId, alone }: { requestId: string; alone: boolean }) {
+function DesignerButtons({ requestId, alone, tier }: { requestId: string; alone: boolean; tier: TierContext }) {
   const { run, pending } = useRun();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<"Full plate" | "Other concerns">("Full plate");
   const [note, setNote] = useState("");
   return (
     <>
-      <Button size="lg" disabled={pending} onClick={() => run(() => respondAsDesigner(requestId, true, null), "Accepted")}>
-        <CheckIcon />
-        Accept
-      </Button>
+      <TierStepButton
+        label="Accept"
+        icon={<CheckIcon />}
+        title="Accept this request"
+        description="Confirm the tier, or change it if the work is bigger or smaller than the estimate."
+        tier={tier}
+        requestId={requestId}
+        primary
+        step={() => respondAsDesigner(requestId, true, null)}
+        success="Accepted"
+      />
       <Button size="lg" variant="outline" onClick={() => setOpen(true)}>
         <RotateCcwIcon />
         Ask to reassign
@@ -351,7 +404,11 @@ function DesignerButtons({ requestId, alone }: { requestId: string; alone: boole
             <Button
               disabled={pending || (category === "Other concerns" && !note.trim())}
               onClick={() =>
-                run(() => respondAsDesigner(requestId, false, { category, note }), "Reassignment requested", () => setOpen(false))
+                run(
+                  () => respondAsDesigner(requestId, false, { category, note }),
+                  "Reassignment requested",
+                  () => setOpen(false),
+                )
               }
             >
               Ask to reassign
@@ -365,18 +422,81 @@ function DesignerButtons({ requestId, alone }: { requestId: string; alone: boole
 
 // Any designer can take a fresh request for themselves; it counts as
 // accepted straight away (owner, Oct 22).
-function TakeButton({ requestId, primary }: { requestId: string; primary: boolean }) {
-  const { run, pending } = useRun();
+function TakeButton({ requestId, primary, tier }: { requestId: string; primary: boolean; tier: TierContext }) {
   return (
-    <Button
-      size="lg"
-      variant={primary ? "default" : "outline"}
-      disabled={pending}
-      onClick={() => run(() => addMeAsDesigner(requestId), "You took this request")}
-    >
-      <HandIcon />
-      Take this request
-    </Button>
+    <TierStepButton
+      label="Take this request"
+      icon={<HandIcon />}
+      title="Take this request"
+      description="Confirm the tier, or change it if the work is bigger or smaller than the estimate."
+      tier={tier}
+      requestId={requestId}
+      primary={primary}
+      step={() => addMeAsDesigner(requestId)}
+      success="You took this request"
+    />
+  );
+}
+
+// A button that asks for the tier, then runs its step and saves the tier
+// (Take and Accept, owner Dec 14).
+function TierStepButton({
+  label,
+  icon,
+  title,
+  description,
+  tier,
+  requestId,
+  primary,
+  step,
+  success,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  tier: TierContext;
+  requestId: string;
+  primary: boolean;
+  step: () => Promise<{ ok: boolean; error?: string }>;
+  success: string;
+}) {
+  const { run, pending } = useRun();
+  const [open, setOpen] = useState(false);
+  const choice = useTierChoice(tier);
+  return (
+    <>
+      <Button size="lg" variant={primary ? "default" : "outline"} disabled={pending} onClick={() => setOpen(true)}>
+        {icon}
+        {label}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) choice.reset();
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          <TierPicker ctx={tier} choice={choice} id={label.replace(/\W+/g, "-").toLowerCase()} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!choice.ready || pending}
+              onClick={() => run(thenTier(requestId, choice.tier, choice.rush, step), success, () => setOpen(false))}
+            >
+              {label}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

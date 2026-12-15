@@ -11,8 +11,11 @@ export function DesignerTabs({
   current,
   myDesignerId,
   counts,
+  wip = {},
 }: {
   designers: { id: string; name: string }[];
+  // WIP points per designer id (owner, Dec 14).
+  wip?: Record<string, number>;
   // Open requests per tab: "all", "none" or a designer id.
   counts: Record<string, number>;
   // "" = All, "none" = Unassigned, or a designer id
@@ -24,11 +27,13 @@ export function DesignerTabs({
     { value: "all", label: "All", active: current === "" },
     { value: "none", label: "Unassigned", active: current === "none" },
     // Your own tab comes right after Unassigned (owner, Oct 22).
-    ...[...designers.filter((d) => d.id === myDesignerId), ...designers.filter((d) => d.id !== myDesignerId)].map((d) => ({
-      value: d.id,
-      label: d.id === myDesignerId ? `${d.name} (me)` : d.name,
-      active: current === d.id,
-    })),
+    ...[...designers.filter((d) => d.id === myDesignerId), ...designers.filter((d) => d.id !== myDesignerId)].map(
+      (d) => ({
+        value: d.id,
+        label: d.id === myDesignerId ? `${d.name} (me)` : d.name,
+        active: current === d.id,
+      }),
+    ),
   ];
 
   return (
@@ -43,7 +48,8 @@ export function DesignerTabs({
           type="button"
           role="tab"
           aria-selected={t.active}
-          aria-label={`${t.label}, ${counts[t.value] ?? 0} open`}
+          aria-label={`${t.label}, ${counts[t.value] ?? 0} open${t.value in wip ? `, ${wip[t.value]} WIP points` : ""}`}
+          title={wip[t.value] !== undefined ? `${wip[t.value]} WIP points on accepted open work` : undefined}
           onClick={() => setParams({ designer: t.value === "all" ? null : t.value })}
           className={cn(
             "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
@@ -61,6 +67,9 @@ export function DesignerTabs({
           >
             {counts[t.value] ?? 0}
           </span>
+          {t.value !== "all" && t.value !== "none" && (
+            <span className="ml-1 text-xs text-muted-foreground tabular-nums">· {wip[t.value] ?? 0} WIP</span>
+          )}
         </button>
       ))}
     </div>

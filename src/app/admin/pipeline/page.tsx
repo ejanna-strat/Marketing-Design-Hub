@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
+import { wipPoints } from "@/lib/tiers";
 import { RememberList } from "@/components/data-table/ListMemory";
 import { ViewSwitch } from "@/components/data-table/ViewSwitch";
 import { requireStaff } from "@/lib/auth";
@@ -32,14 +33,18 @@ export default async function PipelinePage({
   const supabase = await createClient();
 
   const options = { searchRequester: true, scope: "pipeline" } as const;
-  const [{ rows, total }, facets, designers, teams, types, open] = await Promise.all([
+  const [{ rows, total }, facets, designers, teams, types, open, tiers] = await Promise.all([
     listRequests(supabase, params, options),
     facetsInView(supabase, params, options),
     supabase.from("designers").select("id, display_name, active").order("display_name"),
     supabase.from("teams").select("id, name").order("sort_order"),
     supabase.from("request_types").select("id, name").order("sort_order"),
     // Open work (not Completed, On hold, Cancelled or Returned) for the tab counts.
-    supabase.from("requests").select("designer_ids").not("status", "in", "(completed,on_hold,cancelled,rejected)"),
+    supabase
+      .from("requests")
+      .select("designer_ids, status, tier")
+      .not("status", "in", "(completed,on_hold,cancelled,rejected)"),
+    supabase.from("tiers").select("id, wip_points"),
   ]);
   const openRows = open.data ?? [];
   // A request counts in each of its designers' tabs (owner, Nov 12).
@@ -47,6 +52,7 @@ export default async function PipelinePage({
   for (const r of openRows) {
     for (const key of r.designer_ids.length ? r.designer_ids : ["none"]) counts[key] = (counts[key] ?? 0) + 1;
   }
+  const wip = wipPoints(openRows, tiers.data ?? []);
   const designerOptions = (designers.data ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }));
   // Tabs: active designers, plus a former designer if their tab is open.
   const tabDesigners = designerOptions.filter((d) => d.active || d.id === params.designer);
@@ -69,7 +75,13 @@ export default async function PipelinePage({
         </p>
       </div>
       <RememberList label="Marketing Design Pipeline" />
-      <DesignerTabs designers={tabDesigners} current={params.designer} myDesignerId={user.designerId} counts={counts} />
+      <DesignerTabs
+        designers={tabDesigners}
+        current={params.designer}
+        myDesignerId={user.designerId}
+        counts={counts}
+        wip={wip}
+      />
       <DataTableToolbar
         leading={<ViewSwitch />}
         filters={[
@@ -82,14 +94,21 @@ export default async function PipelinePage({
           {
             key: "team",
             label: "Team",
-            options: markAvailable((teams.data ?? []).map((t) => ({ value: t.id, label: t.name })), facets.team),
+            options: markAvailable(
+              (teams.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              facets.team,
+            ),
           },
           {
             key: "type",
             label: "Type",
-            options: markAvailable((types.data ?? []).map((t) => ({ value: t.id, label: t.name })), facets.type),
+            options: markAvailable(
+              (types.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              facets.type,
+            ),
           },
         ]}
+        toggles={[{ key: "rush", label: "Rush", count: facets.rush }]}
       />
       <PipelineTable
         rows={rows}

@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, FilePlus2Icon, PencilIcon, UndoIcon, XCircleIcon } from "lucide-react";
+import { CheckCircle2Icon, FilePlus2Icon, PauseCircleIcon, PencilIcon, UndoIcon, XCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/CopyButton";
@@ -44,8 +44,13 @@ export default async function MyRequestDetailPage({
   // are looked up on the server.
   const returnedBy =
     request.status === "rejected" && request.returned_by
-      ? (await createAdminClient().from("profiles").select("full_name, email").eq("id", request.returned_by).maybeSingle())
-          .data
+      ? (
+          await createAdminClient()
+            .from("profiles")
+            .select("full_name, email")
+            .eq("id", request.returned_by)
+            .maybeSingle()
+        ).data
       : null;
 
   return (
@@ -59,9 +64,7 @@ export default async function MyRequestDetailPage({
           <p className="text-sm text-muted-foreground">Requested {formatDate(request.created_at)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {cancellable && (
-            <CancelRequestButton requestId={request.id} hasDesigner={!!request.assigned_designer_id} />
-          )}
+          {cancellable && <CancelRequestButton requestId={request.id} hasDesigner={!!request.assigned_designer_id} />}
           {editable && (
             <Button asChild>
               <Link href={`/my-requests/${request.request_code}/edit`}>
@@ -127,6 +130,21 @@ export default async function MyRequestDetailPage({
           </Button>
         </div>
       )}
+      {/* On hold with the team's reason (owner, Dec 14). */}
+      {request.status === "on_hold" && (
+        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <p className="flex items-center gap-2 text-base font-semibold">
+            <PauseCircleIcon className="size-5" />
+            This request is on hold
+          </p>
+          {request.on_hold_reason && (
+            <p className="whitespace-pre-line">
+              <span className="font-medium">Reason:</span> {request.on_hold_reason}
+            </p>
+          )}
+          <p>For questions, please contact the request&apos;s designer.</p>
+        </div>
+      )}
       {request.status === "rejected" || request.status === "cancelled" ? null : editable ? (
         <p className="text-sm text-muted-foreground">You can edit this request until it is accepted by the reviewer.</p>
       ) : (
@@ -157,13 +175,21 @@ export default async function MyRequestDetailPage({
                 )
               }
             />
-            <Item label="Link to Output" value={outputLinks(request).length > 0 && <OutputLinkList links={outputLinks(request)} />} />
+            <Item
+              label="Link to Output"
+              value={outputLinks(request).length > 0 && <OutputLinkList links={outputLinks(request)} />}
+            />
             <Item label="Date Completed" value={request.date_completed && formatDate(request.date_completed)} />
           </dl>
         </CardContent>
       </Card>
 
-      <FeedbackCard feedback={one(request.feedback)} status={request.status} code={request.request_code} audience="requester" />
+      <FeedbackCard
+        feedback={one(request.feedback)}
+        status={request.status}
+        code={request.request_code}
+        audience="requester"
+      />
 
       <RequestInfo request={request} />
     </div>

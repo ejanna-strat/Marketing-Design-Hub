@@ -139,8 +139,8 @@ export async function updateRequest(requestId: string, patch: RequestPatch): Pro
   }
   if (!data) return { ok: false, error: "You can't change this request." };
 
-  // Emails (each once): N7 on each review round (1st draft, V2, V3; owner,
-  // Nov 26), N8 on Completed.
+  // Emails (each once): N7 on each review round (1st draft, V2, V3, V4;
+  // owner, Nov 26), N8 on Completed.
   const appUrl = await getAppUrl();
   const stage = reviewStage(data.status);
   if (stage !== null && data.status !== before.status) after(() => notifyForReview(data.id, appUrl, stage));
@@ -227,6 +227,45 @@ export async function cancelRequest(requestId: string, note: string): Promise<Re
   if (error) return { ok: false, error: rpcError(error, "We couldn't cancel the request. Please try again.") };
   revalidatePath("/admin", "layout");
   revalidatePath(`/my-requests/${(data as { request_code: string }).request_code}`);
+  return { ok: true };
+}
+
+// Puts a request On hold with a reason the requester sees (owner, Dec 14).
+// put_on_hold() checks who may (same people as status changes). No email.
+export async function putOnHold(requestId: string, reason: string): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user?.isStaff) return { ok: false, error: "Only the Marketing team can put requests on hold." };
+  if (adminOnly(user)) return { ok: false, error: "Only the Design team can put requests on hold." };
+  if (!z.uuid().safeParse(requestId).success) return { ok: false, error: "Request not found." };
+  if (!reason.trim()) return { ok: false, error: "Please add the reason for putting the request on hold." };
+  if (reason.length > 1000) return { ok: false, error: "Please keep the reason under 1,000 characters." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("put_on_hold", { p_request_id: requestId, p_reason: reason });
+  if (error) return { ok: false, error: rpcError(error, "We couldn't put the request on hold. Please try again.") };
+  revalidateRequest((data as { request_code: string }).request_code);
+  return { ok: true };
+}
+
+// Sets or changes a request's tier, and keeps or changes RUSH (owner, Dec
+// 14): the request's designers and Lead Designers / Super Admins, while it's
+// open. `rush` null = leave RUSH as it is. Tagging RUSH here needs no
+// approval. set_request_tier() checks the same and logs both.
+export async function setRequestTier(requestId: string, tier: number, rush: boolean | null): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user?.isStaff || adminOnly(user))
+    return { ok: false, error: "Only the Design team can change a request's tier." };
+  if (!z.uuid().safeParse(requestId).success) return { ok: false, error: "Request not found." };
+  if (!Number.isInteger(tier) || tier < 1 || tier > 32767) return { ok: false, error: "Please choose a tier." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_request_tier", {
+    p_request_id: requestId,
+    p_tier: tier,
+    p_rush: rush,
+  });
+  if (error) return { ok: false, error: rpcError(error, "We couldn't save the tier. Please try again.") };
+  revalidateRequest((data as { request_code: string }).request_code);
   return { ok: true };
 }
 

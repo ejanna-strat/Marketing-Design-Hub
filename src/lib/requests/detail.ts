@@ -7,7 +7,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 const DETAIL_COLUMNS = `
   *,
   request_type:request_types(name),
-  tier_info:tiers(name),
+  tier_info:tiers(name, revision_rounds),
   team:teams(name),
   request_designers(designer_id, response, responded_at, added_at, designer:designers(display_name, email)),
   feedback(process_rating, output_rating, comments, submitted_at),

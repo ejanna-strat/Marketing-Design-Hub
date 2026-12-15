@@ -111,7 +111,7 @@ export function reportCsv(a: Analytics, period: string, opts: { byMonth: boolean
     ["Review: waiting on the requester (working days)", avgDays(t.avgRequesterDays)],
     ["Review: with the designer (working days)", avgDays(t.avgDesignerDays)],
     ["Review rounds per request", avgDays(t.avgRounds)],
-    ["Finished at 1st draft / V2 / V3", t.finishedAt.join(" / ")],
+    ["Finished at 1st draft / V2 / V3 / V4", [0, 1, 2, 3].map((i) => t.finishedAt[i] ?? 0).join(" / ")],
     ["Deal requests", t.dealRequests],
     ["Total deal size (PHP)", t.dealSize],
     ["Feedback overall (out of 5)", rating(t.feedbackRating)],
