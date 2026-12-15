@@ -55,7 +55,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
       supabase
         .from("requests")
         .select("designer_ids, status, tier")
-        .in("status", [...OPEN_WORK_STATUSES]),
+        .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
     ]);
   if (!request) notFound();
   const [{ data: returnedBy }, { data: cancelledBy }] = await Promise.all([
