@@ -203,9 +203,15 @@ export function statusFilterOptions(include: readonly string[] | null, present: 
 // don't change a request's status at all, On hold and Cancel included (owner,
 // Nov 20; was On hold / Cancel only since Oct 30), and can't change designers.
 // The database checks too (0043_admins_no_status.sql).
-export type DesignerViewer = { designerId: string | null; isManager: boolean; isAdmin: boolean };
+// Marketing Leads without a Designer tag are the same (owner, Dec 14).
+export type DesignerViewer = {
+  designerId: string | null;
+  isManager: boolean;
+  isAdmin: boolean;
+  isMarketingLead?: boolean;
+};
 export function adminOnly(viewer: DesignerViewer) {
-  return viewer.isAdmin && !viewer.isManager && !viewer.designerId;
+  return (viewer.isAdmin || !!viewer.isMarketingLead) && !viewer.isManager && !viewer.designerId;
 }
 
 // Who can change a request's designers (owner, Nov 12; several designers,

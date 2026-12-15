@@ -18,15 +18,33 @@ import { Textarea } from "@/components/ui/textarea";
 import { cancelMyRequest } from "./actions";
 
 // Lets the requester cancel their own request, with a reason (owner, Oct 21).
-export function CancelRequestButton({ requestId, hasDesigner }: { requestId: string; hasDesigner: boolean }) {
+// `defaultReason` fills the box (e.g. not accepting proposed dates, Dec 14).
+export function CancelRequestButton({
+  requestId,
+  hasDesigner,
+  defaultReason = "",
+  size,
+}: {
+  requestId: string;
+  hasDesigner: boolean;
+  defaultReason?: string;
+  size?: "default" | "lg";
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(defaultReason);
   const [pending, startTransition] = useTransition();
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        size={size}
+        onClick={() => {
+          setReason(defaultReason);
+          setOpen(true);
+        }}
+      >
         <XCircleIcon />
         Cancel request
       </Button>

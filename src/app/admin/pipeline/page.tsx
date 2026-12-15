@@ -128,7 +128,12 @@ export default async function PipelinePage({
         page={params.page}
         pageSize={params.pageSize}
         designers={designerOptions}
-        viewer={{ designerId: user.designerId, isManager: user.isManager, isAdmin: user.isAdmin }}
+        viewer={{
+          designerId: user.designerId,
+          isManager: user.isManager,
+          isAdmin: user.isAdmin,
+          isMarketingLead: user.isMarketingLead,
+        }}
       />
     </div>
   );

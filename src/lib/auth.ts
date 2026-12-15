@@ -19,6 +19,9 @@ export type CurrentUser = {
   // Super Admin or Admin.
   isAdmin: boolean;
   isLeadDesigner: boolean;
+  // Marketing Lead (owner, Dec 14): approves or declines RUSH requests; sees
+  // what Admins see but, without a Designer tag, doesn't change statuses.
+  isMarketingLead: boolean;
   // Designer or Lead Designer: can be assigned requests.
   isDesigner: boolean;
   // Reviewers: Super Admin or Lead Designer. Accept & assign, Return and
@@ -64,7 +67,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const isAdmin = isSuperAdmin || roles.includes("admin");
   const isLeadDesigner = roles.includes("lead_designer");
   const isDesigner = isLeadDesigner || roles.includes("designer");
-  const isStaff = isAdmin || isDesigner;
+  const isMarketingLead = roles.includes("marketing_lead");
+  const isStaff = isAdmin || isDesigner || isMarketingLead;
   const areas = new Set((profile?.access ?? []).map((a) => a.area));
   // Ticked people must still be on the team (has_setting_access() in the database).
   const can = (area: AccessArea) => isSuperAdmin || (isStaff && areas.has(area));
@@ -78,6 +82,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isSuperAdmin,
     isAdmin,
     isLeadDesigner,
+    isMarketingLead,
     isDesigner,
     isManager: isSuperAdmin || isLeadDesigner,
     canManageMembers: isAdmin || isLeadDesigner,

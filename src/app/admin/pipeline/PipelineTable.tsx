@@ -142,11 +142,17 @@ export function PipelineTable({
         cell: (info) => {
           const r = info.row.original;
           const waiting = pending(r.request_designers).map((d) => d.designer?.display_name ?? "a designer");
-          const note = waiting.length
-            ? `Waiting for ${joinNames(waiting)} to accept`
-            : r.designer_ids.length === 0 && r.status === "new_request" && r.reassign_reason
-              ? `Reassignment requested: ${r.reassign_reason}`
-              : null;
+          // RUSH approval and proposed dates come first (owner, Dec 14).
+          const note =
+            r.rush_status === "pending" && r.status === "new_request"
+              ? "Waiting for a Marketing Lead to approve the RUSH"
+              : r.proposed_date_needed
+                ? "Waiting for the requester to accept new dates"
+                : waiting.length
+                  ? `Waiting for ${joinNames(waiting)} to accept`
+                  : r.designer_ids.length === 0 && r.status === "new_request" && r.reassign_reason
+                    ? `Reassignment requested: ${r.reassign_reason}`
+                    : null;
           return (
             <div className="space-y-1">
               {readOnly ? (

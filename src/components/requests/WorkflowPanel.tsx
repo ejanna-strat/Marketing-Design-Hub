@@ -6,6 +6,8 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addMeAsDesigner, respondAsDesigner, returnRequest, setDesigners, setRequestTier } from "@/app/admin/actions";
 import { type TierContext, TierPicker, useTierChoice } from "@/components/requests/TierPicker";
+import { ProposeDatesButton } from "@/components/requests/DatesProposal";
+import { RushDecisionButtons } from "@/components/requests/RushDecision";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,6 +43,11 @@ export type WorkflowState = {
   // Oct 22) and who cancelled it ("the requester" or a team member's name).
   cancelReason: string | null;
   cancelledByName: string | null;
+  // RUSH approval (owner, Dec 14): "pending" = waiting for a Marketing Lead;
+  // nobody can be assigned or take it until then.
+  rushStatus: string | null;
+  // Proposed dates waiting for the requester (no new proposal from the bar then).
+  datesProposed: boolean;
 };
 
 export function WorkflowPanel({
@@ -50,6 +57,7 @@ export function WorkflowPanel({
   canAddMe = false,
   designers,
   tier,
+  isMarketingLead = false,
 }: {
   state: WorkflowState;
   // The tier is confirmed or changed on Accept & assign, Take and Accept
@@ -64,13 +72,49 @@ export function WorkflowPanel({
   canAddMe?: boolean;
   // Active designers, with their WIP points (owner, Dec 14).
   designers: { id: string; name: string; wip?: number }[];
+  // Marketing Leads approve or decline RUSH requests (owner, Dec 14).
+  isMarketingLead?: boolean;
 }) {
   const s = state;
   const hasDesigners = s.designers.length > 0;
+  const rushWaiting = s.rushStatus === "pending" && s.status === "new_request";
   const canReview = isManager && s.status === "new_request";
   const canRespond = s.designers.some((d) => d.id === myDesignerId && d.response === "pending");
-  const canTake = !!myDesignerId && s.status === "new_request" && !hasDesigners;
-  const showButtons = (canReview && !hasDesigners) || canRespond || canTake;
+  const canTake = !!myDesignerId && s.status === "new_request" && !hasDesigners && !rushWaiting;
+  const showButtons = (canReview && !hasDesigners) || canRespond || canTake || rushWaiting;
+
+  // A RUSH request waiting for a Marketing Lead: their Approve / Decline;
+  // reviewers can still return it. Assigning waits for the approval.
+  if (rushWaiting) {
+    return (
+      <div
+        role="region"
+        aria-label="Action needed"
+        className="flex basis-full flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-red-300 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40"
+      >
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-red-600 text-white">
+            <HourglassIcon className="size-5" aria-hidden />
+          </span>
+          <div>
+            <p className="font-semibold">
+              {isMarketingLead
+                ? "This RUSH request is waiting for your approval"
+                : "RUSH request waiting for a Marketing Lead's approval"}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Designers can be assigned or take it once it&apos;s approved. If it&apos;s declined, it continues as a
+              regular request and a Lead Designer proposes new dates.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {isMarketingLead && <RushDecisionButtons requestId={s.requestId} size="lg" />}
+          {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
+        </div>
+      </div>
+    );
+  }
 
   // When it's someone's turn, a highlighted bar spans the page under the
   // title with larger buttons, so the next step is hard to miss (owner,
@@ -113,6 +157,15 @@ export function WorkflowPanel({
             <AssignButton requestId={s.requestId} designers={designers} selfId={myDesignerId} tier={tier} />
           )}
           {canTake && <TakeButton requestId={s.requestId} primary={!canReview} tier={tier} />}
+          {/* Dates not feasible (owner, Dec 14): propose new ones instead. */}
+          {canReview && !hasDesigners && !s.datesProposed && (
+            <ProposeDatesButton
+              requestId={s.requestId}
+              label="Dates not feasible"
+              size="lg"
+              current={{ first: tier.firstDraftDue, final: tier.dateNeeded }}
+            />
+          )}
           {/* Return only before a designer is assigned (owner, Oct 20). */}
           {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
         </div>

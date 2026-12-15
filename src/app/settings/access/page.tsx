@@ -6,6 +6,7 @@ import { AccessTable, type AccessRow } from "./AccessTable";
 const ROLE_LABELS: Record<string, string> = {
   super_admin: "Super Admin",
   admin: "Admin",
+  marketing_lead: "Marketing Lead",
   lead_designer: "Lead Designer",
   designer: "Designer",
 };

@@ -597,6 +597,15 @@ export type Database = {
           on_hold_checked_at: string | null;
           on_hold_from: Database["public"]["Enums"]["request_status"] | null;
           on_hold_reason: string | null;
+          rush_status: string | null;
+          rush_decided_by: string | null;
+          rush_decided_at: string | null;
+          rush_decline_reason: string | null;
+          proposed_first_draft_due: string | null;
+          proposed_date_needed: string | null;
+          proposed_by: string | null;
+          proposed_at: string | null;
+          proposed_note: string | null;
           on_hold_since: string | null;
           link_label_1: string | null;
           link_label_2: string | null;
@@ -651,6 +660,15 @@ export type Database = {
           on_hold_checked_at?: string | null;
           on_hold_from?: Database["public"]["Enums"]["request_status"] | null;
           on_hold_reason?: string | null;
+          rush_status?: string | null;
+          rush_decided_by?: string | null;
+          rush_decided_at?: string | null;
+          rush_decline_reason?: string | null;
+          proposed_first_draft_due?: string | null;
+          proposed_date_needed?: string | null;
+          proposed_by?: string | null;
+          proposed_at?: string | null;
+          proposed_note?: string | null;
           on_hold_since?: string | null;
           link_label_1?: string | null;
           link_label_2?: string | null;
@@ -705,6 +723,15 @@ export type Database = {
           on_hold_checked_at?: string | null;
           on_hold_from?: Database["public"]["Enums"]["request_status"] | null;
           on_hold_reason?: string | null;
+          rush_status?: string | null;
+          rush_decided_by?: string | null;
+          rush_decided_at?: string | null;
+          rush_decline_reason?: string | null;
+          proposed_first_draft_due?: string | null;
+          proposed_date_needed?: string | null;
+          proposed_by?: string | null;
+          proposed_at?: string | null;
+          proposed_note?: string | null;
           on_hold_since?: string | null;
           link_label_1?: string | null;
           link_label_2?: string | null;
@@ -725,6 +752,20 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "requests_rush_decided_by_fkey";
+            columns: ["rush_decided_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "requests_proposed_by_fkey";
+            columns: ["proposed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "requests_assigned_designer_id_fkey";
             columns: ["assigned_designer_id"];
@@ -1000,6 +1041,13 @@ export type Database = {
       cancel_my_request: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
       cancel_request: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
       put_on_hold: { Args: { p_reason: string; p_request_id: string }; Returns: Json };
+      decide_rush: { Args: { p_approve: boolean; p_reason: string | null; p_request_id: string }; Returns: Json };
+      propose_dates: {
+        Args: { p_final: string; p_first: string; p_note: string | null; p_request_id: string };
+        Returns: Json;
+      };
+      accept_proposed_dates: { Args: { p_request_id: string }; Returns: Json };
+      is_marketing_lead: { Args: never; Returns: boolean };
       set_request_tier: { Args: { p_request_id: string; p_rush: boolean | null; p_tier: number }; Returns: Json };
       last_review_round: { Args: { p_tier: number }; Returns: number };
       can_manage_members: { Args: never; Returns: boolean };
@@ -1014,7 +1062,7 @@ export type Database = {
       sync_user_roles: { Args: { uid: string }; Returns: undefined };
     };
     Enums: {
-      app_role: "super_admin" | "admin" | "lead_designer" | "designer" | "requester";
+      app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       request_status:
         | "new_request"
@@ -1046,7 +1094,7 @@ export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"]
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["super_admin", "admin", "lead_designer", "designer", "requester"],
+      app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       request_status: [
         "new_request",
