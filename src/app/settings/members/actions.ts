@@ -15,7 +15,7 @@ const memberSchema = z.object({
     .regex(/^[^@\s]+@stratpoint\.com$/, "Please enter a @stratpoint.com email address."),
   fullName: z.string().trim().min(1, "Please enter the member's name.").max(200),
   roles: z
-    .array(z.enum(["super_admin", "admin", "lead_designer", "designer"]))
+    .array(z.enum(["super_admin", "admin", "marketing_lead", "lead_designer", "designer"]))
     .min(1, "Please choose at least one tag."),
   designerName: z.string().trim().max(60),
   copyLeadEmails: z.boolean(),

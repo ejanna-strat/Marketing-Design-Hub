@@ -63,7 +63,12 @@ export default async function PendingsPage({
         page={params.page}
         pageSize={params.pageSize}
         designers={(designers.data ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }))}
-        viewer={{ designerId: user.designerId, isManager: user.isManager, isAdmin: user.isAdmin }}
+        viewer={{
+          designerId: user.designerId,
+          isManager: user.isManager,
+          isAdmin: user.isAdmin,
+          isMarketingLead: user.isMarketingLead,
+        }}
       />
     </div>
   );

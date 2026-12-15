@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getAppUrl } from "@/lib/app-url";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
-import { notifyNewRequest } from "@/lib/email/notifications";
+import { notifyNewRequest, notifyRushApproval } from "@/lib/email/notifications";
 import { loadFormQuestions, loadMarketingTeamIds, loadTierData } from "@/lib/requests/form-data";
 import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
@@ -52,5 +52,8 @@ export async function submitRequest(values: unknown): Promise<{ error: string }>
   const { id, request_code } = data as { id: string; request_code: string };
   const appUrl = await getAppUrl();
   after(() => notifyNewRequest(id, appUrl));
+  // A RUSH request from outside Marketing waits for a Marketing Lead (Dec 14);
+  // notifyRushApproval() sends only when it does.
+  after(() => notifyRushApproval(id, appUrl));
   redirect(`/requests/submitted?code=${encodeURIComponent(request_code)}`);
 }
