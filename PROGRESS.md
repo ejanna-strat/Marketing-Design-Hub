@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 15, 2026 · version 0.90.0_
+_Last updated: Dec 15, 2026 · version 0.91.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 15, 2026 · version 0.90.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.91.0 (owner, Dec 15, staging only): the requester's My Requests list shows the On hold reason under the tag; WIP points also count requests a designer was assigned but hasn't accepted yet (New requests with designers), with a note under the pipeline title explaining the points (taken from Hub settings → Tiers).
 - v0.90.0 (owner, Dec 15, staging only): the request page's Tier row has a **Change tier or RUSH** button with a direct RUSH / Not rush choice (the deadline check is only a hint), and it works on Completed requests too, so past requests can be tagged RUSH (`0060_tier_on_completed.sql`; Cancelled and Returned stay locked).
 - v0.89.0 (owner, Dec 15, staging only; Release 2 part A): designers confirm or change the **tier** on Accept & assign, Take and Accept, and on the request page (Tier row with a pencil); a tier change re-checks the deadlines from today and asks Keep / Remove RUSH or Tag as RUSH / Leave as is (`TierPicker`, `set_request_tier()`, no approval needed). New **For review – V4** for tiers with 3 revision rounds; the tier sets the last round (`last_review_round()`, `lastReviewRound()`). Red **RUSH** tag beside the Request ID (Pipeline, Pendings, request page) and a **Rush** filter chip (`?rush=1`). **WIP points** per designer on the pipeline tabs and in Accept & assign (`wipPoints()`). **On hold needs a reason** (`put_on_hold()`, `OnHoldDialog`), shown in the On hold bar and to the requester. Migrations `0058_review_v4.sql`, `0059_tier_rounds_on_hold.sql` (staging only). Next: part B (Marketing Lead approvals) and part C.
 - v0.88.1 (owner, Dec 15, staging only): types of request and business units are reordered by dragging a row's grip (no more arrows; `useDragOrder` in `src/components/form/`), and the Request form page's intro uses the full width.

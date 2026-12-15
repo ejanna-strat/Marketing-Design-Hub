@@ -35,7 +35,20 @@ const columns = col.columns([
   col.accessor("output_needed", { header: "Output Needed", cell: (info) => <Highlight text={info.getValue()} /> }),
   col.accessor("status", {
     header: "Status",
-    cell: (info) => <StatusBadge status={info.getValue()} audience="requester" />,
+    // On hold shows the team's reason under the tag (owner, Dec 15).
+    cell: (info) => {
+      const reason = info.getValue() === "on_hold" ? info.row.original.on_hold_reason : null;
+      return (
+        <div className="space-y-1">
+          <StatusBadge status={info.getValue()} audience="requester" />
+          {reason && (
+            <p className="line-clamp-3 max-w-56 text-xs whitespace-normal text-muted-foreground" title={reason}>
+              Reason: {reason}
+            </p>
+          )}
+        </div>
+      );
+    },
   }),
   // Designers who have accepted, e.g. "Sofia, Dasha"; anyone still to accept
   // isn't shown to the requester yet (owner, Nov 12).

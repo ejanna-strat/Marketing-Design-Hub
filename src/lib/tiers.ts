@@ -53,9 +53,11 @@ export const RUSH_NOTE =
   "Rush requests need BU Head approval, coordinated with the Marketing Manager. Fulfilling a rush request means we must pause another active request.";
 
 // WIP points per designer (owner, Dec 14): the tier's points summed over the
-// accepted work still open (Designer assigned → For revision) that each
-// designer is on. A request with no tier counts 1.
+// open work each designer is on (New request with designers → For
+// revision), including requests they were assigned but haven't accepted yet
+// (owner, Dec 15). A request with no tier counts 1.
 const WIP_STATUSES = new Set([
+  "new_request",
   "designer_assigned",
   "in_progress",
   "for_review",
