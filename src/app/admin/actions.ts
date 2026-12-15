@@ -8,11 +8,13 @@ import { duplicateOf, isOutputLink, LINK_LABEL_MAX, OUTPUT_LINK_ERROR } from "@/
 import { getCurrentUser } from "@/lib/auth";
 import {
   notifyAssigned,
+  notifyDatesProposed,
   notifyDesignerAccepted,
   notifyFinalOutput,
   notifyForReview,
   notifyReassigned,
   notifyReturned,
+  notifyRushDecision,
 } from "@/lib/email/notifications";
 import { loadFormQuestions } from "@/lib/requests/form-data";
 import { buildAnswersSchema, toAnswersPayload } from "@/lib/requests/schema";
@@ -265,6 +267,61 @@ export async function setRequestTier(requestId: string, tier: number, rush: bool
     p_rush: rush,
   });
   if (error) return { ok: false, error: rpcError(error, "We couldn't save the tier. Please try again.") };
+  revalidateRequest((data as { request_code: string }).request_code);
+  return { ok: true };
+}
+
+// A Marketing Lead approves or declines a RUSH request (owner, Dec 14).
+// Declining needs a reason the requester sees; the request stops being RUSH
+// and a Lead Designer proposes dates. Emails: the Lead Designers (both), the
+// requester (declined).
+export async function decideRush(requestId: string, approve: boolean, reason: string): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user?.isMarketingLead) return { ok: false, error: "Only Marketing Leads approve RUSH requests." };
+  if (!z.uuid().safeParse(requestId).success) return { ok: false, error: "Request not found." };
+  if (!approve && !reason.trim()) return { ok: false, error: "Please add the reason for declining the RUSH request." };
+  if (reason.length > 1000) return { ok: false, error: "Please keep the reason under 1,000 characters." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("decide_rush", {
+    p_request_id: requestId,
+    p_approve: approve,
+    p_reason: approve ? null : reason,
+  });
+  if (error) return { ok: false, error: rpcError(error, "We couldn't save your decision. Please try again.") };
+  const appUrl = await getAppUrl();
+  after(() => notifyRushDecision(requestId, appUrl));
+  revalidateRequest((data as { request_code: string }).request_code);
+  return { ok: true };
+}
+
+// Super Admins / Lead Designers propose new deadlines before work starts (a
+// declined RUSH, or dates that aren't feasible; owner, Dec 14). The
+// requester accepts them or cancels, and gets a follow-up every working day.
+export async function proposeDates(
+  requestId: string,
+  firstDraftDue: string,
+  dateNeeded: string,
+  note: string,
+): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user?.isManager) return { ok: false, error: "Only Super Admins and Lead Designers propose new dates." };
+  if (!z.uuid().safeParse(requestId).success) return { ok: false, error: "Request not found." };
+  const day = z.iso.date();
+  if (!day.safeParse(firstDraftDue).success || !day.safeParse(dateNeeded).success)
+    return { ok: false, error: "Please choose both dates." };
+  if (note.length > 1000) return { ok: false, error: "Please keep the note under 1,000 characters." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("propose_dates", {
+    p_request_id: requestId,
+    p_first: firstDraftDue,
+    p_final: dateNeeded,
+    p_note: note.trim() || null,
+  });
+  if (error) return { ok: false, error: rpcError(error, "We couldn't propose the dates. Please try again.") };
+  const appUrl = await getAppUrl();
+  after(() => notifyDatesProposed(requestId, appUrl));
   revalidateRequest((data as { request_code: string }).request_code);
   return { ok: true };
 }

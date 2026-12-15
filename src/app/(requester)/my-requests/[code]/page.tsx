@@ -18,6 +18,7 @@ import { accepted } from "@/lib/requests/designers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { CancelRequestButton } from "./CancelRequestButton";
+import { ProposedDatesBox } from "./ProposedDatesBox";
 
 // One of the signed-in person's own requests, in the same compact two-column
 // layout as the staff page (owner, Oct 18). They can edit it until accepted.
@@ -130,6 +131,39 @@ export default async function MyRequestDetailPage({
           </Button>
         </div>
       )}
+      {/* RUSH approval and proposed dates (owner, Dec 14). */}
+      {request.proposed_date_needed && (
+        <ProposedDatesBox
+          requestId={request.id}
+          hasDesigner={!!request.assigned_designer_id}
+          first={request.proposed_first_draft_due}
+          final={request.proposed_date_needed}
+          note={request.proposed_note}
+          current={{ first: request.first_draft_due, final: request.date_needed }}
+        />
+      )}
+      {request.rush_status === "pending" && request.status === "new_request" && (
+        <div className="space-y-1 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-950 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+          <p className="text-base font-semibold">Your RUSH request is waiting for approval</p>
+          <p>
+            Its deadlines are sooner than the usual turnaround, so a Marketing Lead reviews it first. A designer can be
+            assigned once it&apos;s approved.
+          </p>
+        </div>
+      )}
+      {request.rush_status === "declined" &&
+        !request.proposed_date_needed &&
+        (request.status === "new_request" || request.status === "designer_assigned") && (
+          <div className="space-y-1 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-950 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+            <p className="text-base font-semibold">Your request wasn&apos;t approved as RUSH</p>
+            {request.rush_decline_reason && (
+              <p>
+                <span className="font-medium">Reason:</span> {request.rush_decline_reason}
+              </p>
+            )}
+            <p>It continues as a regular request. If new dates are needed, you&apos;ll get an email to accept them.</p>
+          </div>
+        )}
       {/* On hold with the team's reason (owner, Dec 14). */}
       {request.status === "on_hold" && (
         <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">

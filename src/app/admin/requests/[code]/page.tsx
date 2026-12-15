@@ -15,6 +15,7 @@ import { Item, RequestInfo } from "@/components/requests/RequestInfo";
 import { OnHoldBar } from "@/components/requests/OnHoldBar";
 import { RushTag } from "@/components/requests/RushTag";
 import { TierEditor } from "@/components/requests/TierPicker";
+import { DatesPanel, ProposeDatesButton } from "@/components/requests/DatesProposal";
 import { WorkflowPanel } from "@/components/requests/WorkflowPanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,18 +59,29 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
     ]);
   if (!request) notFound();
-  const [{ data: returnedBy }, { data: cancelledBy }] = await Promise.all([
+  const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }] = await Promise.all([
     request.returned_by
       ? supabase.from("profiles").select("full_name").eq("id", request.returned_by).maybeSingle()
       : { data: null },
     request.cancelled_by && request.cancelled_by !== request.requester_id
       ? supabase.from("profiles").select("full_name").eq("id", request.cancelled_by).maybeSingle()
       : { data: null },
+    request.proposed_by
+      ? supabase.from("profiles").select("full_name").eq("id", request.proposed_by).maybeSingle()
+      : { data: null },
+    request.rush_decided_by
+      ? supabase.from("profiles").select("full_name").eq("id", request.rush_decided_by).maybeSingle()
+      : { data: null },
   ]);
   const designerOptions = (designers ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }));
 
   const closed = request.status === "cancelled" || request.status === "rejected";
-  const viewer = { designerId: user.designerId, isManager: user.isManager, isAdmin: user.isAdmin };
+  const viewer = {
+    designerId: user.designerId,
+    isManager: user.isManager,
+    isAdmin: user.isAdmin,
+    isMarketingLead: user.isMarketingLead,
+  };
   const team = sortDesigners(request.request_designers);
   const access = designerAccess(request.status, request.designer_ids, viewer);
   // A designer on it who hasn't accepted yet can't change the status or links
@@ -92,6 +104,15 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
     !adminOnly(viewer) &&
     !closed &&
     (user.isManager || (!!user.designerId && request.designer_ids.includes(user.designerId)));
+  // Proposed dates (owner, Dec 14): before work starts, Super Admins / Lead
+  // Designers propose new deadlines; a declined RUSH needs them until the
+  // requester has accepted new dates.
+  const beforeWork = request.status === "new_request" || request.status === "designer_assigned";
+  const canProposeDates = user.isManager && beforeWork && request.rush_status !== "pending";
+  const datesSettledAfterDecline = (log ?? []).some(
+    (e) => e.action === "dates_accepted" && !!request.rush_decided_at && e.created_at > request.rush_decided_at,
+  );
+  const currentDates = { first: request.first_draft_due, final: request.date_needed };
   const lastDesignerEvent = (log ?? []).find((e) =>
     ["designer_added", "designer_removed", "designer_accepted", "reassign_requested", "designer"].includes(e.action),
   );
@@ -122,6 +143,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
           myDesignerId={user.designerId}
           canAddMe={access.canAddMe}
           tier={tierCtx}
+          isMarketingLead={user.isMarketingLead}
           designers={designerOptions
             .filter((d) => d.active)
             .map((d) => ({ id: d.id, name: d.name, wip: wip[d.id] ?? 0 }))}
@@ -143,9 +165,33 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
               request.cancelled_by && request.cancelled_by === request.requester_id
                 ? "the requester"
                 : (cancelledBy?.full_name ?? null),
+            rushStatus: request.rush_status,
+            datesProposed: !!request.proposed_date_needed,
           }}
         />
       </div>
+
+      <DatesPanel
+        requestId={request.id}
+        current={currentDates}
+        canPropose={canProposeDates}
+        proposed={
+          request.proposed_date_needed
+            ? {
+                first: request.proposed_first_draft_due,
+                final: request.proposed_date_needed,
+                note: request.proposed_note,
+                by: proposedBy?.full_name ?? null,
+                at: request.proposed_at ?? request.updated_at,
+              }
+            : null
+        }
+        declined={
+          request.rush_status === "declined" && beforeWork && !datesSettledAfterDecline
+            ? { reason: request.rush_decline_reason, by: rushDecider?.full_name ?? null }
+            : null
+        }
+      />
 
       {request.status === "on_hold" && (
         <OnHoldBar
@@ -238,6 +284,12 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
                     )
                   }
                 />
+                {canProposeDates && !request.proposed_date_needed && request.rush_status !== "declined" && (
+                  <Item
+                    label="Dates not feasible?"
+                    value={<ProposeDatesButton requestId={request.id} current={currentDates} />}
+                  />
+                )}
                 <Item label="Date Started" value={formatDate(request.date_started)} />
                 <Item label="Date Completed" value={formatDate(request.date_completed)} />
               </dl>
@@ -335,6 +387,9 @@ const SENTENCES: Record<string, string> = {
   cancelled: "cancelled the request",
   kept_on_hold: "kept the request on hold",
   on_hold_reason: "gave the reason for On hold",
+  rush_approved: "approved the RUSH request",
+  rush_declined: "declined the RUSH request",
+  dates_accepted: "accepted the proposed dates",
   project_overview: "changed Project Overview and Background",
 };
 
@@ -362,6 +417,11 @@ function showValue(action: string, value: string | null) {
   if (action === "status") return statusLabel(value);
   if (action === "date_needed" || action === "first_draft_due") return formatDate(value);
   if (action === "tier") return `Tier ${value}`;
+  if (action === "dates_proposed" || action === "dates_accepted")
+    return value
+      .split(" / ")
+      .map((d) => (d ? formatDate(d) : "—"))
+      .join(" / ");
   return value;
 }
 
@@ -380,6 +440,10 @@ function ActivityLog({ entries }: { entries: LogEntry[] }) {
               <>
                 shared feedback: <span className="font-medium">{Number(e.to_value).toFixed(1)} ⭐</span>
               </>
+            ) : e.action === "dates_proposed" ? (
+              <>
+                proposed new dates <span className="text-muted-foreground">(first draft / final)</span>
+              </>
             ) : (
               <>
                 changed <span className="font-medium">{FIELD_NAMES[e.action] ?? e.action}</span>
@@ -394,7 +458,8 @@ function ActivityLog({ entries }: { entries: LogEntry[] }) {
             </p>
           )}
           {e.note &&
-            (!sentence(e) || ["returned", "reassign_requested", "on_hold_reason"].includes(e.action)) &&
+            (!sentence(e) ||
+              ["returned", "reassign_requested", "on_hold_reason", "rush_declined"].includes(e.action)) &&
             e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
           <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
             {formatDateTime(e.created_at)}

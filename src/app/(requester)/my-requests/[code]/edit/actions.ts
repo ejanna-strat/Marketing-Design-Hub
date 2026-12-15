@@ -1,6 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { getAppUrl } from "@/lib/app-url";
+import { notifyRushApproval } from "@/lib/email/notifications";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
@@ -59,6 +62,9 @@ export async function updateMyRequest(requestId: string, values: unknown): Promi
     console.error("update_request failed", error);
     return { error: error.code === "P0001" ? error.message : "We couldn't save your changes. Please try again." };
   }
+  // An edit that makes it RUSH asks the Marketing Leads (once per request).
+  const appUrl = await getAppUrl();
+  after(() => notifyRushApproval(request.id, appUrl));
 
   redirect(`/my-requests/${request.request_code}?saved=1`);
 }

@@ -13,6 +13,11 @@ import { N10DueSoon, n10Subject } from "@/emails/N10DueSoon";
 import { N11Cancelled, n11Subject } from "@/emails/N11Cancelled";
 import { N12FeedbackReceived, n12Subject } from "@/emails/N12FeedbackReceived";
 import { N13OnHold, n13Subject } from "@/emails/N13OnHold";
+import { N14RushApproval, n14Subject } from "@/emails/N14RushApproval";
+import { N15RushDecision, n15Subject } from "@/emails/N15RushDecision";
+import { N16RushDeclined, n16Subject } from "@/emails/N16RushDeclined";
+import { N17DatesProposed, n17Subject } from "@/emails/N17DatesProposed";
+import { N18DatesAccepted, n18Subject } from "@/emails/N18DatesAccepted";
 import { addDays, format, parseISO } from "date-fns";
 import { formatDate, todayInManila } from "@/lib/dates";
 import { OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
@@ -345,7 +350,9 @@ export async function sendUnassignedReminders(appUrl: string) {
     .from("requests")
     .select("id, request_code, title, requester_name, date_needed, first_draft_due, created_at, team:teams(name)")
     .eq("status", "new_request")
-    .is("assigned_designer_id", null);
+    .is("assigned_designer_id", null)
+    // RUSH requests waiting for a Marketing Lead get their reminder instead.
+    .or("rush_status.is.null,rush_status.neq.pending");
   if (error) throw new Error(error.message);
   const results: Record<string, string> = {};
   if (!data?.length) return results;
@@ -522,4 +529,252 @@ export async function sendOnHoldReminders(appUrl: string) {
     });
   }
   return results;
+}
+
+// Release 2 part B (owner, Dec 14): RUSH approvals and proposed dates -------
+
+async function marketingLeadEmails() {
+  const { data, error } = await createAdminClient()
+    .from("team_members")
+    .select("email")
+    .contains("roles", ["marketing_lead"]);
+  if (error) throw new Error(`Could not load the Marketing Leads: ${error.message}`);
+  return (data ?? []).map((m) => m.email);
+}
+
+const RUSH_COLUMNS =
+  "id, request_code, title, requester_name, requester_email, first_draft_due, date_needed, created_at, bu_head_name, bu_head_email, tier, tier_info:tiers(name), team:teams(name)";
+
+type RushRow = {
+  id: string;
+  request_code: string;
+  title: string;
+  requester_name: string;
+  first_draft_due: string | null;
+  date_needed: string;
+  bu_head_name: string | null;
+  bu_head_email: string | null;
+  tier: number | null;
+  tier_info: { name: string } | null;
+  team: { name: string } | null;
+};
+
+const rushEmail = (r: RushRow, appUrl: string, reminder?: { days: number }) =>
+  N14RushApproval({
+    title: r.title,
+    code: r.request_code,
+    requesterName: r.requester_name,
+    team: r.team?.name ?? "—",
+    tier: r.tier_info ? `Tier ${r.tier}: ${r.tier_info.name}` : "—",
+    firstDraftDue: r.first_draft_due ? formatDate(r.first_draft_due) : null,
+    dateNeeded: formatDate(r.date_needed),
+    buHead: r.bu_head_name ? `${r.bu_head_name} (${r.bu_head_email})` : null,
+    reminder: !!reminder,
+    waitingDays: reminder?.days,
+    url: `${appUrl}/admin/rush-approvals`,
+  });
+
+// N14 — Marketing Leads, once, when a RUSH request starts waiting for them.
+export async function notifyRushApproval(requestId: string, appUrl: string) {
+  try {
+    const { data: r, error } = await createAdminClient()
+      .from("requests")
+      .select(`${RUSH_COLUMNS}, rush_status`)
+      .eq("id", requestId)
+      .single();
+    if (error) throw new Error(error.message);
+    if (r.rush_status !== "pending") return;
+    await sendEmail({
+      key: "N14_RUSH_APPROVAL",
+      requestId,
+      to: await marketingLeadEmails(),
+      subject: n14Subject(r.title),
+      email: rushEmail(r, appUrl),
+    });
+  } catch (e) {
+    console.error("[email N14] failed", e);
+  }
+}
+
+// N14 reminder — every weekday at 8AM while a RUSH request waits for a
+// Marketing Lead, from the first morning after it started waiting.
+export async function sendRushApprovalReminders(appUrl: string) {
+  const db = createAdminClient();
+  const { data, error } = await db.from("requests").select(RUSH_COLUMNS).eq("rush_status", "pending");
+  if (error) throw new Error(error.message);
+  const results: Record<string, string> = {};
+  if (!data?.length) return results;
+  const to = await marketingLeadEmails();
+  const today = todayInManila();
+  for (const r of data) {
+    const filed = format(new TZDate(new Date(r.created_at).getTime(), theme.timeZone), "yyyy-MM-dd");
+    if (filed >= today) continue;
+    const days = Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
+    results[r.request_code] = await sendEmail({
+      key: `N14_RUSH_REMINDER:${today}`,
+      requestId: r.id,
+      to,
+      subject: n14Subject(r.title, true),
+      email: rushEmail(r, appUrl, { days }),
+    });
+  }
+  return results;
+}
+
+// N15 to the Lead Designers (+ copies) on a Marketing Lead's decision; N16 to
+// the requester when it's declined.
+export async function notifyRushDecision(requestId: string, appUrl: string) {
+  try {
+    const db = createAdminClient();
+    const { data: r, error } = await db
+      .from("requests")
+      .select(
+        "id, request_code, title, requester_name, requester_email, rush_status, rush_decline_reason, rush_decided_by, team:teams(name)",
+      )
+      .eq("id", requestId)
+      .single();
+    if (error) throw new Error(error.message);
+    if (r.rush_status !== "approved" && r.rush_status !== "declined") return;
+    const approved = r.rush_status === "approved";
+    const { data: lead } = r.rush_decided_by
+      ? await db.from("profiles").select("full_name").eq("id", r.rush_decided_by).maybeSingle()
+      : { data: null };
+    await sendEmail({
+      key: "N15_RUSH_DECISION",
+      requestId,
+      to: await leadEmailRecipients(),
+      subject: n15Subject(r.title, approved),
+      email: N15RushDecision({
+        title: r.title,
+        code: r.request_code,
+        requesterName: r.requester_name,
+        team: r.team?.name ?? "—",
+        approved,
+        leadName: lead?.full_name || "A Marketing Lead",
+        reason: r.rush_decline_reason,
+        url: `${appUrl}/admin/requests/${r.request_code}`,
+      }),
+    });
+    if (!approved) {
+      await sendEmail({
+        key: "N16_RUSH_DECLINED",
+        requestId,
+        to: [r.requester_email],
+        subject: n16Subject(r.title),
+        email: N16RushDeclined({
+          title: r.title,
+          code: r.request_code,
+          reason: r.rush_decline_reason ?? "—",
+          url: `${appUrl}/my-requests/${r.request_code}`,
+        }),
+      });
+    }
+  } catch (e) {
+    console.error("[email N15/N16] failed", e);
+  }
+}
+
+const DATES_COLUMNS =
+  "id, request_code, title, requester_email, first_draft_due, date_needed, proposed_first_draft_due, proposed_date_needed, proposed_at, proposed_note";
+
+type DatesRow = {
+  id: string;
+  request_code: string;
+  title: string;
+  requester_email: string;
+  first_draft_due: string | null;
+  date_needed: string;
+  proposed_first_draft_due: string | null;
+  proposed_date_needed: string | null;
+  proposed_at: string | null;
+  proposed_note: string | null;
+};
+
+const datesEmail = (r: DatesRow, appUrl: string, followUp: boolean) =>
+  N17DatesProposed({
+    title: r.title,
+    code: r.request_code,
+    firstDraftDue: formatDate(r.proposed_first_draft_due),
+    dateNeeded: formatDate(r.proposed_date_needed),
+    oldDates: `${r.first_draft_due ? `${formatDate(r.first_draft_due)} (first draft) · ` : ""}${formatDate(r.date_needed)} (final)`,
+    note: r.proposed_note,
+    followUp,
+    url: `${appUrl}/my-requests/${r.request_code}`,
+  });
+
+// N17 — the requester, once per proposal.
+export async function notifyDatesProposed(requestId: string, appUrl: string) {
+  try {
+    const { data: r, error } = await createAdminClient()
+      .from("requests")
+      .select(DATES_COLUMNS)
+      .eq("id", requestId)
+      .single();
+    if (error) throw new Error(error.message);
+    if (!r.proposed_date_needed || !r.proposed_at) return;
+    await sendEmail({
+      key: `N17_DATES_PROPOSED:${r.proposed_at}`,
+      requestId,
+      to: [r.requester_email],
+      subject: n17Subject(r.title),
+      email: datesEmail(r, appUrl, false),
+    });
+  } catch (e) {
+    console.error("[email N17] failed", e);
+  }
+}
+
+// N17 follow-up — every weekday at 8AM until the requester accepts the dates
+// or cancels, from the first morning after the proposal.
+export async function sendDatesFollowUps(appUrl: string) {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("requests")
+    .select(DATES_COLUMNS)
+    .not("proposed_date_needed", "is", null)
+    .not("status", "in", "(completed,cancelled,rejected)");
+  if (error) throw new Error(error.message);
+  const results: Record<string, string> = {};
+  const today = todayInManila();
+  for (const r of data ?? []) {
+    if (!r.proposed_at) continue;
+    const proposed = format(new TZDate(new Date(r.proposed_at).getTime(), theme.timeZone), "yyyy-MM-dd");
+    if (proposed >= today) continue;
+    results[r.request_code] = await sendEmail({
+      key: `N17_DATES_FOLLOW_UP:${today}`,
+      requestId: r.id,
+      to: [r.requester_email],
+      subject: n17Subject(r.title, true),
+      email: datesEmail(r, appUrl, true),
+    });
+  }
+  return results;
+}
+
+// N18 — the request's designers and the Lead Designers when the requester
+// accepts the proposed dates.
+export async function notifyDatesAccepted(requestId: string, appUrl: string) {
+  try {
+    const r = await loadRequest(requestId);
+    const { data: leads } = await createAdminClient()
+      .from("team_members")
+      .select("email")
+      .contains("roles", ["lead_designer"]);
+    await sendEmail({
+      key: `N18_DATES_ACCEPTED:${r.first_draft_due ?? ""}/${r.date_needed}`,
+      requestId,
+      to: [...emailsOf(r.request_designers), ...(leads ?? []).map((m) => m.email)],
+      subject: n18Subject(r.title),
+      email: N18DatesAccepted({
+        title: r.title,
+        code: r.request_code,
+        requesterName: r.requester_name,
+        firstDraftDue: formatDate(r.first_draft_due),
+        dateNeeded: formatDate(r.date_needed),
+        url: `${appUrl}/admin/requests/${r.request_code}`,
+      }),
+    });
+  } catch (e) {
+    console.error("[email N18] failed", e);
+  }
 }

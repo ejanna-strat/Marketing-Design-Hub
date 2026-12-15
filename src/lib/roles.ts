@@ -23,6 +23,12 @@ export const MEMBER_ROLES: { value: MemberRole; label: string; description: stri
       "Sees everything and manages members. Edits request details and the output link, and can put a request on hold or cancel it.",
   },
   {
+    value: "marketing_lead",
+    label: "Marketing Lead",
+    description:
+      "Approves or declines RUSH requests (Rush Approvals page, with an email and a daily reminder). Sees everything Admins see but doesn't change statuses or designers. Only Super Admins give this tag.",
+  },
+  {
     value: "super_admin",
     label: "Super Admin",
     description:
