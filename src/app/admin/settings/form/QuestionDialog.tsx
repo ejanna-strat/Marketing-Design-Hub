@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState, useTransition } from "react";
+import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,6 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionSection } from "@/lib/requests/schema";
 import type { Enums } from "@/lib/supabase/database.types";
+import { useDragOrder } from "@/components/form/useDragOrder";
+import { cn } from "@/lib/utils";
 import { saveQuestion } from "./actions";
 import { FIELD_TYPE_HELP, FIELD_TYPE_LABELS, FIELD_TYPES, isChoice } from "./field-types";
 import type { EditorQuestion } from "./FormEditor";
@@ -48,7 +50,12 @@ export function QuestionDialog({
   const [label, setLabel] = useState(question?.label ?? "");
   const [helpText, setHelpText] = useState(question?.helpText ?? "");
   const [fieldType, setFieldType] = useState<FieldType>(question?.fieldType ?? "short_text");
-  const [options, setOptions] = useState<string[]>(question?.options.length ? question.options : [""]);
+  // Each option row has a local id so it can be dragged (owner, Dec 15).
+  const nextId = useRef(0);
+  const newOption = (text: string) => ({ id: `o${nextId.current++}`, text });
+  const [options, setOptions] = useState(() =>
+    (question?.options.length ? question.options : [""]).map((text) => newOption(text)),
+  );
   const [allowOther, setAllowOther] = useState(question?.allowOther ?? false);
   const [required, setRequired] = useState(question?.required ?? true);
   const [allowNa, setAllowNa] = useState(question?.allowNa ?? false);
@@ -63,17 +70,18 @@ export function QuestionDialog({
   const canStar = requestTypeId !== null && (fieldType === "single_select" || fieldType === "short_text");
   const starred = canStar && star;
 
-  function setOption(i: number, value: string) {
-    setOptions((list) => list.map((o, j) => (j === i ? value : o)));
+  function setOption(id: string, value: string) {
+    setOptions((list) => list.map((o) => (o.id === id ? { ...o, text: value } : o)));
   }
-  function moveOption(i: number, by: number) {
-    setOptions((list) => {
-      const next = [...list];
-      const [item] = next.splice(i, 1);
-      next.splice(i + by, 0, item!);
-      return next;
-    });
-  }
+  // Drag a row's grip (or arrow keys on it) to change the order.
+  const drag = useDragOrder(
+    options,
+    (o) => o.id,
+    async (ids) => {
+      setOptions((list) => ids.map((id) => list.find((o) => o.id === id)!).filter(Boolean));
+      return true;
+    },
+  );
 
   function toNumber(v: string) {
     const t = v.trim();
@@ -97,7 +105,7 @@ export function QuestionDialog({
         label,
         helpText,
         fieldType,
-        options: options.map((o) => o.trim()).filter(Boolean),
+        options: options.map((o) => o.text.trim()).filter(Boolean),
         allowOther,
         required: starred || required,
         allowNa: !starred && allowNa,
@@ -174,48 +182,49 @@ export function QuestionDialog({
           {choice && (
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Options</legend>
+              <p className="text-xs text-muted-foreground">Drag a row by its grip to change the order.</p>
               {starred && (
                 <p className="text-xs text-muted-foreground">
                   Each option has a tier in Hub settings → Tiers. Renaming an option keeps its tier; new options use the
                   type&apos;s default tier until someone sets one.
                 </p>
               )}
-              <ol className="space-y-2">
-                {options.map((o, i) => (
-                  <li key={i} className="flex items-center gap-1.5">
+              <ol ref={drag.listRef} className="space-y-2">
+                {drag.ordered.map((o, i) => (
+                  <li
+                    key={o.id}
+                    data-id={o.id}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg transition-colors",
+                      drag.dragging === o.id && "relative z-10 bg-brand-soft/60 shadow-md",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Reorder option ${i + 1} (drag, or use the up and down arrow keys)`}
+                      title="Drag to reorder"
+                      onPointerDown={(e) => drag.startDrag(e, o.id)}
+                      onKeyDown={(e) => drag.nudge(e, i)}
+                      className={cn(
+                        "shrink-0 touch-none rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                        drag.dragging === o.id ? "cursor-grabbing" : "cursor-grab",
+                      )}
+                    >
+                      <GripVerticalIcon className="size-4" />
+                    </button>
                     <Input
                       aria-label={`Option ${i + 1}`}
                       maxLength={300}
-                      value={o}
-                      onChange={(e) => setOption(i, e.target.value)}
+                      value={o.text}
+                      onChange={(e) => setOption(o.id, e.target.value)}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Move option ${i + 1} up`}
-                      disabled={i === 0}
-                      onClick={() => moveOption(i, -1)}
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Move option ${i + 1} down`}
-                      disabled={i === options.length - 1}
-                      onClick={() => moveOption(i, 1)}
-                    >
-                      <ArrowDownIcon />
-                    </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Remove option ${i + 1}`}
                       disabled={options.length === 1}
-                      onClick={() => setOptions((list) => list.filter((_, j) => j !== i))}
+                      onClick={() => setOptions((list) => list.filter((x) => x.id !== o.id))}
                     >
                       <XIcon />
                     </Button>
@@ -227,7 +236,7 @@ export function QuestionDialog({
                 variant="outline"
                 size="sm"
                 disabled={options.length >= 50}
-                onClick={() => setOptions((list) => [...list, ""])}
+                onClick={() => setOptions((list) => [...list, newOption("")])}
               >
                 <PlusIcon />
                 Add option
