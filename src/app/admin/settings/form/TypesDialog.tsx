@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon, EyeIcon, EyeOffIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { CheckIcon, EyeIcon, EyeOffIcon, PencilIcon, PlusIcon, XIcon, GripVerticalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useDragOrder } from "@/components/form/useDragOrder";
 import { cn } from "@/lib/utils";
 import { reorderRequestTypes, saveRequestType, setRequestTypeActive } from "./actions";
 import type { EditorType } from "./FormEditor";
@@ -35,12 +36,22 @@ export function TypesDialog({ types, onClose }: { types: EditorType[]; onClose: 
     });
   }
 
-  function move(i: number, by: number) {
-    const ids = types.map((t) => t.id);
-    const [id] = ids.splice(i, 1);
-    ids.splice(i + by, 0, id!);
-    run(() => reorderRequestTypes(ids), "The order was saved");
-  }
+  // Drag a row's grip to reorder; saves when dropped.
+  const drag = useDragOrder(
+    types,
+    (x) => x.id,
+    async (ids) => {
+      const result = await reorderRequestTypes(ids);
+      if (!result.ok) {
+        toast.error(result.error);
+        return false;
+      }
+      toast.success("The order was saved");
+      router.refresh();
+      return true;
+    },
+    pending,
+  );
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -49,13 +60,34 @@ export function TypesDialog({ types, onClose }: { types: EditorType[]; onClose: 
           <DialogTitle>Types of request</DialogTitle>
           <DialogDescription>
             The choices in the form&apos;s Type of Design Request list. Hidden types leave the form, but old requests
-            keep theirs. A new type starts at Tier 3 until someone sets it in Hub settings → Tiers.
+            keep theirs. A new type starts at Tier 3 until someone sets it in Hub settings → Tiers. Drag a row to change
+            the order.
           </DialogDescription>
         </DialogHeader>
 
-        <ol className={cn("divide-y rounded-lg border", pending && "opacity-60")}>
-          {types.map((t, i) => (
-            <li key={t.id} className="flex items-center gap-1.5 p-2 pl-3">
+        <ol ref={drag.listRef} className={cn("divide-y rounded-lg border", pending && !drag.dragging && "opacity-60")}>
+          {drag.ordered.map((t, i) => (
+            <li
+              key={t.id}
+              data-id={t.id}
+              className={cn(
+                "flex items-center gap-1.5 p-2 pl-1 transition-colors",
+                drag.dragging === t.id && "relative z-10 rounded-lg bg-brand-soft/60 shadow-md",
+              )}
+            >
+              <button
+                type="button"
+                aria-label={`Reorder "${t.name}" (drag, or use the up and down arrow keys)`}
+                title="Drag to reorder"
+                onPointerDown={(e) => drag.startDrag(e, t.id)}
+                onKeyDown={(e) => drag.nudge(e, i)}
+                className={cn(
+                  "shrink-0 touch-none rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                  drag.dragging === t.id ? "cursor-grabbing" : "cursor-grab",
+                )}
+              >
+                <GripVerticalIcon className="size-4" />
+              </button>
               {renaming?.id === t.id ? (
                 <form
                   className="flex flex-1 items-center gap-1.5"
@@ -98,24 +130,6 @@ export function TypesDialog({ types, onClose }: { types: EditorType[]; onClose: 
                       </Badge>
                     )}
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move "${t.name}" up`}
-                    disabled={i === 0 || pending}
-                    onClick={() => move(i, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move "${t.name}" down`}
-                    disabled={i === types.length - 1 || pending}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"

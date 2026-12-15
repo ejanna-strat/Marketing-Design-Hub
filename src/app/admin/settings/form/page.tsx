@@ -33,7 +33,7 @@ export default async function RequestFormPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold">Request form</h1>
-        <p className="max-w-3xl text-muted-foreground">
+        <p className="text-muted-foreground">
           The questions on the New Design Request form. Pick a part of the form or a type of request to see its
           questions. Fixed fields (🔒) can be reworded but not hidden. Changes show on the form as soon as you save, so
           use Preview to check first.
