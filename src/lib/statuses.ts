@@ -76,6 +76,11 @@ export function roundName(round: number): string {
   return round <= 1 ? "the 1st draft" : `V${round}`;
 }
 
+// "1st draft" or "V2": a review round's short name (Release 3).
+export function reviewRoundLabel(round: number): string {
+  return round <= 1 ? "1st draft" : `V${round}`;
+}
+
 // Which review round a status is (1–4), or null.
 export function reviewStage(status: string): number | null {
   const i = (REVIEW_STATUSES as readonly string[]).indexOf(status);

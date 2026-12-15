@@ -17,6 +17,7 @@ import { RushTag } from "@/components/requests/RushTag";
 import { TierEditor } from "@/components/requests/TierPicker";
 import { DatesPanel, ProposeDatesButton } from "@/components/requests/DatesProposal";
 import { WorkflowPanel } from "@/components/requests/WorkflowPanel";
+import { RevisionsBox } from "@/components/requests/RevisionsBox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
@@ -24,8 +25,16 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { type EmailLogEntry, loadEmailLog } from "@/lib/email/log";
 import { one } from "@/lib/feedback";
 import { getRequestByCode } from "@/lib/requests/detail";
-import { myRow, sortDesigners } from "@/lib/requests/designers";
-import { adminOnly, designerAccess, lastReviewRound, OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
+import { accepted, joinNames, myRow, sortDesigners } from "@/lib/requests/designers";
+import { loadRevisions } from "@/lib/requests/revisions";
+import {
+  adminOnly,
+  designerAccess,
+  lastReviewRound,
+  OPEN_WORK_STATUSES,
+  reviewRoundLabel,
+  statusLabel,
+} from "@/lib/statuses";
 import { TIER_COLUMNS, wipPoints } from "@/lib/tiers";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/database.types";
@@ -60,7 +69,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
     ]);
   if (!request) notFound();
-  const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }, emails] =
+  const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }, emails, revisions] =
     await Promise.all([
       request.returned_by
         ? supabase.from("profiles").select("full_name").eq("id", request.returned_by).maybeSingle()
@@ -75,6 +84,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         ? supabase.from("profiles").select("full_name").eq("id", request.rush_decided_by).maybeSingle()
         : { data: null },
       loadEmailLog(request.id),
+      loadRevisions(supabase, request.id, { viewerId: user.id }),
     ]);
   const designerOptions = (designers ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }));
 
@@ -300,6 +310,26 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
               </dl>
             </CardContent>
           </Card>
+          {/* Revision requests (Release 3, owner Dec 14). */}
+          {(request.review_round > 0 || revisions.length > 0) && (
+            <RevisionsBox
+              requestId={request.id}
+              code={request.request_code}
+              status={request.status}
+              reviewRound={request.review_round}
+              lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
+              revisions={revisions}
+              audience="team"
+              canAct={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
+              designerName={
+                joinNames(
+                  accepted(team)
+                    .map((d) => d.designer?.display_name)
+                    .filter((n): n is string => !!n),
+                ) || "the designer"
+              }
+            />
+          )}
           <FeedbackCard
             feedback={one(request.feedback)}
             status={request.status}
@@ -395,6 +425,10 @@ const SENTENCES: Record<string, string> = {
   rush_approved: "approved the RUSH request",
   rush_declined: "declined the RUSH request",
   dates_accepted: "accepted the proposed dates",
+  revision_edited: "edited the revision request",
+  revision_started: "started work on the revisions",
+  final_approved: "approved the final output",
+  auto_completed: "marked the request Completed after two review reminders",
   project_overview: "changed Project Overview and Background",
 };
 
@@ -411,7 +445,16 @@ function designerSentence(e: LogEntry): string | null {
 
 // The old single-designer entries keep their wording: a taken request reads
 // like the new one.
+// Revision requests (Release 3): the round they were on.
+function revisionSentence(e: LogEntry): string | null {
+  const round = reviewRoundLabel(Number(e.to_value) || 1);
+  if (e.action === "revision_requested") return `requested revisions on ${round}`;
+  if (e.action === "revision_resolved") return `resolved the revisions on ${round}`;
+  return null;
+}
+
 const sentence = (e: LogEntry) =>
+  revisionSentence(e) ??
   designerSentence(e) ??
   (e.action === "designer" && e.note === "Took the request" ? "took the request" : null) ??
   SENTENCES[e.action] ??
@@ -460,7 +503,15 @@ function LogItem({ e }: { e: LogEntry }) {
         </p>
       )}
       {e.note &&
-        (!sentence(e) || ["returned", "reassign_requested", "on_hold_reason", "rush_declined"].includes(e.action)) &&
+        (!sentence(e) ||
+          [
+            "returned",
+            "reassign_requested",
+            "on_hold_reason",
+            "rush_declined",
+            "revision_requested",
+            "revision_resolved",
+          ].includes(e.action)) &&
         e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
       <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
         {formatDateTime(e.created_at)}
