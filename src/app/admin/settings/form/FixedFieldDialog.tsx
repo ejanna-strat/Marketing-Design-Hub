@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckIcon,
-  EyeIcon,
-  EyeOffIcon,
-  LockIcon,
-  PencilIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, EyeIcon, EyeOffIcon, LockIcon, PencilIcon, PlusIcon, XIcon, GripVerticalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -29,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type FixedField, FIXED_REASONS } from "@/lib/requests/fixed-fields";
+import { useDragOrder } from "@/components/form/useDragOrder";
 import { cn } from "@/lib/utils";
 import { reorderTeams, saveFixedField, saveTeam, setTeamActive } from "./actions";
 
@@ -175,24 +166,54 @@ function TeamsManager({ teams }: { teams: EditorTeam[] }) {
     });
   }
 
-  function move(i: number, by: number) {
-    const ids = teams.map((t) => t.id);
-    const [id] = ids.splice(i, 1);
-    ids.splice(i + by, 0, id!);
-    run(() => reorderTeams(ids), "The order was saved");
-  }
+  // Drag a row's grip to reorder; saves when dropped.
+  const drag = useDragOrder(
+    teams,
+    (x) => x.id,
+    async (ids) => {
+      const result = await reorderTeams(ids);
+      if (!result.ok) {
+        toast.error(result.error);
+        return false;
+      }
+      toast.success("The order was saved");
+      router.refresh();
+      return true;
+    },
+    pending,
+  );
 
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-medium">Business units</legend>
       <p className="text-xs text-muted-foreground">
-        Changes here save right away. Hidden units leave the form, but old requests keep theirs. Tick
-        &ldquo;Marketing&rdquo; for Marketing&apos;s own units: their rush requests need no BU Head, and their feedback
-        is left out of the averages.
+        Changes here save right away. Drag a row to change the order. Hidden units leave the form, but old requests keep
+        theirs. Tick &ldquo;Marketing&rdquo; for Marketing&apos;s own units: their rush requests need no BU Head, and
+        their feedback is left out of the averages.
       </p>
-      <ol className={cn("divide-y rounded-lg border", pending && "opacity-60")}>
-        {teams.map((t, i) => (
-          <li key={t.id} className="flex flex-wrap items-center gap-1.5 p-2 pl-3">
+      <ol ref={drag.listRef} className={cn("divide-y rounded-lg border", pending && !drag.dragging && "opacity-60")}>
+        {drag.ordered.map((t, i) => (
+          <li
+            key={t.id}
+            data-id={t.id}
+            className={cn(
+              "flex flex-wrap items-center gap-1.5 p-2 pl-1 transition-colors",
+              drag.dragging === t.id && "relative z-10 rounded-lg bg-brand-soft/60 shadow-md",
+            )}
+          >
+            <button
+              type="button"
+              aria-label={`Reorder "${t.name}" (drag, or use the up and down arrow keys)`}
+              title="Drag to reorder"
+              onPointerDown={(e) => drag.startDrag(e, t.id)}
+              onKeyDown={(e) => drag.nudge(e, i)}
+              className={cn(
+                "shrink-0 touch-none rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                drag.dragging === t.id ? "cursor-grabbing" : "cursor-grab",
+              )}
+            >
+              <GripVerticalIcon className="size-4" />
+            </button>
             {renaming?.id === t.id ? (
               <div className="flex flex-1 items-center gap-1.5">
                 <Input
@@ -260,26 +281,6 @@ function TeamsManager({ teams }: { teams: EditorTeam[] }) {
                   />
                   Marketing
                 </label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Move "${t.name}" up`}
-                  disabled={i === 0 || pending}
-                  onClick={() => move(i, -1)}
-                >
-                  <ArrowUpIcon />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Move "${t.name}" down`}
-                  disabled={i === teams.length - 1 || pending}
-                  onClick={() => move(i, 1)}
-                >
-                  <ArrowDownIcon />
-                </Button>
                 <Button
                   type="button"
                   variant="ghost"
