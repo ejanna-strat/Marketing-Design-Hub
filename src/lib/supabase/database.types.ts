@@ -540,6 +540,86 @@ export type Database = {
           },
         ];
       };
+      revision_requests: {
+        Row: {
+          id: string;
+          request_id: string;
+          round: number;
+          body: string;
+          status: Database["public"]["Enums"]["revision_status"];
+          created_by: string | null;
+          on_behalf: boolean;
+          created_at: string;
+          edited_at: string | null;
+          started_by: string | null;
+          started_at: string | null;
+          resolved_by: string | null;
+          resolved_at: string | null;
+          resolved_note: string | null;
+        };
+        Insert: {
+          id?: string;
+          request_id: string;
+          round: number;
+          body: string;
+          status?: Database["public"]["Enums"]["revision_status"];
+          created_by?: string | null;
+          on_behalf?: boolean;
+          created_at?: string;
+          edited_at?: string | null;
+          started_by?: string | null;
+          started_at?: string | null;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
+          resolved_note?: string | null;
+        };
+        Update: {
+          id?: string;
+          request_id?: string;
+          round?: number;
+          body?: string;
+          status?: Database["public"]["Enums"]["revision_status"];
+          created_by?: string | null;
+          on_behalf?: boolean;
+          created_at?: string;
+          edited_at?: string | null;
+          started_by?: string | null;
+          started_at?: string | null;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
+          resolved_note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "revision_requests_request_id_fkey";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "revision_requests_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "revision_requests_started_by_fkey";
+            columns: ["started_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "revision_requests_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       request_types: {
         Row: {
           active: boolean;
@@ -578,6 +658,7 @@ export type Database = {
           date_completed: string | null;
           date_needed: string;
           dates_settled_at: string | null;
+          review_since: string | null;
           date_started: string | null;
           deal_name: string | null;
           deal_size: number | null;
@@ -642,6 +723,7 @@ export type Database = {
           date_completed?: string | null;
           date_needed: string;
           dates_settled_at?: string | null;
+          review_since?: string | null;
           date_started?: string | null;
           deal_name?: string | null;
           deal_size?: number | null;
@@ -706,6 +788,7 @@ export type Database = {
           date_completed?: string | null;
           date_needed?: string;
           dates_settled_at?: string | null;
+          review_since?: string | null;
           date_started?: string | null;
           deal_name?: string | null;
           deal_size?: number | null;
@@ -1050,6 +1133,13 @@ export type Database = {
         Returns: Json;
       };
       accept_proposed_dates: { Args: { p_request_id: string }; Returns: Json };
+      request_revision: { Args: { p_body: string; p_request_id: string }; Returns: Json };
+      update_revision: { Args: { p_body: string; p_revision_id: string }; Returns: undefined };
+      start_revision: { Args: { p_revision_id: string }; Returns: undefined };
+      resolve_revision: { Args: { p_note: string | null; p_revision_id: string }; Returns: Json };
+      approve_final_output: { Args: { p_request_id: string }; Returns: Json };
+      auto_complete_review: { Args: { p_request_id: string }; Returns: boolean };
+      is_request_team: { Args: { p_request_id: string }; Returns: boolean };
       is_marketing_lead: { Args: never; Returns: boolean };
       set_request_tier: { Args: { p_request_id: string; p_rush: boolean | null; p_tier: number }; Returns: Json };
       last_review_round: { Args: { p_tier: number }; Returns: number };
@@ -1067,6 +1157,7 @@ export type Database = {
     Enums: {
       app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
+      revision_status: "open" | "in_progress" | "resolved";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -1099,6 +1190,7 @@ export const Constants = {
     Enums: {
       app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
+      revision_status: ["open", "in_progress", "resolved"],
       request_status: [
         "new_request",
         "designer_assigned",

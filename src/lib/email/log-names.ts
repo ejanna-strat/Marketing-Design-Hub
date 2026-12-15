@@ -25,6 +25,10 @@ const NAMES: Record<string, string> = {
   N17_DATES_PROPOSED: "New Dates Proposed",
   N17_DATES_FOLLOW_UP: "New Dates Reminder",
   N18_DATES_ACCEPTED: "New Dates Accepted",
+  N19_REVISIONS: "Revisions Requested",
+  N20_REVIEW_1: "Review Reminder",
+  N20_REVIEW_2: "Final Review Reminder",
+  N21_AUTO_COMPLETED: "Completed Automatically",
 };
 
 // Keys look like "N3_ASSIGNED:<designer id>" or "N1_REMINDER:<date>": the
