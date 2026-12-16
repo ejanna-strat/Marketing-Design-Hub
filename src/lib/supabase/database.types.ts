@@ -988,7 +988,11 @@ export type Database = {
           title: string;
           category_id: string;
           month: number;
-          day: number;
+          day: number | null;
+          rule: string;
+          nth: number | null;
+          weekday: number | null;
+          year: number | null;
           on_calendar: boolean;
           release_time: string | null;
           blocked: boolean;
@@ -1000,7 +1004,11 @@ export type Database = {
           title: string;
           category_id: string;
           month: number;
-          day: number;
+          day: number | null;
+          rule: string;
+          nth: number | null;
+          weekday: number | null;
+          year: number | null;
           on_calendar?: boolean;
           release_time?: string | null;
           blocked?: boolean;
@@ -1012,7 +1020,11 @@ export type Database = {
           title?: string;
           category_id?: string;
           month?: number;
-          day?: number;
+          day?: number | null;
+          rule?: string;
+          nth?: number | null;
+          weekday?: number | null;
+          year?: number | null;
           on_calendar?: boolean;
           release_time?: string | null;
           blocked?: boolean;

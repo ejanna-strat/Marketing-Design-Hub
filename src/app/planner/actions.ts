@@ -459,7 +459,11 @@ const dateInput = z.object({
   title: z.string(),
   category_id: z.uuid(),
   month: z.number().int().min(1).max(12),
-  day: z.number().int().min(1).max(31),
+  rule: z.enum(["date", "nth_weekday"]),
+  day: z.number().int().min(1).max(31).nullable(),
+  nth: z.number().int().min(-1).max(4).nullable(),
+  weekday: z.number().int().min(0).max(6).nullable(),
+  year: z.number().int().min(2000).max(2100).nullable(),
   on_calendar: z.boolean(),
   release_time: z.string().nullable(),
   blocked: z.boolean(),
@@ -474,18 +478,26 @@ export async function saveDate(input: DateInput): Promise<Result> {
   const d = parsed.data;
   const title = d.title.trim();
   if (!title || title.length > 120) return { ok: false, error: "Please give it a name (up to 120 characters)." };
-  // Feb 29 is allowed (shown in leap years only).
-  const check = new Date(Date.UTC(2024, d.month - 1, d.day));
-  if (check.getUTCMonth() !== d.month - 1) return { ok: false, error: "That day doesn't exist in that month." };
+  if (d.rule === "date") {
+    // Feb 29 is allowed (shown in leap years only).
+    if (!d.day) return { ok: false, error: "Please choose the day." };
+    const check = new Date(Date.UTC(d.year ?? 2024, d.month - 1, d.day));
+    if (check.getUTCMonth() !== d.month - 1) return { ok: false, error: "That day doesn't exist in that month." };
+  } else if (!d.nth || d.nth === 0 || d.weekday === null) {
+    return { ok: false, error: "Please choose which weekday of the month." };
+  }
   if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
-  if (!d.on_calendar && !d.blocked)
-    return { ok: false, error: "Please tick Show on the calendar, Grey out the date, or both." };
+  if (!d.on_calendar && !d.blocked) return { ok: false, error: "Please tick Grey out the day, the reminder, or both." };
   const supabase = await createClient();
   const row = {
     title,
     category_id: d.category_id,
     month: d.month,
-    day: d.day,
+    rule: d.rule,
+    day: d.rule === "date" ? d.day : null,
+    nth: d.rule === "nth_weekday" ? d.nth : null,
+    weekday: d.rule === "nth_weekday" ? d.weekday : null,
+    year: d.year,
     on_calendar: d.on_calendar,
     release_time: d.on_calendar ? d.release_time || null : null,
     blocked: d.blocked,

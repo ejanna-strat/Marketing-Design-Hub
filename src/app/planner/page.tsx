@@ -1,7 +1,7 @@
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { todayInManila } from "@/lib/dates";
 import { type FieldValue, type PlannerView, visibleDays } from "@/lib/planner";
-import { loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
+import { loadCategories, loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { PlannerBoard } from "./PlannerBoard";
 
@@ -32,6 +32,7 @@ export default async function PlannerPage({
     { data: allValues },
     { data: themeRow },
     { data: upcoming },
+    categories,
   ] = await Promise.all([
     supabase
       .from("social_posts")
@@ -45,6 +46,7 @@ export default async function PlannerPage({
     supabase.from("social_posts").select("fields").order("updated_at", { ascending: false }).limit(2000),
     supabase.from("social_month_themes").select("theme").eq("month", anchor.slice(0, 7)).maybeSingle(),
     supabase.from("social_posts").select(POST_COLUMNS).gte("publish_date", today).lte("publish_date", nextWeekEnd),
+    loadCategories(supabase),
   ]);
   if (error) throw new Error(error.message);
 
@@ -72,6 +74,7 @@ export default async function PlannerPage({
       suggestions={suggestions}
       theme={themeRow?.theme ?? ""}
       upcoming={(upcoming ?? []).map(toPost)}
+      categories={categories}
       filed={sp.filed && /^MDR-\d{2}-\d{4}$/.test(sp.filed) ? sp.filed : null}
     />
   );

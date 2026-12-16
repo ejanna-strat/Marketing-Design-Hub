@@ -75,12 +75,12 @@ export async function loadDates(supabase: Supabase): Promise<SocialDate[]> {
   const { data, error } = await supabase
     .from("social_dates")
     .select(
-      "id, title, month, day, on_calendar, release_time, blocked, note, category:social_date_categories(id, name, color)",
+      "id, title, month, day, rule, nth, weekday, year, on_calendar, release_time, blocked, note, category:social_date_categories(id, name, color)",
     )
     .order("month")
     .order("day");
   if (error) throw new Error(error.message);
-  return (data ?? []).map((d) => ({ ...d, category: d.category! }));
+  return (data ?? []).map((d) => ({ ...d, rule: d.rule as SocialDate["rule"], category: d.category! }));
 }
 
 export async function loadCategories(supabase: Supabase): Promise<DateCategory[]> {
