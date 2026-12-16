@@ -337,7 +337,7 @@ function FieldDialog({
               {parentField && (
                 <p className="text-xs text-muted-foreground">
                   Add each option under the {parentField.label} it belongs to. A post then shows only the options under
-                  the {parentField.label} chosen; &ldquo;Any&rdquo; options show for every {parentField.label}.
+                  the {parentField.label} chosen.
                 </p>
               )}
             </div>
@@ -356,7 +356,12 @@ function FieldDialog({
                 // option of the field it follows.
                 <>
                   <ol ref={drag.listRef} className="space-y-3">
-                    {[...parentField.options, ""].map((group) => {
+                    {/* "Any" options show for every parent option; the group is
+                        hidden unless some already exist (owner, Dec 16). */}
+                    {[
+                      ...parentField.options,
+                      ...(options.some((o) => o.text.trim() && !parentField.options.includes(o.parent)) ? [""] : []),
+                    ].map((group) => {
                       const items = drag.ordered.filter(
                         (o) => o.parent === group || (!group && !parentField.options.includes(o.parent)),
                       );
