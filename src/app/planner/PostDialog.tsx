@@ -22,18 +22,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/dates";
-import { type FieldValue, type PlannerField, type PlannerPost, type PostStatus, timeText } from "@/lib/planner";
+import {
+  type FieldValue,
+  type PlannerField,
+  type PlannerPost,
+  type PostDesign,
+  type PostStatus,
+  timeText,
+} from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import {
-  type ActivityEntry,
-  deletePost,
-  linkRequest,
-  loadActivity,
-  type PostInput,
-  savePost,
-  unlinkRequest,
-} from "./actions";
+import { type ActivityEntry, deletePost, loadActivity, lookupRequest, type PostInput, savePost } from "./actions";
 
 // History wording (owner, Dec 16).
 function activityText(a: ActivityEntry): string {
@@ -54,7 +53,7 @@ function activityText(a: ActivityEntry): string {
     case "moved_to_ideas":
       return "moved it back to Ideas";
     case "status":
-      return `marked it ${a.detail === "published" ? "Published" : a.detail === "placeholder" ? "Placeholder" : "Planned"}`;
+      return `marked it ${a.detail === "published" ? "Published" : a.detail === "scheduled" ? "Scheduled" : a.detail === "placeholder" ? "Placeholder" : "Planned"}`;
     case "content_done":
       return "marked the content finalized";
     case "content_reopened":
@@ -69,6 +68,12 @@ function activityText(a: ActivityEntry): string {
         : `Design request is now ${statusLabel(a.detail ?? "")}`;
     case "links":
       return "updated the post links";
+    case "template_on":
+      return "chose to use a template";
+    case "template_off":
+      return "stopped using a template";
+    case "design_links":
+      return "updated the design links";
     default:
       return a.action;
   }
@@ -110,6 +115,13 @@ export function PostDialog({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkCode, setLinkCode] = useState("");
   const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
+  // The design: a linked request, or a template the team uses themselves. A
+  // linked or unlinked request is saved with the post (owner, Dec 16).
+  const [designId, setDesignId] = useState(post?.design_request_id ?? null);
+  const [design, setDesign] = useState<PostDesign | null>(post?.design ?? null);
+  const [template, setTemplate] = useState(post?.design_template ?? false);
+  const [designLinks, setDesignLinks] = useState<string[]>(post?.design_links.length ? post.design_links : [""]);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (post) loadActivity(post.id).then(setActivity);
@@ -124,10 +136,17 @@ export function PostDialog({
     status: isIdea ? "idea" : status,
     publish_date: publishDate || null,
     publish_time: publishTime || null,
-    content_finalized: contentDone,
+    content_finalized: contentDone || !!designId,
     published_links: links,
+    design_request_id: template ? null : designId,
+    design_template: template,
+    design_links: template ? designLinks : [],
     fields: values,
   });
+  // Ask before closing with unsaved changes (owner, Dec 16).
+  const [initial] = useState(() => JSON.stringify(input()));
+  const dirty = JSON.stringify(input()) !== initial;
+  const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
   function save(then?: (id: string) => void) {
     startTransition(async () => {
@@ -148,7 +167,7 @@ export function PostDialog({
 
   // File Design Request (owner, Dec 16): saves the post, then opens the New
   // Design Request form filled in from it; the request links back on submit.
-  const canFile = contentDone && !isIdea && !post?.design;
+  const canFile = contentDone && !isIdea && !designId;
   function fileRequest() {
     save((id) => router.push(`/requests/new?post=${id}`));
   }
@@ -174,7 +193,7 @@ export function PostDialog({
   );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{post ? (post.status === "idea" ? "Idea" : "Post") : "New post"}</DialogTitle>
@@ -227,6 +246,7 @@ export function PostDialog({
                   [
                     ["placeholder", "Placeholder", "Date or time not final yet"],
                     ["planned", "Planned", "Set to publish on this date"],
+                    ["scheduled", "Scheduled", "Queued in the scheduling tool"],
                     ["published", "Published", "Already posted"],
                   ] as const
                 ).map(([value, text, hint]) => (
@@ -335,33 +355,78 @@ export function PostDialog({
             );
           })}
 
-          {/* Design request (owner, Dec 16): one per post. */}
+          {/* Design (owner, Dec 16): one design request per post, or a
+              template the team uses themselves. */}
           <div className="space-y-3 rounded-lg border p-4">
-            <p className="font-medium">Design request</p>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={contentDone} onCheckedChange={(c) => setContentDone(c === true)} />
+            <p className="font-medium">Design</p>
+            <label className={cn("flex items-center gap-2 text-sm", designId && "text-muted-foreground")}>
+              <Checkbox
+                checked={contentDone || !!designId}
+                disabled={!!designId}
+                onCheckedChange={(c) => setContentDone(c === true)}
+              />
               Content finalized
+              {designId && <span className="text-xs">(a design request is linked)</span>}
             </label>
-            {post?.design ? (
+            {template ? (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  <span className="font-medium">Using a template.</span>{" "}
+                  <span className="text-muted-foreground">Add the link to the design you made.</span>
+                </p>
+                {designLinks.map((l, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      value={l}
+                      type="url"
+                      placeholder="https://"
+                      aria-label={`Design link ${i + 1}`}
+                      onChange={(e) => setDesignLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Remove link"
+                      onClick={() =>
+                        setDesignLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))
+                      }
+                    >
+                      <XIcon />
+                    </Button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  {designLinks.length < 5 && (
+                    <Button variant="outline" size="sm" onClick={() => setDesignLinks((list) => [...list, ""])}>
+                      <PlusIcon />
+                      Add link
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setTemplate(false)}>
+                    Don&apos;t use a template
+                  </Button>
+                </div>
+              </div>
+            ) : designId && design ? (
               <div className="space-y-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/admin/requests/${post.design.code}`}
+                    href={`/admin/requests/${design.code}`}
                     className="font-mono font-medium text-brand hover:underline"
                     target="_blank"
                   >
-                    {post.design.code}
+                    {design.code}
                   </Link>
-                  <StatusBadge status={post.design.status} />
-                  <span className="text-muted-foreground">{post.design.title}</span>
+                  <StatusBadge status={design.status} />
+                  <span className="text-muted-foreground">{design.title}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Output link/s: </span>
-                  {post.design.links.length === 0 ? (
+                  {design.links.length === 0 ? (
                     "Not yet"
                   ) : (
                     <span className="inline-flex flex-wrap gap-x-3">
-                      {post.design.links.map((l) => (
+                      {design.links.map((l) => (
                         <a
                           key={l.url}
                           href={l.url}
@@ -376,11 +441,16 @@ export function PostDialog({
                     </span>
                   )}
                 </div>
+                {designId !== post?.design_request_id && (
+                  <p className="text-xs text-muted-foreground">Linked here; click Save to keep it.</p>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={pending}
-                  onClick={() => act(() => unlinkRequest(post.id), "Request unlinked")}
+                  onClick={() => {
+                    setDesignId(null);
+                    setDesign(null);
+                  }}
                 >
                   <XIcon />
                   Unlink request
@@ -388,39 +458,56 @@ export function PostDialog({
               </div>
             ) : (
               <div className="space-y-3">
+                {post?.design_request_id && !designId && (
+                  <p className="text-xs text-muted-foreground">
+                    The request was unlinked; click Save to keep it that way.
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button disabled={!canFile || pending} onClick={fileRequest}>
                     <FilePlus2Icon />
                     File Design Request
                   </Button>
+                  <Button variant="outline" onClick={() => setTemplate(true)}>
+                    Use template
+                  </Button>
                   {!canFile && (
                     <span className="text-xs text-muted-foreground">
                       {isIdea
-                        ? "Give the post a date and tick Content finalized first."
-                        : "Tick Content finalized first."}
+                        ? "To file a request, give the post a date and tick Content finalized."
+                        : "To file a request, tick Content finalized."}
                     </span>
                   )}
                 </div>
-                {post && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input
-                      value={linkCode}
-                      onChange={(e) => setLinkCode(e.target.value)}
-                      placeholder="MDR-26-0001"
-                      className="w-40 font-mono"
-                      aria-label="Request ID to link"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!linkCode.trim() || pending}
-                      onClick={() => act(() => linkRequest(post.id, linkCode), "Request linked")}
-                    >
-                      <LinkIcon />
-                      Link existing request
-                    </Button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={linkCode}
+                    onChange={(e) => setLinkCode(e.target.value)}
+                    placeholder="MDR-26-0001"
+                    className="w-40 font-mono"
+                    aria-label="Request ID to link"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!linkCode.trim() || pending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        const result = await lookupRequest(linkCode, post?.id ?? null);
+                        if (!result.ok) {
+                          toast.error(result.error);
+                          return;
+                        }
+                        setDesignId(result.id);
+                        setDesign(result.design);
+                        setLinkCode("");
+                      })
+                    }
+                  >
+                    <LinkIcon />
+                    Link existing request
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -504,7 +591,7 @@ export function PostDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={requestClose}>
               Cancel
             </Button>
             <Button disabled={pending || !title.trim()} onClick={() => save()}>
@@ -513,6 +600,22 @@ export function PostDialog({
           </div>
         </DialogFooter>
       </DialogContent>
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogDescription>Your changes to this post haven&apos;t been saved.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLeaving(false)}>
+              Continue editing
+            </Button>
+            <Button variant="destructive" onClick={onClose}>
+              Leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

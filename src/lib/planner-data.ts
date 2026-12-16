@@ -5,6 +5,7 @@ import {
   PLANNER_FIELD_COLUMNS,
   type PlannerField,
   type PlannerPost,
+  type DateCategory,
   type PostStatus,
   type SocialDate,
   toPlannerField,
@@ -15,7 +16,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Posts with their linked design request (one per post, owner Dec 16).
 export const POST_COLUMNS =
-  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3)";
+  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, design_request_id, design_template, design_links, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3)";
 
 type Row = {
   id: string;
@@ -28,6 +29,9 @@ type Row = {
   content_finalized: boolean;
   published_links: string[];
   created_at: string;
+  design_request_id: string | null;
+  design_template: boolean;
+  design_links: string[];
   request: {
     request_code: string;
     title: string;
@@ -68,9 +72,21 @@ export async function loadFields(supabase: Supabase, all = false): Promise<Plann
 export async function loadDates(supabase: Supabase): Promise<SocialDate[]> {
   const { data, error } = await supabase
     .from("social_dates")
-    .select("id, title, kind, month, day, on_calendar, release_time, blocked, note")
+    .select(
+      "id, title, month, day, on_calendar, release_time, blocked, note, category:social_date_categories(id, name, color)",
+    )
     .order("month")
     .order("day");
   if (error) throw new Error(error.message);
-  return (data ?? []).map((d) => ({ ...d, kind: d.kind as SocialDate["kind"] }));
+  return (data ?? []).map((d) => ({ ...d, category: d.category! }));
+}
+
+export async function loadCategories(supabase: Supabase): Promise<DateCategory[]> {
+  const { data, error } = await supabase
+    .from("social_date_categories")
+    .select("id, name, color")
+    .order("sort_order")
+    .order("name");
+  if (error) throw new Error(error.message);
+  return data ?? [];
 }

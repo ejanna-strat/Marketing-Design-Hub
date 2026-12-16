@@ -17,9 +17,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type SocialDate, timeText } from "@/lib/planner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { type DateCategory, OPTION_COLORS, type SocialDate, timeText } from "@/lib/planner";
 import { cn } from "@/lib/utils";
-import { type DateInput, deleteDate, saveDate } from "../actions";
+import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } from "../actions";
 
 const MONTHS = [
   "January",
@@ -39,75 +40,210 @@ const MONTHS = [
 // Holidays and awareness days (owner, Dec 16): every year on the same day,
 // shown on the calendar (with an optional release time) and / or blocked
 // (shaded; the planner asks before plotting there).
-export function DatesEditor({ dates }: { dates: SocialDate[] }) {
+export function DatesEditor({ dates, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
   const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <CardTitle>Holidays and awareness days</CardTitle>
-          <CardDescription>
-            These repeat every year. Click one on the calendar to start a post for it. Blocked dates are shaded, and the
-            planner asks before a post is plotted there.
-          </CardDescription>
-        </div>
-        <Button onClick={() => setEditing("new")}>
-          <PlusIcon />
-          Add date
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {dates.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No dates yet.</p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {dates.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                <span className="w-24 shrink-0 text-sm font-medium">
-                  {MONTHS[d.month - 1]!.slice(0, 3)} {d.day}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{d.title}</p>
-                  <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                    <span>{d.kind === "holiday" ? "Holiday" : "Awareness day"}</span>
-                    {d.on_calendar && (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle>Holidays and awareness days</CardTitle>
+            <CardDescription>
+              These repeat every year. Click one on the calendar to start a post for it. Blocked dates are shaded, and
+              the planner asks before a post is plotted there.
+            </CardDescription>
+          </div>
+          <Button onClick={() => setEditing("new")}>
+            <PlusIcon />
+            Add date
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {dates.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">No dates yet.</p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {dates.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                  <span className="w-24 shrink-0 text-sm font-medium">
+                    {MONTHS[d.month - 1]!.slice(0, 3)} {d.day}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{d.title}</p>
+                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <CalendarPlusIcon className="size-3" /> On the calendar
-                        {d.release_time && ` · ${timeText(d.release_time)}`}
+                        <span className="size-2 rounded-full" style={{ backgroundColor: d.category.color }} />
+                        {d.category.name}
                       </span>
-                    )}
-                    {d.blocked && (
-                      <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-300">
-                        <BanIcon className="size-3" /> Blocked
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
-                  <PencilIcon />
-                  Edit
-                </Button>
-              </li>
-            ))}
-          </ul>
+                      {d.on_calendar && (
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarPlusIcon className="size-3" /> On the calendar
+                          {d.release_time && ` · ${timeText(d.release_time)}`}
+                        </span>
+                      )}
+                      {d.blocked && (
+                        <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-300">
+                          <BanIcon className="size-3" /> Blocked
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
+                    <PencilIcon />
+                    Edit
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+        {editing && (
+          <DateDialog
+            key={editing === "new" ? "new" : editing.id}
+            date={editing === "new" ? null : editing}
+            categories={categories}
+            onClose={() => setEditing(null)}
+          />
         )}
+      </Card>
+      <CategoriesCard categories={categories} />
+    </div>
+  );
+}
+
+// Categories for the dates (owner, Dec 16): Holiday, Awareness day, Birthday
+// and any the team adds, each with a colour on the calendar.
+function CategoriesCard({ categories }: { categories: DateCategory[] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [name, setName] = useState("");
+  const [color, setColor] = useState(OPTION_COLORS[5]!);
+  function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>, done?: () => void) {
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      done?.();
+      router.refresh();
+    });
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Categories</CardTitle>
+        <CardDescription>Each date has a category. Its colour shows on the calendar.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <ul className="divide-y rounded-lg border">
+          {categories.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <ColorPick
+                value={c.color}
+                onChange={(next) => run(() => saveCategory({ id: c.id, name: c.name, color: next }))}
+              />
+              <Input
+                defaultValue={c.name}
+                maxLength={60}
+                className="h-8 max-w-60"
+                aria-label="Category name"
+                onBlur={(e) => {
+                  if (e.target.value.trim() && e.target.value.trim() !== c.name)
+                    run(() => saveCategory({ id: c.id, name: e.target.value, color: c.color }));
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto text-destructive"
+                disabled={pending}
+                onClick={() => run(() => deleteCategory(c.id))}
+              >
+                <Trash2Icon />
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <ColorPick value={color} onChange={setColor} />
+          <Input
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="New category, e.g. Birthday"
+            className="h-9 max-w-60"
+          />
+          <Button
+            variant="outline"
+            disabled={!name.trim() || pending}
+            onClick={() =>
+              run(
+                () => saveCategory({ name, color }),
+                () => setName(""),
+              )
+            }
+          >
+            <PlusIcon />
+            Add category
+          </Button>
+        </div>
       </CardContent>
-      {editing && (
-        <DateDialog
-          key={editing === "new" ? "new" : editing.id}
-          date={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
     </Card>
   );
 }
 
-function DateDialog({ date, onClose }: { date: SocialDate | null; onClose: () => void }) {
+// A colour dot that opens the colour choices (owner, Dec 16: not all shown).
+export function ColorPick({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Choose colour"
+          className="size-6 shrink-0 rounded-full ring-1 ring-border"
+          style={{ backgroundColor: value }}
+        />
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-2" align="start">
+        <div className="grid grid-cols-5 gap-1.5">
+          {OPTION_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={c}
+              onClick={() => {
+                onChange(c);
+                setOpen(false);
+              }}
+              className={cn(
+                "size-6 rounded-full ring-offset-2 ring-offset-background",
+                value === c && "ring-2 ring-foreground",
+              )}
+              style={{ backgroundColor: c }}
+            />
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function DateDialog({
+  date,
+  categories,
+  onClose,
+}: {
+  date: SocialDate | null;
+  categories: DateCategory[];
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(date?.title ?? "");
-  const [kind, setKind] = useState<SocialDate["kind"]>(date?.kind ?? "holiday");
+  const [categoryId, setCategoryId] = useState(date?.category.id ?? categories[0]?.id ?? "");
   const [month, setMonth] = useState(date?.month ?? 1);
   const [day, setDay] = useState(date?.day ?? 1);
   const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? true);
@@ -132,7 +268,7 @@ function DateDialog({ date, onClose }: { date: SocialDate | null; onClose: () =>
   const input = (): DateInput => ({
     id: date?.id,
     title,
-    kind,
+    category_id: categoryId,
     month,
     day: Math.min(day, daysIn),
     on_calendar: onCalendar,
@@ -159,22 +295,20 @@ function DateDialog({ date, onClose }: { date: SocialDate | null; onClose: () =>
               placeholder="e.g. Privacy Awareness Day"
             />
           </div>
-          <div className="flex gap-2" role="radiogroup" aria-label="Kind">
-            {(["holiday", "awareness"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={kind === k}
-                onClick={() => setKind(k)}
-                className={cn(
-                  "rounded-lg border px-3 py-1.5 text-sm",
-                  kind === k ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
-                )}
-              >
-                {k === "holiday" ? "Holiday" : "Awareness day"}
-              </button>
-            ))}
+          <div className="space-y-2">
+            <Label htmlFor="date-category">Category</Label>
+            <select
+              id="date-category"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
@@ -263,7 +397,10 @@ function DateDialog({ date, onClose }: { date: SocialDate | null; onClose: () =>
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={pending || !title.trim()} onClick={() => run(() => saveDate(input()), "Saved")}>
+            <Button
+              disabled={pending || !title.trim() || !categoryId}
+              onClick={() => run(() => saveDate(input()), "Saved")}
+            >
               Save
             </Button>
           </div>

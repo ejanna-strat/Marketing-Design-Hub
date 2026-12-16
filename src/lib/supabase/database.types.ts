@@ -928,11 +928,65 @@ export type Database = {
           },
         ];
       };
+      notification_subscriptions: {
+        Row: {
+          user_id: string;
+          topic: string;
+          added_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          topic: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          topic?: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notification_subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_date_categories: {
+        Row: {
+          id: string;
+          name: string;
+          color: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [
+        ];
+      };
       social_dates: {
         Row: {
           id: string;
           title: string;
-          kind: string;
+          category_id: string;
           month: number;
           day: number;
           on_calendar: boolean;
@@ -944,7 +998,7 @@ export type Database = {
         Insert: {
           id?: string;
           title: string;
-          kind?: string;
+          category_id: string;
           month: number;
           day: number;
           on_calendar?: boolean;
@@ -956,7 +1010,7 @@ export type Database = {
         Update: {
           id?: string;
           title?: string;
-          kind?: string;
+          category_id?: string;
           month?: number;
           day?: number;
           on_calendar?: boolean;
@@ -966,6 +1020,13 @@ export type Database = {
           created_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "social_dates_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "social_date_categories";
+            referencedColumns: ["id"];
+          },
         ];
       };
       social_post_activity: {
@@ -1053,6 +1114,28 @@ export type Database = {
         Relationships: [
         ];
       };
+      social_month_themes: {
+        Row: {
+          month: string;
+          theme: string;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          month: string;
+          theme: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          month?: string;
+          theme?: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+        ];
+      };
       social_posts: {
         Row: {
           id: string;
@@ -1064,6 +1147,8 @@ export type Database = {
           position: number;
           content_finalized: boolean;
           published_links: string[];
+          design_template: boolean;
+          design_links: string[];
           design_request_id: string | null;
           created_by: string | null;
           updated_by: string | null;
@@ -1080,6 +1165,8 @@ export type Database = {
           position?: number;
           content_finalized?: boolean;
           published_links?: string[];
+          design_template?: boolean;
+          design_links?: string[];
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
@@ -1096,6 +1183,8 @@ export type Database = {
           position?: number;
           content_finalized?: boolean;
           published_links?: string[];
+          design_template?: boolean;
+          design_links?: string[];
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
@@ -1356,7 +1445,7 @@ export type Database = {
       app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       revision_status: "open" | "in_progress" | "resolved";
-      social_post_status: "idea" | "placeholder" | "planned" | "published";
+      social_post_status: "idea" | "placeholder" | "planned" | "scheduled" | "published";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -1390,7 +1479,7 @@ export const Constants = {
       app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       revision_status: ["open", "in_progress", "resolved"],
-      social_post_status: ["idea", "placeholder", "planned", "published"],
+      social_post_status: ["idea", "placeholder", "planned", "scheduled", "published"],
       request_status: [
         "new_request",
         "designer_assigned",
