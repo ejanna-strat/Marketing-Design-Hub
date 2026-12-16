@@ -32,3 +32,35 @@ export async function recentApprovers(
   }
   return out;
 }
+
+// The last 5 different BU Heads this requester named on RUSH requests, for
+// the BU Head Name suggestions (owner, Dec 16). Removing one with × uses the
+// same hidden list as approvers.
+export async function recentBuHeads(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  requesterId: string,
+): Promise<Approver[]> {
+  const [{ data }, { data: profile }] = await Promise.all([
+    supabase
+      .from("requests")
+      .select("bu_head_name, bu_head_email, created_at")
+      .eq("requester_id", requesterId)
+      .not("bu_head_email", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase.from("profiles").select("hidden_approvers").eq("id", requesterId).maybeSingle(),
+  ]);
+  const hidden = (profile?.hidden_approvers ?? {}) as Record<string, string>;
+  const seen = new Set<string>();
+  const out: Approver[] = [];
+  for (const r of data ?? []) {
+    const email = (r.bu_head_email ?? "").trim().toLowerCase();
+    // Anonymized requests carry a placeholder, not a real BU Head.
+    if (!email || !r.bu_head_name || email.endsWith("@example.invalid") || seen.has(email)) continue;
+    seen.add(email);
+    if (hidden[email] && r.created_at <= hidden[email]) continue;
+    out.push({ name: r.bu_head_name, email: r.bu_head_email! });
+    if (out.length === 5) break;
+  }
+  return out;
+}
