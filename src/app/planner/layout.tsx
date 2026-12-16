@@ -19,7 +19,7 @@ export default async function PlannerLayout({ children }: { children: React.Reac
       <main className="mx-auto w-full space-y-5 px-4 pb-6 sm:px-6 2xl:px-10">
         {/* Stays in view while scrolling (owner, Dec 16), under the top bar. */}
         <nav
-          className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6"
+          className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 2xl:-mx-10 2xl:px-10"
           aria-label="Social Media Planner"
         >
           <span className="mr-3 font-brand text-lg font-bold text-brand">Social Media Planner</span>
