@@ -457,7 +457,8 @@ export async function reorderFields(ids: string[]): Promise<Result> {
 const dateInput = z.object({
   id: z.uuid().optional(),
   title: z.string(),
-  category_id: z.uuid(),
+  category_id: z.uuid().nullable(),
+  event_type: z.enum(["live", "online", "hybrid"]).nullable(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -488,10 +489,13 @@ export async function saveDate(input: DateInput): Promise<Result> {
   }
   if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
   // Both tick boxes are optional (owner, Dec 16): the name still shows on the calendar.
+  if (!d.event_type && !d.category_id) return { ok: false, error: "Please choose a category." };
   const supabase = await createClient();
   const row = {
     title,
-    category_id: d.category_id,
+    // Events have no category and don't grey out the day (owner, Dec 16).
+    category_id: d.event_type ? null : d.category_id,
+    event_type: d.event_type,
     month: d.month,
     rule: d.rule,
     day: d.rule === "date" ? d.day : null,
@@ -500,7 +504,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
     year: d.year,
     on_calendar: d.on_calendar,
     release_time: d.on_calendar ? d.release_time || null : null,
-    blocked: d.blocked,
+    blocked: d.event_type ? false : d.blocked,
     note: d.note.trim() || null,
   };
   const { error } = d.id

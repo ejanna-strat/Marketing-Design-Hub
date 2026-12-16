@@ -93,11 +93,24 @@ export function optionsFor(field: PlannerField, parentValue: FieldValue | undefi
 
 export type DateCategory = { id: string; name: string; color: string };
 
+export type EventType = "live" | "online" | "hybrid";
+export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  live: "Live event",
+  online: "Online event",
+  hybrid: "Hybrid event",
+};
+// Events' colour on the calendar.
+export const EVENT_COLOR = "#14b8a6";
+export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
+
 // A holiday, awareness day, birthday... every year on the same month and day.
 export type SocialDate = {
   id: string;
   title: string;
-  category: DateCategory;
+  // Holidays have a category; events (owner, Dec 16) have an event type
+  // instead and never grey out the day.
+  category: DateCategory | null;
+  event_type: EventType | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
