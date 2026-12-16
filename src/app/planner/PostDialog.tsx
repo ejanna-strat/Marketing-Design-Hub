@@ -201,8 +201,27 @@ export function PostDialog({
   // File Design Request (owner, Dec 16): saves the post, then opens the New
   // Design Request form filled in from it; the request links back on submit.
   const canFile = contentDone && !isIdea && !designId;
+  // Faster (owner, Dec 16): the request form is fetched ahead, and an
+  // unchanged, saved post opens it straight away without saving again.
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (canFile) router.prefetch("/requests/new");
+  }, [canFile, router]);
   function fileRequest() {
-    save((id) => router.push(`/requests/new?post=${id}`));
+    setOpening(true);
+    if (post && !dirty) {
+      router.push(`/requests/new?post=${post.id}`);
+      return;
+    }
+    startTransition(async () => {
+      const result = await savePost(input());
+      if (!result.ok) {
+        toast.error(result.error);
+        setOpening(false);
+        return;
+      }
+      router.push(`/requests/new?post=${result.id}`);
+    });
   }
 
   function act(action: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string) {
@@ -607,12 +626,14 @@ export function PostDialog({
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button disabled={!canFile || pending} onClick={fileRequest}>
+                  <Button disabled={!canFile || pending || opening} onClick={fileRequest}>
                     <FilePlus2Icon />
-                    File Design Request
+                    {opening ? "Opening…" : "File Design Request"}
                   </Button>
+                  {/* Also needs Content finalized (owner, Dec 16). */}
                   <Button
                     variant="outline"
+                    disabled={!contentDone}
                     onClick={() => {
                       setTemplate(true);
                       setTemplateStatus("not_started");
@@ -624,7 +645,9 @@ export function PostDialog({
                     <span className="text-xs text-muted-foreground">
                       {isIdea
                         ? "To file a request, give the post a date and tick Content finalized."
-                        : "To file a request, tick Content finalized."}
+                        : contentDone
+                          ? ""
+                          : "Tick Content finalized first."}
                     </span>
                   )}
                 </div>

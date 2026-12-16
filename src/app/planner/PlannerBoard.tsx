@@ -169,6 +169,9 @@ export function PlannerBoard({
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
+  const [scheduledMove, setScheduledMove] = useState<{ id: string; title: string; date: string; time: string } | null>(
+    null,
+  );
   const [themeText, setThemeText] = useState(theme);
   const [themeOpen, setThemeOpen] = useState(false);
   const [themeFocus, setThemeFocus] = useState(false);
@@ -263,12 +266,27 @@ export function PlannerBoard({
   // Drag and drop (owner, Dec 16): ideas onto a day, posts to another day or
   // back to the ideas list. Greyed-out holidays don't stop it (owner, Dec 16).
   // The screen moves first.
-  function drop(id: string, date: string | null, time?: string | null) {
+  function drop(id: string, date: string | null, time?: string | null, confirmed = false) {
     setDropTarget(null);
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
     if (post.status === "published") {
       toast.error("This post is published, so it can't be moved. Untick Published first.");
+      return;
+    }
+    // A scheduled post is already queued in the scheduling tool (owner, Dec 16):
+    // moving it asks first, with the new date and time to check.
+    if (post.status === "scheduled" && !confirmed) {
+      if (date === null) {
+        toast.error("This post is scheduled, so it can't go back to Ideas. Untick Scheduled first.");
+        return;
+      }
+      setScheduledMove({
+        id,
+        title: post.title,
+        date,
+        time: (time !== undefined ? time : post.publish_time)?.slice(0, 5) ?? "",
+      });
       return;
     }
     // Every post needs a Campaign (owner, Dec 16): open the form to add it.
@@ -1075,6 +1093,60 @@ export function PlannerBoard({
           onClose={() => setMarking(null)}
         />
       )}
+
+      <Dialog open={!!scheduledMove} onOpenChange={(o) => !o && setScheduledMove(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move a scheduled post?</DialogTitle>
+            <DialogDescription>
+              &ldquo;{scheduledMove?.title}&rdquo; is already scheduled. Check the new date and time, and remember to
+              change it in the scheduling tool too.
+            </DialogDescription>
+          </DialogHeader>
+          {scheduledMove && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="move-date" className="text-sm font-medium">
+                  Date to publish
+                </label>
+                <input
+                  id="move-date"
+                  type="date"
+                  value={scheduledMove.date}
+                  onChange={(e) => setScheduledMove({ ...scheduledMove, date: e.target.value })}
+                  className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="move-time" className="text-sm font-medium">
+                  Release time
+                </label>
+                <input
+                  id="move-time"
+                  type="time"
+                  value={scheduledMove.time}
+                  onChange={(e) => setScheduledMove({ ...scheduledMove, time: e.target.value })}
+                  className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScheduledMove(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!scheduledMove?.date}
+              onClick={() => {
+                if (scheduledMove) drop(scheduledMove.id, scheduledMove.date, scheduledMove.time || null, true);
+                setScheduledMove(null);
+              }}
+            >
+              Move
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
