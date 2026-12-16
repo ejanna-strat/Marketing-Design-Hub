@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.108.2_
+_Last updated: Dec 16, 2026 · version 0.109.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.108.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.109.0 (owner, Dec 16, staging only): **Cancelled** posts (kept on their date, faded and struck through, no ticks; left out of reminders and report counts, shown as their own Reports tile; can be set back to any status); legend shows Placeholder · Planned · Scheduled · Published · Cancelled ("Greyed out" removed); Reminders lists **Placeholders to firm up** (any past their date, and all of this month's in its last 7 days). Migration `0075_planner_cancelled_posts.sql` (staging only).
 - v0.108.2 (owner, Dec 16, staging only): ticked ideas get a blue border (the outline's corners were cut off); connected options drag within their own group (each group is its own list) with bigger grips.
 - v0.108.1 (owner, Dec 16, staging only): faster planner saves: each save reloaded the calendar twice (the save's own refresh plus a second one); now once. Earlier answers for suggestions are read only when a field uses suggestions.
 - v0.108.0 (owner, Dec 16, staging only): the post form scrolls to and outlines the first field that needs filling (also for errors from the server); ideas have tick boxes with "N selected · Delete" (confirm pop-up); Reminders gains a collapsible "Ideas older than a month" list (open one to plot it, tick several to delete).

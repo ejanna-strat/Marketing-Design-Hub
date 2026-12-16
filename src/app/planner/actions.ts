@@ -38,7 +38,7 @@ const refresh = () => revalidatePath("/planner", "layout");
 const postInput = z.object({
   id: z.uuid().optional(),
   title: z.string(),
-  status: z.enum(["idea", "placeholder", "planned", "scheduled", "published"]),
+  status: z.enum(["idea", "placeholder", "planned", "scheduled", "published", "cancelled"]),
   publish_date: z.string().nullable(),
   publish_time: z.string().nullable(),
   content_finalized: z.boolean(),

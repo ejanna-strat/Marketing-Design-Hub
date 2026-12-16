@@ -35,6 +35,7 @@ import {
   optionsFor,
   OTHER_PREFIX,
   type PostStatus,
+  STATUS_LABELS,
   TEMPLATE_STATUS_LABELS,
   type TemplateStatus,
   timeText,
@@ -63,11 +64,13 @@ function activityText(a: ActivityEntry): string {
     case "moved_to_ideas":
       return "moved it back to Ideas";
     case "unpublished":
-      return `unpublished it (now ${a.detail === "scheduled" ? "Scheduled" : a.detail === "placeholder" ? "Placeholder" : "Planned"})`;
+      return `unpublished it (now ${STATUS_LABELS[a.detail as PostStatus] ?? a.detail})`;
     case "unscheduled":
-      return `unscheduled it (now ${a.detail === "placeholder" ? "Placeholder" : "Planned"})`;
+      return `unscheduled it (now ${STATUS_LABELS[a.detail as PostStatus] ?? a.detail})`;
     case "status":
-      return `marked it ${a.detail === "published" ? "Published" : a.detail === "scheduled" ? "Scheduled" : a.detail === "placeholder" ? "Placeholder" : "Planned"}`;
+      return a.detail === "cancelled"
+        ? "cancelled the post"
+        : `marked it ${STATUS_LABELS[a.detail as PostStatus] ?? a.detail}`;
     case "content_done":
       return "marked the content finalized";
     case "content_reopened":
@@ -362,6 +365,7 @@ export function PostDialog({
                     ["planned", "Planned", "Set to publish on this date"],
                     ["scheduled", "Scheduled", "Queued in the scheduling tool"],
                     ["published", "Published", "Already posted"],
+                    ["cancelled", "Cancelled", "Not posting for now; kept here"],
                   ] as const
                 ).map(([value, text, hint]) => (
                   <button
