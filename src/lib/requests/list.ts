@@ -19,6 +19,7 @@ export const SORTABLE_COLUMNS = [
   "first_draft_due",
   "title",
   "output_needed",
+  "tier",
   "status",
   "requester_name",
   "requester_email",
