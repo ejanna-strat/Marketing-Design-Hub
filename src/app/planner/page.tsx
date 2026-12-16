@@ -24,12 +24,24 @@ export default async function PlannerPage({
   const nextWeekEnd = format(addDays(weekStart, 13), "yyyy-MM-dd");
 
   const supabase = await createClient();
+  // Earlier answers are fetched only when a field offers suggestions (owner,
+  // Dec 16: saving felt slow; this was the biggest read on every reload).
+  const fieldsLoad = loadFields(supabase);
+  const valuesLoad = fieldsLoad.then(async (fs) => {
+    if (!fs.some((f) => f.field_type === "suggest")) return [];
+    const { data } = await supabase
+      .from("social_posts")
+      .select("fields")
+      .order("updated_at", { ascending: false })
+      .limit(2000);
+    return data ?? [];
+  });
   const [
     { data: onCalendar, error },
     { data: ideas },
     fields,
     dates,
-    { data: allValues },
+    allValues,
     { data: themeRow },
     { data: upcoming },
     categories,
@@ -40,10 +52,9 @@ export default async function PlannerPage({
       .gte("publish_date", days[0]!)
       .lte("publish_date", days[days.length - 1]!),
     supabase.from("social_posts").select(POST_COLUMNS).eq("status", "idea").order("position", { ascending: false }),
-    loadFields(supabase),
+    fieldsLoad,
     loadDates(supabase),
-    // Values used before, suggested in "suggest" fields.
-    supabase.from("social_posts").select("fields").order("updated_at", { ascending: false }).limit(2000),
+    valuesLoad,
     supabase.from("social_month_themes").select("theme").eq("month", anchor.slice(0, 7)).maybeSingle(),
     supabase.from("social_posts").select(POST_COLUMNS).gte("publish_date", today).lte("publish_date", nextWeekEnd),
     loadCategories(supabase),

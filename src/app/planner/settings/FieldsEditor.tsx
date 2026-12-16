@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowDownAZIcon, EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useDragOrder } from "@/components/form/useDragOrder";
@@ -27,7 +26,6 @@ import { ColorPick } from "./DatesEditor";
 // time are built in; everything else is listed here. Hidden fields keep their
 // old answers.
 export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<PlannerField | "new" | null>(null);
   const drag = useDragOrder(
     fields,
@@ -35,7 +33,6 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
     async (ids) => {
       const result = await reorderFields(ids);
       if (!result.ok) toast.error(result.error);
-      else router.refresh();
       return result.ok;
     },
   );
@@ -134,7 +131,6 @@ function FieldDialog({
   fields: PlannerField[];
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [label, setLabel] = useState(field?.label ?? "");
   const [help, setHelp] = useState(field?.help_text ?? "");
@@ -291,7 +287,6 @@ function FieldDialog({
       }
       toast.success("Field saved");
       onClose();
-      router.refresh();
     });
   }
 
@@ -515,7 +510,6 @@ function FieldDialog({
                       }
                       toast.success("Field deleted");
                       onClose();
-                      router.refresh();
                     })
                   }
                 >
