@@ -3,7 +3,9 @@ import { BarList, type BarDatum } from "@/components/charts/BarList";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { todayInManila } from "@/lib/dates";
 import { COLOR_FIELD, type FieldValue, timeText } from "@/lib/planner";
+import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
+import { DaysSection } from "./DaysSection";
 import { cn } from "@/lib/utils";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -25,7 +27,7 @@ export default async function PlannerReportsPage({
   const to = month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : `${year}-12-31`;
 
   const supabase = await createClient();
-  const [{ data, error }, { count: ideas }, { data: field }] = await Promise.all([
+  const [{ data, error }, { count: ideas }, { data: field }, dates] = await Promise.all([
     supabase
       .from("social_posts")
       .select("status, publish_date, publish_time, fields, design_request_id")
@@ -33,6 +35,7 @@ export default async function PlannerReportsPage({
       .lte("publish_date", to),
     supabase.from("social_posts").select("id", { count: "exact", head: true }).eq("status", "idea"),
     supabase.from("social_fields").select("option_colors").eq("key", COLOR_FIELD).maybeSingle(),
+    loadDates(supabase),
   ]);
   if (error) throw new Error(error.message);
   const posts = (data ?? []).map((p) => ({ ...p, fields: (p.fields ?? {}) as Record<string, FieldValue> }));
@@ -273,6 +276,15 @@ export default async function PlannerReportsPage({
           </CardContent>
         </Card>
       )}
+
+      {/* Holidays, events and special days vs posting (owner, Dec 16). */}
+      <DaysSection
+        from={from}
+        to={to}
+        wholeYear={month === null}
+        dates={dates}
+        postDates={posts.map((p) => p.publish_date!)}
+      />
     </div>
   );
 }

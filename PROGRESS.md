@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.106.2_
+_Last updated: Dec 16, 2026 · version 0.107.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.106.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.107.0 (owner, Dec 16, staging only): Planner Reports gains **Holidays, events and special days**: counts of holidays / special days, events, greyed-out days and Prepare a post reminders; posts per regular weekday vs greyed-out day vs event day; by category and event type; month by month on the whole-year view; plain-language takeaways.
 - v0.106.2 (owner, Dec 16, staging only): holiday and event pop-ups ask before closing on a click outside / Escape ("Leave without saving?"), and Save lights up only after a change, like posts.
 - v0.106.1 (owner, Dec 16, staging only): a "↺ 100%" button appears beside the zoom when the calendar isn't at 100%; event location placeholder reads "e.g. SMX Convention Center, Zoom".
 - v0.106.0 (owner, Dec 16, staging only): events have a **Date**, an optional **Time** (from – to) and **Location or platform** instead of When / Every year; the calendar shows type · time · location under the event name. Migration `0073_planner_event_details.sql` (staging only).
