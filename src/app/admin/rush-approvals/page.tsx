@@ -1,6 +1,9 @@
+import { FileTextIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { LinkRow } from "@/components/data-table/LinkRow";
 import { RushDecisionButtons } from "@/components/requests/RushDecision";
+import { Button } from "@/components/ui/button";
 import { RushTag } from "@/components/requests/RushTag";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
@@ -67,7 +70,16 @@ export default async function RushApprovalsPage() {
                     {formatDateTime(r.created_at)}
                   </p>
                 </div>
-                {user.isMarketingLead && <RushDecisionButtons requestId={r.id} />}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* The whole request before deciding (owner, Dec 16). */}
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/admin/requests/${r.request_code}`}>
+                      <FileTextIcon />
+                      View full request
+                    </Link>
+                  </Button>
+                  {user.isMarketingLead && <RushDecisionButtons requestId={r.id} />}
+                </div>
               </CardHeader>
               <CardContent>
                 <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -117,7 +129,8 @@ export default async function RushApprovalsPage() {
               </thead>
               <tbody>
                 {(decided ?? []).map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
+                  // The whole row opens the request (owner, Dec 16).
+                  <LinkRow key={r.id} href={`/admin/requests/${r.request_code}`}>
                     <td className="px-3 py-2 font-mono whitespace-nowrap">
                       <Link href={`/admin/requests/${r.request_code}`} className="hover:underline">
                         {r.request_code}
@@ -134,7 +147,7 @@ export default async function RushApprovalsPage() {
                     <td className="px-3 py-2 whitespace-nowrap">{r.decider?.full_name ?? "—"}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(r.rush_decided_at)}</td>
                     <td className="px-3 py-2">{r.rush_decline_reason ?? "—"}</td>
-                  </tr>
+                  </LinkRow>
                 ))}
               </tbody>
             </table>

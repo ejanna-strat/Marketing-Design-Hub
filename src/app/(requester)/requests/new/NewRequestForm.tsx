@@ -56,6 +56,7 @@ export function NewRequestForm({
   fixed,
   edit,
   recentApprovers = [],
+  recentBuHeads = [],
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: TeamOption[];
@@ -69,6 +70,8 @@ export function NewRequestForm({
   edit?: { requestId: string; code: string; values: RequestFormValues };
   // The requester's last 5 approvers, suggested under Approver Name.
   recentApprovers?: Approver[];
+  // The BU Heads they named before (owner, Dec 16), suggested under BU Head Name.
+  recentBuHeads?: Approver[];
 }) {
   const today = useMemo(() => todayInManila(), []);
   const help = (key: FixedKey) => (fixed[key].help ? <FaqInlineText text={fixed[key].help!} /> : undefined);
@@ -243,7 +246,8 @@ export function NewRequestForm({
         {/* On phones and tablets the checklist sits here, folded. */}
         <ReadyChecklist className="lg:hidden" />
 
-        <Card>
+        {/* overflow-visible: the Approver Name suggestions hang below the card's edge (Dec 16). */}
+        <Card className="overflow-visible">
           <CardHeader>
             <CardTitle>Requester and Approval</CardTitle>
           </CardHeader>
@@ -553,7 +557,7 @@ export function NewRequestForm({
           <CardContent className="space-y-6">{sectionQuestions("common")}</CardContent>
         </Card>
 
-        <Card>
+        <Card className="overflow-visible">
           <CardHeader>
             <CardTitle>{SECTION_TITLES.timeline}</CardTitle>
           </CardHeader>
@@ -638,11 +642,25 @@ export function NewRequestForm({
                       required
                       error={errors.bu_head_name?.message}
                     >
-                      <Input
-                        id="bu_head_name"
-                        className="bg-background"
-                        aria-invalid={!!errors.bu_head_name || undefined}
-                        {...register("bu_head_name")}
+                      <Controller
+                        control={control}
+                        name="bu_head_name"
+                        render={({ field }) => (
+                          <ApproverNameInput
+                            id="bu_head_name"
+                            heading="Recent BU Heads"
+                            inputClassName="bg-background"
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            recent={recentBuHeads}
+                            invalid={!!errors.bu_head_name}
+                            onPick={(a) => {
+                              const opts = { shouldDirty: true, shouldValidate: true };
+                              setValue("bu_head_name", a.name, opts);
+                              setValue("bu_head_email", a.email, opts);
+                            }}
+                          />
+                        )}
                       />
                     </Field>
                     <Field
