@@ -755,6 +755,335 @@ export type Database = {
         };
         Relationships: [];
       };
+      notification_subscriptions: {
+        Row: {
+          user_id: string;
+          topic: string;
+          added_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          topic: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          topic?: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notification_subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_date_categories: {
+        Row: {
+          id: string;
+          name: string;
+          color: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [
+        ];
+      };
+      social_dates: {
+        Row: {
+          id: string;
+          title: string;
+          category_id: string | null;
+          event_type: string | null;
+          start_time: string | null;
+          end_time: string | null;
+          location: string | null;
+          month: number;
+          day: number | null;
+          rule: string;
+          nth: number | null;
+          weekday: number | null;
+          year: number | null;
+          on_calendar: boolean;
+          release_time: string | null;
+          blocked: boolean;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          category_id: string | null;
+          event_type: string | null;
+          start_time: string | null;
+          end_time: string | null;
+          location: string | null;
+          month: number;
+          day: number | null;
+          rule: string;
+          nth: number | null;
+          weekday: number | null;
+          year: number | null;
+          on_calendar?: boolean;
+          release_time?: string | null;
+          blocked?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          category_id?: string | null;
+          event_type?: string | null;
+          start_time?: string | null;
+          end_time?: string | null;
+          location?: string | null;
+          month?: number;
+          day?: number | null;
+          rule?: string;
+          nth?: number | null;
+          weekday?: number | null;
+          year?: number | null;
+          on_calendar?: boolean;
+          release_time?: string | null;
+          blocked?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_dates_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "social_date_categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_fields: {
+        Row: {
+          id: string;
+          key: string;
+          label: string;
+          help_text: string | null;
+          field_type: string;
+          options: Json;
+          option_colors: Json;
+          allow_other: boolean;
+          depends_on: string | null;
+          option_parents: Json;
+          allow_na: boolean;
+          option_help: Json;
+          required: boolean;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          key: string;
+          label: string;
+          help_text?: string | null;
+          field_type: string;
+          options?: Json;
+          option_colors?: Json;
+          allow_other?: boolean;
+          depends_on?: string | null;
+          option_parents?: Json;
+          allow_na?: boolean;
+          option_help?: Json;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          key?: string;
+          label?: string;
+          help_text?: string | null;
+          field_type?: string;
+          options?: Json;
+          option_colors?: Json;
+          allow_other?: boolean;
+          depends_on?: string | null;
+          option_parents?: Json;
+          allow_na?: boolean;
+          option_help?: Json;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+        ];
+      };
+      social_month_themes: {
+        Row: {
+          month: string;
+          theme: string;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          month: string;
+          theme: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          month?: string;
+          theme?: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+        ];
+      };
+      social_post_activity: {
+        Row: {
+          id: string;
+          post_id: string;
+          actor_id: string | null;
+          action: string;
+          detail: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          post_id: string;
+          actor_id?: string | null;
+          action: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          post_id?: string;
+          actor_id?: string | null;
+          action?: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_post_activity_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "social_posts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_post_activity_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_posts: {
+        Row: {
+          id: string;
+          title: string;
+          status: Database["public"]["Enums"]["social_post_status"];
+          publish_date: string | null;
+          publish_time: string | null;
+          fields: Json;
+          position: number;
+          content_finalized: boolean;
+          published_links: string[];
+          design_template: boolean;
+          design_links: string[];
+          template_status: string | null;
+          design_request_id: string | null;
+          created_by: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          status?: Database["public"]["Enums"]["social_post_status"];
+          publish_date?: string | null;
+          publish_time?: string | null;
+          fields?: Json;
+          position?: number;
+          content_finalized?: boolean;
+          published_links?: string[];
+          design_template?: boolean;
+          design_links?: string[];
+          template_status?: string | null;
+          design_request_id?: string | null;
+          created_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          status?: Database["public"]["Enums"]["social_post_status"];
+          publish_date?: string | null;
+          publish_time?: string | null;
+          fields?: Json;
+          position?: number;
+          content_finalized?: boolean;
+          published_links?: string[];
+          design_template?: boolean;
+          design_links?: string[];
+          template_status?: string | null;
+          design_request_id?: string | null;
+          created_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_posts_design_request_id_fkey";
+            columns: ["design_request_id"];
+            isOneToOne: false;
+            referencedRelation: "requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_posts_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_posts_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       teams: {
         Row: {
           active: boolean;
@@ -858,6 +1187,7 @@ export type Database = {
       sync_user_roles: { Args: { uid: string }; Returns: undefined };
     };
     Enums: {
+      social_post_status: "idea" | "placeholder" | "planned" | "scheduled" | "published" | "cancelled";
       app_role: "super_admin" | "admin" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date";
       request_status:
@@ -889,6 +1219,7 @@ export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"]
 export const Constants = {
   public: {
     Enums: {
+      social_post_status: ["idea", "placeholder", "planned", "scheduled", "published", "cancelled"],
       app_role: ["super_admin", "admin", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date"],
       request_status: [

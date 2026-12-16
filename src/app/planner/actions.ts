@@ -1,0 +1,676 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireStaff } from "@/lib/auth";
+import {
+  type FieldValue,
+  isEmptyValue,
+  OPTION_COLORS,
+  PLANNER_FIELD_COLUMNS,
+  COLOR_FIELD,
+  isNA,
+  isTileField,
+  NOT_APPLICABLE,
+  OTHER_PREFIX,
+  optionsFor,
+  type PlannerField,
+  toPlannerField,
+} from "@/lib/planner";
+import { outputLinks } from "@/lib/links";
+import { createClient } from "@/lib/supabase/server";
+
+// Social Media Planner (owner, Dec 16): the Marketing team adds, edits, moves
+// and deletes posts and edits the planner's settings. Row Level Security
+// limits all of it to the team.
+
+// `field`: the form field the error is about, so the form can scroll to it
+// (owner, Dec 16).
+type Result = { ok: true; id?: string } | { ok: false; error: string; field?: string };
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}(:\d{2})?$/;
+const URL_RE = /^https?:\/\/\S+$/i;
+
+const refresh = () => revalidatePath("/planner", "layout");
+
+const postInput = z.object({
+  id: z.uuid().optional(),
+  title: z.string(),
+  status: z.enum(["idea", "placeholder", "planned", "scheduled", "published", "cancelled"]),
+  publish_date: z.string().nullable(),
+  publish_time: z.string().nullable(),
+  content_finalized: z.boolean(),
+  published_links: z.array(z.string()),
+  // One design request per post, or a template the team uses themselves.
+  design_request_id: z.uuid().nullable(),
+  design_template: z.boolean(),
+  design_links: z.array(z.string()),
+  template_status: z.enum(["not_started", "for_review", "ready"]).nullable(),
+  fields: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+});
+export type PostInput = z.infer<typeof postInput>;
+
+async function activeFields(supabase: Supabase): Promise<PlannerField[]> {
+  const { data, error } = await supabase.from("social_fields").select(PLANNER_FIELD_COLUMNS).eq("active", true);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toPlannerField);
+}
+
+// Cleans one field's value; returns an error message or the value to save.
+// An allowed option, or "Other: ___" when the field allows it.
+function okOption(field: PlannerField, v: string) {
+  if (field.options.includes(v)) return true;
+  return field.allow_other && v.startsWith(OTHER_PREFIX) && v.slice(OTHER_PREFIX.length).trim().length > 0;
+}
+
+function cleanValue(field: PlannerField, raw: FieldValue | undefined): { error: string } | { value?: FieldValue } {
+  if (raw === undefined) return {};
+  // "Not applicable" where the field allows it (owner, Dec 16).
+  if (isNA(raw)) {
+    if (!field.allow_na) return { error: `${field.label} can't be marked Not applicable.` };
+    return { value: NOT_APPLICABLE };
+  }
+  if (field.field_type === "multi_select") {
+    const list = (Array.isArray(raw) ? raw : [raw]).map((v) => v.trim()).filter((v) => v && v !== OTHER_PREFIX.trim());
+    if (list.some((v) => v.length > 200)) return { error: `Please keep answers for ${field.label} short.` };
+    const unknown = list.find((v) => !okOption(field, v));
+    if (unknown) return { error: `"${unknown}" isn't an option for ${field.label}.` };
+    return { value: [...new Set(list)] };
+  }
+  const text = (Array.isArray(raw) ? raw.join(", ") : raw).trim();
+  // "Other:" with nothing typed counts as no answer.
+  if (!text || text === OTHER_PREFIX.trim()) return { value: "" };
+  const max = field.field_type === "long_text" ? 5000 : 500;
+  if (text.length > max) return { error: `${field.label} is too long (up to ${max.toLocaleString()} characters).` };
+  if (field.field_type === "url" && !URL_RE.test(text))
+    return { error: `${field.label} must be a link starting with http:// or https://.` };
+  if (field.field_type === "select" && !okOption(field, text))
+    return {
+      error: text.startsWith(OTHER_PREFIX)
+        ? `Please type your answer for ${field.label} (Other).`
+        : `Please pick one of the options for ${field.label}.`,
+    };
+  return { value: text };
+}
+
+export async function savePost(input: PostInput): Promise<Result> {
+  await requireStaff();
+  const parsed = postInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
+  const p = parsed.data;
+  const title = p.title.trim();
+  if (!title) return { ok: false, error: "Please give the post a title.", field: "title" };
+  if (title.length > 200) return { ok: false, error: "Please keep the title under 200 characters." };
+
+  const isIdea = p.status === "idea";
+  if (!isIdea && !(p.publish_date && DATE.test(p.publish_date)))
+    return { ok: false, error: "Please choose the date to publish.", field: "date" };
+  if (p.publish_time && !TIME.test(p.publish_time)) return { ok: false, error: "Please enter a valid release time." };
+  const links = p.published_links.map((l) => l.trim()).filter(Boolean);
+  if (links.length > 10) return { ok: false, error: "Please add up to 10 post links." };
+  const badLink = links.find((l) => !URL_RE.test(l) || l.length > 500);
+  if (badLink) return { ok: false, error: "Each post link must start with http:// or https://." };
+  const designLinks = p.design_template ? p.design_links.map((l) => l.trim()).filter(Boolean) : [];
+  if (designLinks.length > 5) return { ok: false, error: "Please add up to 5 design links." };
+  if (designLinks.some((l) => !URL_RE.test(l) || l.length > 500))
+    return { ok: false, error: "Each design link must start with http:// or https://." };
+
+  const supabase = await createClient();
+  const fields = await activeFields(supabase);
+
+  // Keep values of fields that were hidden from the form; replace the rest.
+  let existing: Record<string, FieldValue> = {};
+  if (p.id) {
+    const { data } = await supabase.from("social_posts").select("fields").eq("id", p.id).maybeSingle();
+    if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+    existing = (data.fields ?? {}) as Record<string, FieldValue>;
+  }
+  const values: Record<string, FieldValue> = { ...existing };
+  for (const field of fields) {
+    const result = cleanValue(field, p.fields[field.key]);
+    if ("error" in result) return { ok: false, error: result.error, field: field.key };
+    if (result.value === undefined || isEmptyValue(result.value)) delete values[field.key];
+    else values[field.key] = result.value;
+    // Required fields apply once the post is on the calendar; ideas can be
+    // rough, except Campaign, which every post and idea needs (owner, Dec 16).
+    if ((field.key === COLOR_FIELD || (!isIdea && field.required)) && isEmptyValue(values[field.key]))
+      return { ok: false, error: `Please fill in ${field.label}.`, field: field.key };
+  }
+  // Connected fields: an answer must sit under the parent's answer.
+  for (const field of fields.filter((f) => f.depends_on)) {
+    const v = values[field.key];
+    if (v === undefined || isNA(v)) continue;
+    const allowed = optionsFor(field, values[field.depends_on!]);
+    const list = Array.isArray(v) ? v : [v];
+    if (list.some((x) => !x.startsWith(OTHER_PREFIX) && !allowed.includes(x))) {
+      const parent = fields.find((f) => f.key === field.depends_on)?.label ?? "the field it depends on";
+      return {
+        ok: false,
+        error: `${field.label} doesn't match the ${parent} chosen. Please pick again.`,
+        field: field.key,
+      };
+    }
+  }
+
+  const row = {
+    title,
+    status: p.status,
+    publish_date: isIdea ? null : p.publish_date,
+    publish_time: p.publish_time || null,
+    content_finalized: p.content_finalized || !!p.design_request_id,
+    published_links: p.status === "published" ? links : [],
+    design_request_id: p.design_template ? null : p.design_request_id,
+    design_template: p.design_template,
+    design_links: designLinks,
+    template_status: p.design_template ? (p.template_status ?? "not_started") : null,
+    fields: values,
+  };
+  const { data, error } = p.id
+    ? await supabase.from("social_posts").update(row).eq("id", p.id).select("id").single()
+    : await supabase
+        .from("social_posts")
+        .insert({ ...row, position: Date.now() })
+        .select("id")
+        .single();
+  if (error) {
+    console.error("savePost failed", error);
+    if (error.code === "23505") return { ok: false, error: "That design request is already linked to another post." };
+    if (error.code === "P0001") return { ok: false, error: error.message };
+    return { ok: false, error: "We couldn't save the post. Please try again." };
+  }
+  refresh();
+  return { ok: true, id: data.id };
+}
+
+// Drag and drop: onto a day (and, in the week's time view, a time), or back
+// to the ideas list (date null).
+export async function movePost(id: string, date: string | null, time?: string | null): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success || (date !== null && !DATE.test(date)) || (time && !TIME.test(time)))
+    return { ok: false, error: "We couldn't move the post." };
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  // An idea goes on the calendar only once it has a Campaign (owner, Dec 16).
+  if (date !== null && isEmptyValue((post.fields as Record<string, FieldValue> | null)?.[COLOR_FIELD]))
+    return { ok: false, error: "Please choose a Campaign first." };
+  const update =
+    date === null
+      ? { status: "idea" as const, publish_date: null, position: Date.now() }
+      : {
+          status: post.status === "idea" ? ("planned" as const) : post.status,
+          publish_date: date,
+          ...(time !== undefined ? { publish_time: time } : {}),
+        };
+  const { error } = await supabase.from("social_posts").update(update).eq("id", id);
+  if (error) {
+    console.error("movePost failed", error);
+    return {
+      ok: false,
+      error: error.code === "P0001" ? error.message : "We couldn't move the post. Please try again.",
+    };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
+// scheduling tool), then Published; unticking steps back.
+export async function setQuickStatus(id: string, status: "planned" | "scheduled" | "published"): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success || !["planned", "scheduled", "published"].includes(status))
+    return { ok: false, error: "Post not found." };
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
+  if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
+  const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+export async function deletePost(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_posts").delete().eq("id", id);
+  if (error) {
+    console.error("deletePost failed", error);
+    return { ok: false, error: "We couldn't delete the post. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Finds a design request filed earlier by its Request ID, to link it to a
+// post (saved with the post, owner Dec 16). One request per post.
+export async function lookupRequest(
+  code: string,
+  postId: string | null,
+): Promise<
+  | {
+      ok: true;
+      id: string;
+      design: { code: string; title: string; status: string; links: { label: string; url: string }[] };
+    }
+  | { ok: false; error: string }
+> {
+  await requireStaff();
+  const clean = code.trim().toUpperCase();
+  if (!/^MDR-\d{2}-\d{4}$/.test(clean)) return { ok: false, error: "Please enter a Request ID like MDR-26-0001." };
+  const supabase = await createClient();
+  const { data: request } = await supabase
+    .from("requests")
+    .select(
+      "id, request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3",
+    )
+    .eq("request_code", clean)
+    .maybeSingle();
+  if (!request) return { ok: false, error: `${clean} wasn't found.` };
+  const { data: other } = await supabase
+    .from("social_posts")
+    .select("id, title")
+    .eq("design_request_id", request.id)
+    .maybeSingle();
+  if (other && other.id !== postId) return { ok: false, error: `${clean} is already linked to "${other.title}".` };
+  return {
+    ok: true,
+    id: request.id,
+    design: {
+      code: request.request_code,
+      title: request.title,
+      status: request.status,
+      links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
+    },
+  };
+}
+
+// The month's theme above the calendar (owner, Dec 16). Empty clears it.
+export async function saveTheme(month: string, theme: string): Promise<Result> {
+  await requireStaff();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "We couldn't save the theme." };
+  const text = theme.trim();
+  if (text.length > 500) return { ok: false, error: "Please keep the theme under 500 characters." };
+  const supabase = await createClient();
+  const { error } = text
+    ? await supabase.from("social_month_themes").upsert({ month, theme: text, updated_at: new Date().toISOString() })
+    : await supabase.from("social_month_themes").delete().eq("month", month);
+  if (error) {
+    console.error("saveTheme failed", error);
+    return { ok: false, error: "We couldn't save the theme. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Settings: the post form's fields -------------------------------------------
+
+const fieldInput = z.object({
+  id: z.uuid().optional(),
+  label: z.string(),
+  help_text: z.string(),
+  field_type: z.enum(["text", "long_text", "url", "suggest", "select", "multi_select"]),
+  options: z.array(z.string()),
+  option_colors: z.record(z.string(), z.string()),
+  allow_other: z.boolean(),
+  depends_on: z.string().nullable(),
+  option_parents: z.record(z.string(), z.string()),
+  allow_na: z.boolean(),
+  option_help: z.record(z.string(), z.string()),
+  // Options renamed in the editor (old → new), carried over to connected
+  // fields and existing posts (owner, Dec 16).
+  renames: z.record(z.string(), z.string()),
+  required: z.boolean(),
+  active: z.boolean(),
+});
+export type FieldInput = z.infer<typeof fieldInput>;
+
+const keyFrom = (label: string) =>
+  (
+    "f_" +
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "")
+  ).slice(0, 36) +
+  "_" +
+  Math.random().toString(36).slice(2, 6);
+
+export async function saveField(input: FieldInput): Promise<Result> {
+  await requireStaff();
+  const parsed = fieldInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
+  const f = parsed.data;
+  const label = f.label.trim();
+  if (!label || label.length > 120)
+    return { ok: false, error: "Please give the field a label (up to 120 characters)." };
+  const help = f.help_text.trim();
+  if (help.length > 500) return { ok: false, error: "Please keep the help text under 500 characters." };
+  const hasOptions = ["select", "multi_select", "suggest"].includes(f.field_type);
+  const options = hasOptions ? [...new Set(f.options.map((o) => o.trim()).filter(Boolean))] : [];
+  if ((f.field_type === "select" || f.field_type === "multi_select") && options.length === 0)
+    return { ok: false, error: "Please add at least one option." };
+  if (options.some((o) => o.length > 80)) return { ok: false, error: "Please keep each option under 80 characters." };
+  const colors: Record<string, string> = {};
+  if (f.field_type === "select")
+    for (const o of options) if (OPTION_COLORS.includes(f.option_colors[o] ?? "")) colors[o] = f.option_colors[o]!;
+
+  const choice = f.field_type === "select" || f.field_type === "multi_select";
+  const help_: Record<string, string> = {};
+  if (choice)
+    for (const o of options) {
+      const text = (f.option_help[o] ?? "").trim();
+      if (text.length > 300) return { ok: false, error: `Please keep the description of ${o} under 300 characters.` };
+      if (text) help_[o] = text;
+    }
+  const dependsOn = choice && f.depends_on ? f.depends_on : null;
+  const parents: Record<string, string> = {};
+  if (dependsOn) for (const o of options) if (f.option_parents[o]) parents[o] = f.option_parents[o]!;
+
+  const supabase = await createClient();
+  // Tile fields keep their name, response type and visibility (owner, Dec 16).
+  let locked: { label: string; field_type: string; active: boolean } | null = null;
+  if (f.id) {
+    const { data: current } = await supabase
+      .from("social_fields")
+      .select("key, label, field_type, active")
+      .eq("id", f.id)
+      .maybeSingle();
+    if (current && isTileField(current.key)) locked = current;
+  }
+  const row = {
+    label: locked?.label ?? label,
+    help_text: help || null,
+    field_type: (locked?.field_type ?? f.field_type) as FieldInput["field_type"],
+    options,
+    option_colors: colors,
+    allow_other: choice && f.allow_other,
+    depends_on: dependsOn,
+    option_parents: parents,
+    allow_na: f.allow_na,
+    option_help: help_,
+    required: f.required,
+    active: locked ? true : f.active,
+  };
+  let error;
+  if (f.id) {
+    ({ error } = await supabase.from("social_fields").update(row).eq("id", f.id));
+  } else {
+    const { data: last } = await supabase
+      .from("social_fields")
+      .select("sort_order")
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    ({ error } = await supabase
+      .from("social_fields")
+      .insert({ ...row, key: keyFrom(label), sort_order: (last?.sort_order ?? 0) + 10 }));
+  }
+  if (!error && f.id) {
+    const renames = Object.entries(f.renames).filter(([from, to]) => from && to.trim() && from !== to.trim());
+    if (renames.length) {
+      const map = new Map(renames.map(([from, to]) => [from, to.trim()]));
+      const { data: me } = await supabase.from("social_fields").select("key").eq("id", f.id).maybeSingle();
+      if (me) await carryRenames(supabase, me.key, map);
+    }
+  }
+  if (error) {
+    console.error("saveField failed", error);
+    return {
+      ok: false,
+      error: error.code === "P0001" ? error.message : "We couldn't save the field. Please try again.",
+    };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// A renamed option keeps its place in connected fields and in the posts that
+// already use it.
+async function carryRenames(supabase: Supabase, key: string, map: Map<string, string>) {
+  const { data: children } = await supabase.from("social_fields").select("id, option_parents").eq("depends_on", key);
+  for (const child of children ?? []) {
+    const parents = (child.option_parents ?? {}) as Record<string, string>;
+    const next = Object.fromEntries(Object.entries(parents).map(([o, p]) => [o, map.get(p) ?? p]));
+    if (JSON.stringify(next) !== JSON.stringify(parents))
+      await supabase.from("social_fields").update({ option_parents: next }).eq("id", child.id);
+  }
+  const { data: posts } = await supabase.from("social_posts").select("id, fields").not(`fields->${key}`, "is", null);
+  for (const post of posts ?? []) {
+    const fields = (post.fields ?? {}) as Record<string, FieldValue>;
+    const v = fields[key];
+    const next = Array.isArray(v) ? v.map((x) => map.get(x) ?? x) : typeof v === "string" ? (map.get(v) ?? v) : v;
+    if (JSON.stringify(next) !== JSON.stringify(v))
+      await supabase
+        .from("social_posts")
+        .update({ fields: { ...fields, [key]: next } })
+        .eq("id", post.id);
+  }
+}
+
+export async function reorderFields(ids: string[]): Promise<Result> {
+  await requireStaff();
+  if (!z.array(z.uuid()).max(100).safeParse(ids).success) return { ok: false, error: "We couldn't save the order." };
+  const supabase = await createClient();
+  const results = await Promise.all(
+    ids.map((id, i) =>
+      supabase
+        .from("social_fields")
+        .update({ sort_order: (i + 1) * 10 })
+        .eq("id", id),
+    ),
+  );
+  if (results.some((r) => r.error)) return { ok: false, error: "We couldn't save the order. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// Settings: holidays and awareness days ---------------------------------------
+
+const dateInput = z.object({
+  id: z.uuid().optional(),
+  title: z.string(),
+  category_id: z.uuid().nullable(),
+  event_type: z.enum(["live", "online", "hybrid"]).nullable(),
+  start_time: z.string().nullable(),
+  end_time: z.string().nullable(),
+  location: z.string(),
+  month: z.number().int().min(1).max(12),
+  rule: z.enum(["date", "nth_weekday"]),
+  day: z.number().int().min(1).max(31).nullable(),
+  nth: z.number().int().min(-1).max(4).nullable(),
+  weekday: z.number().int().min(0).max(6).nullable(),
+  year: z.number().int().min(2000).max(2100).nullable(),
+  on_calendar: z.boolean(),
+  release_time: z.string().nullable(),
+  blocked: z.boolean(),
+  note: z.string(),
+});
+export type DateInput = z.infer<typeof dateInput>;
+
+export async function saveDate(input: DateInput): Promise<Result> {
+  await requireStaff();
+  const parsed = dateInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
+  const d = parsed.data;
+  const title = d.title.trim();
+  if (!title || title.length > 120) return { ok: false, error: "Please give it a name (up to 120 characters)." };
+  if (d.rule === "date") {
+    // Feb 29 is allowed (shown in leap years only).
+    if (!d.day) return { ok: false, error: "Please choose the day." };
+    const check = new Date(Date.UTC(d.year ?? 2024, d.month - 1, d.day));
+    if (check.getUTCMonth() !== d.month - 1) return { ok: false, error: "That day doesn't exist in that month." };
+  } else if (!d.nth || d.nth === 0 || d.weekday === null) {
+    return { ok: false, error: "Please choose which weekday of the month." };
+  }
+  if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
+  // Both tick boxes are optional (owner, Dec 16): the name still shows on the calendar.
+  // Events are on one date, with an optional time and location (owner, Dec 16).
+  if (d.event_type) {
+    if (d.rule !== "date" || !d.year) return { ok: false, error: "Please choose the event's date." };
+    if ((d.start_time && !TIME.test(d.start_time)) || (d.end_time && !TIME.test(d.end_time)))
+      return { ok: false, error: "Please enter valid times." };
+    if (d.start_time && d.end_time && d.end_time < d.start_time)
+      return { ok: false, error: "The end time must be after the start time." };
+    if (d.location.trim().length > 200) return { ok: false, error: "Please keep the location under 200 characters." };
+  }
+  if (!d.event_type && !d.category_id) return { ok: false, error: "Please choose a category." };
+  const supabase = await createClient();
+  const row = {
+    title,
+    // Events have no category and don't grey out the day (owner, Dec 16).
+    category_id: d.event_type ? null : d.category_id,
+    event_type: d.event_type,
+    month: d.month,
+    rule: d.rule,
+    day: d.rule === "date" ? d.day : null,
+    nth: d.rule === "nth_weekday" ? d.nth : null,
+    weekday: d.rule === "nth_weekday" ? d.weekday : null,
+    year: d.year,
+    on_calendar: d.on_calendar,
+    release_time: d.on_calendar ? d.release_time || null : null,
+    blocked: d.event_type ? false : d.blocked,
+    start_time: d.event_type ? d.start_time || null : null,
+    end_time: d.event_type ? d.end_time || null : null,
+    location: d.event_type ? d.location.trim() || null : null,
+    note: d.note.trim() || null,
+  };
+  const { error } = d.id
+    ? await supabase.from("social_dates").update(row).eq("id", d.id)
+    : await supabase.from("social_dates").insert(row);
+  if (error) {
+    console.error("saveDate failed", error);
+    return { ok: false, error: "We couldn't save it. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteDate(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_dates").delete().eq("id", id);
+  if (error) return { ok: false, error: "We couldn't delete it. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// A post's history, newest first (owner, Dec 16).
+export type ActivityEntry = { id: string; action: string; detail: string | null; at: string; actor: string | null };
+
+export async function loadActivity(postId: string): Promise<ActivityEntry[]> {
+  await requireStaff();
+  if (!z.uuid().safeParse(postId).success) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("social_post_activity")
+    .select("id, action, detail, created_at, actor:profiles(full_name)")
+    .eq("post_id", postId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  return (data ?? []).map((a) => ({
+    id: a.id,
+    action: a.action,
+    detail: a.detail,
+    at: a.created_at,
+    actor: a.actor?.full_name ?? null,
+  }));
+}
+
+// Settings: date categories (Holiday, Awareness day, Birthday, ...) -------------
+
+export async function saveCategory(input: { id?: string; name: string; color: string }): Promise<Result> {
+  await requireStaff();
+  const name = input.name.trim();
+  if (!name || name.length > 60) return { ok: false, error: "Please give the category a name (up to 60 characters)." };
+  if (!OPTION_COLORS.includes(input.color)) return { ok: false, error: "Please pick a colour." };
+  if (input.id && !z.uuid().safeParse(input.id).success) return { ok: false, error: "Category not found." };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase.from("social_date_categories").update({ name, color: input.color }).eq("id", input.id)
+    : await supabase.from("social_date_categories").insert({ name, color: input.color, sort_order: Date.now() % 1e9 });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `There's already a category called ${name}.` };
+    return { ok: false, error: "We couldn't save the category. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteCategory(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Category not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_date_categories").delete().eq("id", id);
+  if (error) {
+    if (error.code === "23503")
+      return { ok: false, error: "Some dates use this category. Move them to another first." };
+    return { ok: false, error: "We couldn't delete the category. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Settings: who gets which reminder emails (owner, Dec 16). Topics can grow.
+export async function setSubscription(userId: string, topic: "planner_reminders", on: boolean): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(userId).success || topic !== "planner_reminders")
+    return { ok: false, error: "We couldn't save that." };
+  const supabase = await createClient();
+  const { error } = on
+    ? await supabase.from("notification_subscriptions").upsert({ user_id: userId, topic })
+    : await supabase.from("notification_subscriptions").delete().eq("user_id", userId).eq("topic", topic);
+  if (error) {
+    console.error("setSubscription failed", error);
+    return { ok: false, error: "We couldn't save that. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Delete a post-form field nobody has answered (owner, Dec 16). Fields with
+// answers, tile fields and fields others follow can only be hidden.
+export async function deleteField(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Field not found." };
+  const supabase = await createClient();
+  const { data: field } = await supabase.from("social_fields").select("key, label").eq("id", id).maybeSingle();
+  if (!field) return { ok: false, error: "Field not found." };
+  if (isTileField(field.key))
+    return { ok: false, error: `${field.label} is shown on the calendar, so it can't be deleted.` };
+  const [{ count: used }, { count: children }] = await Promise.all([
+    supabase.from("social_posts").select("id", { count: "exact", head: true }).not(`fields->${field.key}`, "is", null),
+    supabase.from("social_fields").select("id", { count: "exact", head: true }).eq("depends_on", field.key),
+  ]);
+  if (used)
+    return {
+      ok: false,
+      error: `${used} post${used === 1 ? " has" : "s have"} an answer for ${field.label}. Hide it instead so those answers stay.`,
+    };
+  if (children) return { ok: false, error: `Another field's options follow ${field.label}. Disconnect it first.` };
+  const { error } = await supabase.from("social_fields").delete().eq("id", id);
+  if (error) {
+    console.error("deleteField failed", error);
+    return { ok: false, error: "We couldn't delete the field. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Delete several ideas at once (owner, Dec 16). Only ideas: posts on the
+// calendar are deleted one by one from their form.
+export async function deleteIdeas(ids: string[]): Promise<Result> {
+  await requireStaff();
+  if (!z.array(z.uuid()).min(1).max(500).safeParse(ids).success) return { ok: false, error: "Nothing to delete." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_posts").delete().in("id", ids).eq("status", "idea");
+  if (error) {
+    console.error("deleteIdeas failed", error);
+    return { ok: false, error: "We couldn't delete the ideas. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}

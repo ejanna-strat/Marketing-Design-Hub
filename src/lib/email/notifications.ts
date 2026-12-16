@@ -13,6 +13,7 @@ import { N10DueSoon, n10Subject } from "@/emails/N10DueSoon";
 import { N11Cancelled, n11Subject } from "@/emails/N11Cancelled";
 import { N12FeedbackReceived, n12Subject } from "@/emails/N12FeedbackReceived";
 import { N13OnHold, n13Subject } from "@/emails/N13OnHold";
+import { PlannerReminder, plannerReminderSubject, type ReminderItem } from "@/emails/PlannerReminder";
 import { addDays, format, parseISO } from "date-fns";
 import { formatDate, todayInManila } from "@/lib/dates";
 import { OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
@@ -522,4 +523,57 @@ export async function sendOnHoldReminders(appUrl: string) {
     });
   }
   return results;
+}
+
+// Social Media Planner (owner, Dec 16) -------------------------------------------
+
+// Every weekday at 8AM: one email to the people ticked for planner reminders,
+// listing posts going out today to 3 days from now that are still Planned
+// (not yet scheduled) or Placeholders. Once a day (key per date).
+export async function sendPlannerReminders(appUrl: string) {
+  const db = createAdminClient();
+  const today = todayInManila();
+  const until = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
+  const [{ data: posts, error }, { data: subs }] = await Promise.all([
+    db
+      .from("social_posts")
+      .select("title, status, publish_date, publish_time, fields")
+      .in("status", ["planned", "placeholder"])
+      .gte("publish_date", today)
+      .lte("publish_date", until)
+      .order("publish_date")
+      .order("publish_time", { nullsFirst: false }),
+    db
+      .from("notification_subscriptions")
+      .select("profile:profiles!notification_subscriptions_user_id_fkey(email)")
+      .eq("topic", "planner_reminders"),
+  ]);
+  if (error) throw new Error(error.message);
+  const to = (subs ?? []).map((s) => s.profile?.email).filter((e): e is string => !!e);
+  if (!posts?.length || to.length === 0) return { sent: "nothing to send" };
+  const item = (p: (typeof posts)[number]): ReminderItem => {
+    const [h, m] = (p.publish_time ?? "").split(":").map(Number);
+    const time =
+      p.publish_time !== null
+        ? ` · ${((h! + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h! < 12 ? "AM" : "PM"}`
+        : "";
+    const campaign = (p.fields as Record<string, unknown> | null)?.campaign;
+    return {
+      when: `${format(parseISO(p.publish_date!), "EEE, MMM d")}${time}`,
+      title: p.title,
+      campaign: typeof campaign === "string" ? campaign : null,
+    };
+  };
+  const result = await sendEmail({
+    key: `PLANNER_REMINDER:${today}`,
+    requestId: null,
+    to,
+    subject: plannerReminderSubject(posts.length),
+    email: PlannerReminder({
+      notScheduled: posts.filter((p) => p.status === "planned").map(item),
+      placeholders: posts.filter((p) => p.status === "placeholder").map(item),
+      url: `${appUrl}/planner`,
+    }),
+  });
+  return { sent: result, posts: posts.length };
 }

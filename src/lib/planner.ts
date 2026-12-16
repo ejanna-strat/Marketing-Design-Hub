@@ -1,0 +1,303 @@
+import { addDays, addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
+
+// Social Media Planner (owner, Dec 16): shared by the planner pages, pop-ups
+// and actions. Weeks run Monday to Sunday like the old Sheet.
+
+export type PlannerFieldType = "text" | "long_text" | "url" | "suggest" | "select" | "multi_select";
+
+export const FIELD_TYPE_LABELS: Record<PlannerFieldType, string> = {
+  text: "Short answer",
+  long_text: "Paragraph",
+  url: "Link",
+  suggest: "Short answer with suggestions",
+  select: "Dropdown (choose one)",
+  multi_select: "Choices (choose any)",
+};
+
+export type PlannerField = {
+  id: string;
+  key: string;
+  label: string;
+  help_text: string | null;
+  field_type: PlannerFieldType;
+  options: string[];
+  option_colors: Record<string, string>;
+  // "Other: ___" for dropdowns and choices (owner, Dec 16).
+  allow_other: boolean;
+  // Connected fields (owner, Dec 16): this field's options follow another
+  // dropdown; option_parents maps each option to the parent option it sits under.
+  depends_on: string | null;
+  option_parents: Record<string, string>;
+  // "Not applicable" tick box (saved as "N/A") and a description per option
+  // (owner, Dec 16).
+  allow_na: boolean;
+  option_help: Record<string, string>;
+  required: boolean;
+  active: boolean;
+  sort_order: number;
+};
+
+export type FieldValue = string | string[];
+
+// "cancelled" (owner, Dec 16): kept on its date, faded, left out of reminders.
+export type PostStatus = "idea" | "placeholder" | "planned" | "scheduled" | "published" | "cancelled";
+
+export type PostDesign = {
+  code: string;
+  title: string;
+  status: string;
+  links: { label: string; url: string }[];
+};
+
+export type PlannerPost = {
+  id: string;
+  title: string;
+  status: PostStatus;
+  publish_date: string | null;
+  publish_time: string | null;
+  fields: Record<string, FieldValue>;
+  position: number;
+  content_finalized: boolean;
+  published_links: string[];
+  created_at: string;
+  design_request_id: string | null;
+  design: PostDesign | null;
+  // Made by the team from a template instead of a design request (Dec 16).
+  design_template: boolean;
+  design_links: string[];
+  template_status: TemplateStatus | null;
+};
+
+export type TemplateStatus = "not_started" | "for_review" | "ready";
+export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
+  not_started: "Not started",
+  for_review: "For review",
+  ready: "Ready",
+};
+
+// "Other: ___" answers are saved with this prefix.
+export const OTHER_PREFIX = "Other: ";
+export const isOther = (v: string) => v.startsWith(OTHER_PREFIX);
+
+// "Not applicable" answers (owner, Dec 16).
+export const NOT_APPLICABLE = "N/A";
+export const isNA = (v: FieldValue | undefined) =>
+  v === NOT_APPLICABLE || (Array.isArray(v) && v.length === 1 && v[0] === NOT_APPLICABLE);
+
+// The options to offer for a connected field, given the parent's answer.
+export function optionsFor(field: PlannerField, parentValue: FieldValue | undefined): string[] {
+  if (!field.depends_on) return field.options;
+  const parent = typeof parentValue === "string" ? parentValue : "";
+  if (!parent) return [];
+  return field.options.filter((o) => !field.option_parents[o] || field.option_parents[o] === parent);
+}
+
+export type DateCategory = { id: string; name: string; color: string };
+
+export type EventType = "live" | "online" | "hybrid";
+export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  live: "Live event",
+  online: "Online event",
+  hybrid: "Hybrid event",
+};
+// Events' colour on the calendar.
+export const EVENT_COLOR = "#14b8a6";
+export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
+
+// A holiday, awareness day, birthday... every year on the same month and day.
+export type SocialDate = {
+  id: string;
+  title: string;
+  // Holidays have a category; events (owner, Dec 16) have an event type
+  // instead and never grey out the day.
+  category: DateCategory | null;
+  event_type: EventType | null;
+  // Events (owner, Dec 16): time from – to and a location or platform.
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  month: number;
+  // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
+  // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
+  rule: "date" | "nth_weekday";
+  day: number | null;
+  nth: number | null;
+  weekday: number | null;
+  // A one-off holiday's year; null = every year (owner, Dec 16).
+  year: number | null;
+  on_calendar: boolean;
+  release_time: string | null;
+  blocked: boolean;
+  note: string | null;
+};
+
+export type PlannerView = "month" | "week";
+
+const WEEK = { weekStartsOn: 1 } as const;
+const day = (d: Date) => format(d, "yyyy-MM-dd");
+
+// The days shown: whole weeks covering the month, or one week.
+export function visibleDays(view: PlannerView, anchor: string): string[] {
+  const a = parseISO(anchor);
+  const first = view === "month" ? startOfWeek(startOfMonth(a), WEEK) : startOfWeek(a, WEEK);
+  const lastShown = view === "month" ? addDays(startOfWeek(endOfMonth(a), WEEK), 6) : addDays(first, 6);
+  const out: string[] = [];
+  for (let d = first; d <= lastShown; d = addDays(d, 1)) out.push(day(d));
+  return out;
+}
+
+// The same view one step back or forward.
+export function shiftAnchor(view: PlannerView, anchor: string, step: -1 | 1): string {
+  const a = parseISO(anchor);
+  return day(view === "month" ? startOfMonth(addMonths(a, step)) : addWeeks(a, step));
+}
+
+// "January 2027", or "Jan 4 – 10, 2027" for a week.
+export function viewTitle(view: PlannerView, anchor: string): string {
+  if (view === "month") return format(parseISO(anchor), "MMMM yyyy");
+  const days = visibleDays("week", anchor);
+  const from = parseISO(days[0]!);
+  const to = parseISO(days[6]!);
+  if (from.getMonth() === to.getMonth()) return `${format(from, "MMM d")} – ${format(to, "d, yyyy")}`;
+  if (from.getFullYear() === to.getFullYear()) return `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`;
+  return `${format(from, "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
+}
+
+// Times are always shown as "9:00 AM" (owner, Dec 16), whatever the computer's
+// 12- or 24-hour setting.
+export function timeText(time: string | null): string {
+  if (!time) return "";
+  const [h, m] = time.split(":").map(Number);
+  const hour = ((h! + 11) % 12) + 1;
+  return `${hour}:${String(m).padStart(2, "0")} ${h! < 12 ? "AM" : "PM"}`;
+}
+
+// A field's value as text (for the calendar and lists).
+export function valueText(value: FieldValue | undefined): string {
+  if (value === undefined) return "";
+  return Array.isArray(value) ? value.join(", ") : value;
+}
+
+export const isEmptyValue = (value: FieldValue | undefined) =>
+  value === undefined || (Array.isArray(value) ? value.length === 0 : value.trim() === "");
+
+export const STATUS_LABELS: Record<PostStatus, string> = {
+  idea: "Idea",
+  placeholder: "Placeholder",
+  planned: "Planned",
+  scheduled: "Scheduled",
+  published: "Published",
+  cancelled: "Cancelled",
+};
+
+// A post that still needs something before it goes out (owner, Dec 16): not
+// yet scheduled, or its artwork isn't ready.
+export const needsScheduling = (p: PlannerPost) => p.status === "planned" || p.status === "placeholder";
+// The artwork is ready (owner, Dec 16): the linked design request is
+// Completed, or the template design is marked Ready. Filing a request or
+// choosing Use template isn't enough.
+export const artworkReady = (p: PlannerPost) =>
+  p.design_template ? p.template_status === "ready" : p.design?.status === "completed";
+
+// Whether a holiday / awareness day falls on this day ("yyyy-MM-dd").
+export function dateMatches(x: SocialDate, d: string): boolean {
+  const y = Number(d.slice(0, 4));
+  const m = Number(d.slice(5, 7));
+  const dd = Number(d.slice(8, 10));
+  if (x.year !== null && x.year !== y) return false;
+  if (x.month !== m) return false;
+  if (x.rule === "date") return x.day === dd;
+  const weekday = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+  if (weekday !== x.weekday) return false;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return x.nth === -1 ? dd + 7 > daysInMonth : Math.ceil(dd / 7) === x.nth;
+}
+
+// Which holidays / awareness days fall on these days.
+export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {
+  const out = new Map<string, SocialDate[]>();
+  for (const d of days) {
+    const list = dates.filter((x) => dateMatches(x, d));
+    if (list.length) out.set(d, list);
+  }
+  return out;
+}
+
+const NTH = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", [-1]: "Last" } as Record<number, string>;
+export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+// "Jun 12", "2nd Sunday of May", plus the year for a one-off.
+export function dateRuleText(x: SocialDate): string {
+  const when =
+    x.rule === "date"
+      ? `${MONTH_NAMES[x.month - 1]!.slice(0, 3)} ${x.day}`
+      : `${NTH[x.nth ?? 1]} ${WEEKDAY_NAMES[x.weekday ?? 0]} of ${MONTH_NAMES[x.month - 1]}`;
+  return x.year ? `${when}, ${x.year} only` : `${when}, every year`;
+}
+
+// Colours offered for campaign (dropdown) options.
+export const OPTION_COLORS = [
+  "#ef4444",
+  "#f97316",
+  "#eab308",
+  "#22c55e",
+  "#14b8a6",
+  "#0ea5e9",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#64748b",
+];
+
+// The field whose colour shows as the bullet on the calendar.
+export const COLOR_FIELD = "campaign";
+
+// Fields shown on the calendar tiles (owner, Dec 16): their names, response
+// types and visibility are fixed; their options stay editable.
+export const TILE_FIELDS = ["campaign", "asset_type", "platforms"] as const;
+export const isTileField = (key: string) => (TILE_FIELDS as readonly string[]).includes(key);
+
+export const PLANNER_FIELD_COLUMNS =
+  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, allow_na, option_help, required, active, sort_order";
+
+export function toPlannerField(f: {
+  id: string;
+  key: string;
+  label: string;
+  help_text: string | null;
+  field_type: string;
+  options: unknown;
+  option_colors: unknown;
+  allow_other: boolean;
+  depends_on: string | null;
+  option_parents: unknown;
+  allow_na: boolean;
+  option_help: unknown;
+  required: boolean;
+  active: boolean;
+  sort_order: number;
+}): PlannerField {
+  const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {});
+  return {
+    ...f,
+    field_type: f.field_type as PlannerFieldType,
+    options: Array.isArray(f.options) ? f.options.map(String) : [],
+    option_colors: obj(f.option_colors),
+    option_parents: obj(f.option_parents),
+    option_help: obj(f.option_help),
+  };
+}
