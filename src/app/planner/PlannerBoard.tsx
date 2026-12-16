@@ -3,6 +3,7 @@
 import { format, parseISO } from "date-fns";
 import {
   AlarmClockIcon,
+  CalendarCheckIcon,
   CalendarClockIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -35,7 +36,9 @@ import { formatDateTime } from "@/lib/dates";
 import { addDays, startOfWeek } from "date-fns";
 import {
   COLOR_FIELD,
+  dateColor,
   datesOn,
+  EVENT_TYPE_LABELS,
   hasDesign,
   needsScheduling,
   type PlannerField,
@@ -146,7 +149,7 @@ export function PlannerBoard({
   const [dropMinute, setDropMinute] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
-  const [marking, setMarking] = useState<string | null>(null);
+  const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
   const [themeText, setThemeText] = useState(theme);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -448,11 +451,18 @@ export function PlannerBoard({
         onKeyDown={(e) => e.key === "Enter" && setEditingDate(x)}
         title={`${x.title}${x.note ? ` (${x.note})` : ""}: click to edit`}
         className="flex w-full cursor-pointer items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
-        style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
+        style={{ borderLeftColor: dateColor(x), backgroundColor: `${dateColor(x)}1f` }}
       >
-        <SparklesIcon className="size-3 shrink-0" />
+        {x.event_type ? (
+          <CalendarCheckIcon className="size-3 shrink-0" />
+        ) : (
+          <SparklesIcon className="size-3 shrink-0" />
+        )}
         <span className="min-w-0">
           <span className="block truncate">{x.title}</span>
+          {x.event_type && (
+            <span className="block truncate font-normal text-muted-foreground">{EVENT_TYPE_LABELS[x.event_type]}</span>
+          )}
           {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
         </span>
       </div>
@@ -943,19 +953,39 @@ export function PlannerBoard({
               role="menuitem"
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
               onClick={() => {
-                setMarking(blankMenu.date);
+                setMarking({ date: blankMenu.date, kind: "holiday" });
                 setBlankMenu(null);
               }}
             >
               <SparklesIcon className="size-4" />
               Mark as holiday
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+              onClick={() => {
+                setMarking({ date: blankMenu.date, kind: "event" });
+                setBlankMenu(null);
+              }}
+            >
+              <CalendarCheckIcon className="size-4" />
+              Add event
+            </button>
           </div>
         </>
       )}
 
       {editingDate && <DateDialog date={editingDate} categories={categories} onClose={() => setEditingDate(null)} />}
-      {marking && <DateDialog date={null} categories={categories} preset={marking} onClose={() => setMarking(null)} />}
+      {marking && (
+        <DateDialog
+          date={null}
+          categories={categories}
+          preset={marking.date}
+          kind={marking.kind}
+          onClose={() => setMarking(null)}
+        />
+      )}
 
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
