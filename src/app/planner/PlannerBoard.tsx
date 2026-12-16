@@ -3,6 +3,7 @@
 import { format, parseISO } from "date-fns";
 import {
   MinusIcon,
+  RotateCcwIcon,
   AlarmClockIcon,
   CalendarCheckIcon,
   CalendarClockIcon,
@@ -615,6 +616,18 @@ export function PlannerBoard({
             >
               <PlusIcon />
             </Button>
+            {zoomFactor !== 1 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 border-l text-xs"
+                onClick={() => changeZoom(0)}
+                title="Back to 100%"
+              >
+                <RotateCcwIcon />
+                100%
+              </Button>
+            )}
           </div>
           <Button onClick={() => setEditing({ post: null, date: today })}>
             <PlusIcon />
