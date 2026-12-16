@@ -41,8 +41,8 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
           <div className="space-y-1.5">
             <CardTitle>Holidays and awareness days</CardTitle>
             <CardDescription>
-              Holidays and special days, every year or one year only. Click one on the calendar to start a post for it.
-              Greyed-out dates are shaded on the calendar; posts can still be added there.
+              Holidays and special days, every year or one year only. Greyed-out dates are shaded on the calendar; posts
+              can still be added there.
             </CardDescription>
           </div>
           <Button onClick={() => setEditing("new")}>
