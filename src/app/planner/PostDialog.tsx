@@ -229,7 +229,6 @@ export function PostDialog({
       }
       toast.success(post ? "Post saved" : isIdea ? "Idea added" : "Post added");
       onClose();
-      router.refresh();
     });
   }
 
@@ -273,7 +272,6 @@ export function PostDialog({
       }
       toast.success(success);
       onClose();
-      router.refresh();
     });
   }
 
