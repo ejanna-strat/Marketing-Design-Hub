@@ -428,12 +428,13 @@ export function PlannerBoard({
     (datesByDay.get(d) ?? [])
       .filter((x) => x.on_calendar)
       .map((x) => (
-        <button
+        // A label only (owner, Dec 16: clicking it opened a post form, which was
+        // confusing). data-chip keeps a click on it from opening the day menu.
+        <div
           key={x.id}
-          type="button"
-          onClick={() => setEditing({ post: null, date: d, time: null, title: x.title })}
-          title={`${x.title}: click to prepare a post${x.note ? ` (${x.note})` : ""}`}
-          className="flex w-full items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
+          data-chip
+          title={`${x.title}${x.note ? ` (${x.note})` : ""}`}
+          className="flex w-full cursor-default items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
           style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
         >
           <SparklesIcon className="size-3 shrink-0" />
@@ -441,7 +442,7 @@ export function PlannerBoard({
             <span className="block truncate">{x.title}</span>
             <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>
           </span>
-        </button>
+        </div>
       ));
 
   // ‹ before Monday and › after Sunday (owner, Dec 16).
