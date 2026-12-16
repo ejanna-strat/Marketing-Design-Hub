@@ -306,10 +306,26 @@ export function DateDialog({
     note,
   });
   const select = "h-9 w-full rounded-md border bg-transparent px-3 text-sm";
+  // Like posts (owner, Dec 16): a click outside or Escape asks first; Save
+  // lights up only after a change.
+  const [initial] = useState(() => JSON.stringify(input()));
+  const dirty = JSON.stringify(input()) !== initial;
+  const [leaving, setLeaving] = useState(false);
+  const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+    <Dialog open onOpenChange={(o) => !o && requestClose()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-md"
+        onPointerDownOutside={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+        onEscapeKeyDown={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {isEvent
@@ -583,11 +599,11 @@ export function DateDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={requestClose}>
               Cancel
             </Button>
             <Button
-              disabled={pending || !title.trim() || (isEvent ? !eventDate : !categoryId)}
+              disabled={pending || !dirty || !title.trim() || (isEvent ? !eventDate : !categoryId)}
               onClick={() => run(() => saveDate(input()), "Saved")}
             >
               Save
@@ -595,6 +611,24 @@ export function DateDialog({
           </div>
         </DialogFooter>
       </DialogContent>
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{dirty ? "Leave without saving?" : "Close this?"}</DialogTitle>
+            <DialogDescription>
+              {dirty ? "Your changes haven't been saved." : "You haven't changed anything."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLeaving(false)}>
+              Continue editing
+            </Button>
+            <Button variant="destructive" onClick={onClose}>
+              Leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
