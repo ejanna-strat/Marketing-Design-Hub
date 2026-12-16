@@ -11,6 +11,7 @@ import {
   type PlannerField,
   toPlannerField,
 } from "@/lib/planner";
+import { outputLinks } from "@/lib/links";
 import { createClient } from "@/lib/supabase/server";
 
 // Social Media Planner (owner, Dec 16): the Marketing team adds, edits, moves
@@ -29,11 +30,15 @@ const refresh = () => revalidatePath("/planner", "layout");
 const postInput = z.object({
   id: z.uuid().optional(),
   title: z.string(),
-  status: z.enum(["idea", "placeholder", "planned", "published"]),
+  status: z.enum(["idea", "placeholder", "planned", "scheduled", "published"]),
   publish_date: z.string().nullable(),
   publish_time: z.string().nullable(),
   content_finalized: z.boolean(),
   published_links: z.array(z.string()),
+  // One design request per post, or a template the team uses themselves.
+  design_request_id: z.uuid().nullable(),
+  design_template: z.boolean(),
+  design_links: z.array(z.string()),
   fields: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
 });
 export type PostInput = z.infer<typeof postInput>;
@@ -81,6 +86,10 @@ export async function savePost(input: PostInput): Promise<Result> {
   if (links.length > 10) return { ok: false, error: "Please add up to 10 post links." };
   const badLink = links.find((l) => !URL_RE.test(l) || l.length > 500);
   if (badLink) return { ok: false, error: "Each post link must start with http:// or https://." };
+  const designLinks = p.design_template ? p.design_links.map((l) => l.trim()).filter(Boolean) : [];
+  if (designLinks.length > 5) return { ok: false, error: "Please add up to 5 design links." };
+  if (designLinks.some((l) => !URL_RE.test(l) || l.length > 500))
+    return { ok: false, error: "Each design link must start with http:// or https://." };
 
   const supabase = await createClient();
   const fields = await activeFields(supabase);
@@ -108,8 +117,11 @@ export async function savePost(input: PostInput): Promise<Result> {
     status: p.status,
     publish_date: isIdea ? null : p.publish_date,
     publish_time: p.publish_time || null,
-    content_finalized: p.content_finalized,
+    content_finalized: p.content_finalized || !!p.design_request_id,
     published_links: p.status === "published" ? links : [],
+    design_request_id: p.design_template ? null : p.design_request_id,
+    design_template: p.design_template,
+    design_links: designLinks,
     fields: values,
   };
   const { data, error } = p.id
@@ -121,6 +133,7 @@ export async function savePost(input: PostInput): Promise<Result> {
         .single();
   if (error) {
     console.error("savePost failed", error);
+    if (error.code === "23505") return { ok: false, error: "That design request is already linked to another post." };
     return { ok: false, error: "We couldn't save the post. Please try again." };
   }
   refresh();
@@ -153,17 +166,16 @@ export async function movePost(id: string, date: string | null, time?: string | 
   return { ok: true };
 }
 
-// The tick on the calendar (owner, Dec 16): published or back to planned.
-export async function setPublished(id: string, published: boolean): Promise<Result> {
+// The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
+// scheduling tool), then Published; unticking steps back.
+export async function setQuickStatus(id: string, status: "planned" | "scheduled" | "published"): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  if (!z.uuid().safeParse(id).success || !["planned", "scheduled", "published"].includes(status))
+    return { ok: false, error: "Post not found." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
-  if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be published." };
-  const { error } = await supabase
-    .from("social_posts")
-    .update({ status: published ? "published" : "planned" })
-    .eq("id", id);
+  if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
+  const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
   refresh();
   return { ok: true };
@@ -182,30 +194,63 @@ export async function deletePost(id: string): Promise<Result> {
   return { ok: true };
 }
 
-// Link a design request filed earlier, by its Request ID (one per post).
-export async function linkRequest(postId: string, code: string): Promise<Result> {
+// Finds a design request filed earlier by its Request ID, to link it to a
+// post (saved with the post, owner Dec 16). One request per post.
+export async function lookupRequest(
+  code: string,
+  postId: string | null,
+): Promise<
+  | {
+      ok: true;
+      id: string;
+      design: { code: string; title: string; status: string; links: { label: string; url: string }[] };
+    }
+  | { ok: false; error: string }
+> {
   await requireStaff();
-  if (!z.uuid().safeParse(postId).success) return { ok: false, error: "Post not found." };
   const clean = code.trim().toUpperCase();
   if (!/^MDR-\d{2}-\d{4}$/.test(clean)) return { ok: false, error: "Please enter a Request ID like MDR-26-0001." };
   const supabase = await createClient();
-  const { data: request } = await supabase.from("requests").select("id").eq("request_code", clean).maybeSingle();
+  const { data: request } = await supabase
+    .from("requests")
+    .select(
+      "id, request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3",
+    )
+    .eq("request_code", clean)
+    .maybeSingle();
   if (!request) return { ok: false, error: `${clean} wasn't found.` };
-  const { error } = await supabase.from("social_posts").update({ design_request_id: request.id }).eq("id", postId);
-  if (error) {
-    if (error.code === "23505") return { ok: false, error: `${clean} is already linked to another post.` };
-    return { ok: false, error: "We couldn't link the request. Please try again." };
-  }
-  refresh();
-  return { ok: true };
+  const { data: other } = await supabase
+    .from("social_posts")
+    .select("id, title")
+    .eq("design_request_id", request.id)
+    .maybeSingle();
+  if (other && other.id !== postId) return { ok: false, error: `${clean} is already linked to "${other.title}".` };
+  return {
+    ok: true,
+    id: request.id,
+    design: {
+      code: request.request_code,
+      title: request.title,
+      status: request.status,
+      links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
+    },
+  };
 }
 
-export async function unlinkRequest(postId: string): Promise<Result> {
+// The month's theme above the calendar (owner, Dec 16). Empty clears it.
+export async function saveTheme(month: string, theme: string): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(postId).success) return { ok: false, error: "Post not found." };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "We couldn't save the theme." };
+  const text = theme.trim();
+  if (text.length > 500) return { ok: false, error: "Please keep the theme under 500 characters." };
   const supabase = await createClient();
-  const { error } = await supabase.from("social_posts").update({ design_request_id: null }).eq("id", postId);
-  if (error) return { ok: false, error: "We couldn't unlink the request. Please try again." };
+  const { error } = text
+    ? await supabase.from("social_month_themes").upsert({ month, theme: text, updated_at: new Date().toISOString() })
+    : await supabase.from("social_month_themes").delete().eq("month", month);
+  if (error) {
+    console.error("saveTheme failed", error);
+    return { ok: false, error: "We couldn't save the theme. Please try again." };
+  }
   refresh();
   return { ok: true };
 }
@@ -311,7 +356,7 @@ export async function reorderFields(ids: string[]): Promise<Result> {
 const dateInput = z.object({
   id: z.uuid().optional(),
   title: z.string(),
-  kind: z.enum(["holiday", "awareness"]),
+  category_id: z.uuid(),
   month: z.number().int().min(1).max(12),
   day: z.number().int().min(1).max(31),
   on_calendar: z.boolean(),
@@ -337,7 +382,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
   const supabase = await createClient();
   const row = {
     title,
-    kind: d.kind,
+    category_id: d.category_id,
     month: d.month,
     day: d.day,
     on_calendar: d.on_calendar,
@@ -386,4 +431,55 @@ export async function loadActivity(postId: string): Promise<ActivityEntry[]> {
     at: a.created_at,
     actor: a.actor?.full_name ?? null,
   }));
+}
+
+// Settings: date categories (Holiday, Awareness day, Birthday, ...) -------------
+
+export async function saveCategory(input: { id?: string; name: string; color: string }): Promise<Result> {
+  await requireStaff();
+  const name = input.name.trim();
+  if (!name || name.length > 60) return { ok: false, error: "Please give the category a name (up to 60 characters)." };
+  if (!OPTION_COLORS.includes(input.color)) return { ok: false, error: "Please pick a colour." };
+  if (input.id && !z.uuid().safeParse(input.id).success) return { ok: false, error: "Category not found." };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase.from("social_date_categories").update({ name, color: input.color }).eq("id", input.id)
+    : await supabase.from("social_date_categories").insert({ name, color: input.color, sort_order: Date.now() % 1e9 });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `There's already a category called ${name}.` };
+    return { ok: false, error: "We couldn't save the category. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteCategory(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Category not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_date_categories").delete().eq("id", id);
+  if (error) {
+    if (error.code === "23503")
+      return { ok: false, error: "Some dates use this category. Move them to another first." };
+    return { ok: false, error: "We couldn't delete the category. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Settings: who gets which reminder emails (owner, Dec 16). Topics can grow.
+export async function setSubscription(userId: string, topic: "planner_reminders", on: boolean): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(userId).success || topic !== "planner_reminders")
+    return { ok: false, error: "We couldn't save that." };
+  const supabase = await createClient();
+  const { error } = on
+    ? await supabase.from("notification_subscriptions").upsert({ user_id: userId, topic })
+    : await supabase.from("notification_subscriptions").delete().eq("user_id", userId).eq("topic", topic);
+  if (error) {
+    console.error("setSubscription failed", error);
+    return { ok: false, error: "We couldn't save that. Please try again." };
+  }
+  refresh();
+  return { ok: true };
 }

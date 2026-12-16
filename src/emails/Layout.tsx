@@ -49,6 +49,7 @@ export function EmailLayout({
   button,
   secondaryButton,
   footer,
+  hub,
 }: {
   preview: string;
   label: string;
@@ -61,8 +62,12 @@ export function EmailLayout({
   button: EmailButton;
   secondaryButton?: EmailButton;
   footer: string;
+  // Another space in the Marketing Support Hub (e.g. the Social Media Planner,
+  // Dec 16) instead of Creative Hub: its name, and no Creative Hub icon.
+  hub?: string;
 }) {
   const tag = status ? statusEmailColors(status) : null;
+  const hubName = hub ?? theme.appName;
   return (
     <Html lang="en">
       <Head />
@@ -90,7 +95,7 @@ export function EmailLayout({
                   <td style={{ verticalAlign: "middle", fontSize: 12, lineHeight: "18px", color: "#55627a" }}>
                     {theme.suiteName}
                     <span style={{ color: "#8a96ab", padding: "0 8px" }}>›</span>
-                    <span style={{ color: theme.brandInk, fontWeight: 600 }}>{theme.appName}</span>
+                    <span style={{ color: theme.brandInk, fontWeight: 600 }}>{hubName}</span>
                   </td>
                 </tr>
               </tbody>
@@ -98,14 +103,16 @@ export function EmailLayout({
             <table cellPadding={0} cellSpacing={0} role="presentation" align="center" style={{ margin: "0 auto" }}>
               <tbody>
                 <tr>
-                  <td style={{ verticalAlign: "middle", paddingRight: 8 }}>
-                    <Img src={hubIconUrl()} width="30" height="30" alt="" style={{ display: "block" }} />
-                  </td>
+                  {!hub && (
+                    <td style={{ verticalAlign: "middle", paddingRight: 8 }}>
+                      <Img src={hubIconUrl()} width="30" height="30" alt="" style={{ display: "block" }} />
+                    </td>
+                  )}
                   <td style={{ verticalAlign: "middle" }}>
                     <Text
                       style={{ margin: 0, fontSize: 26, lineHeight: "32px", fontWeight: 800, color: theme.brandInk }}
                     >
-                      {theme.appName}
+                      {hubName}
                     </Text>
                   </td>
                 </tr>
@@ -181,10 +188,10 @@ export function EmailLayout({
           <Hr style={{ borderColor: "#e6ecf5", margin: 0 }} />
           <Section style={{ padding: "16px 32px 22px", textAlign: "center" }}>
             <Text style={{ margin: "0 0 8px", fontSize: 12, color: "#55627a" }}>
-              {footer} <strong style={{ color: theme.brandInk }}>{theme.appName}</strong>.
+              {footer} <strong style={{ color: theme.brandInk }}>{hubName}</strong>.
             </Text>
             <Text style={{ margin: 0, fontSize: 11, color: "#8a96ab" }}>
-              {theme.suiteName} · {theme.appName} | {theme.company} · Automated notification | For internal use only
+              {theme.suiteName} · {hubName} | {theme.company} · Automated notification | For internal use only
             </Text>
           </Section>
         </Container>

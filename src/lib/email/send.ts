@@ -22,7 +22,8 @@ export async function sendEmail({
   onceOnly = true,
 }: {
   key: string;
-  requestId: string;
+  // null for emails about no single request (e.g. planner reminders).
+  requestId: string | null;
   to: string[];
   subject: string;
   email: React.ReactElement;
@@ -59,7 +60,8 @@ export async function sendEmail({
 
     const testMode = process.env.EMAIL_TEST_MODE !== "false";
     const testRecipient = process.env.EMAIL_TEST_RECIPIENT;
-    if (testMode && !testRecipient) return await finish("failed", "EMAIL_TEST_MODE is on but EMAIL_TEST_RECIPIENT is not set");
+    if (testMode && !testRecipient)
+      return await finish("failed", "EMAIL_TEST_MODE is on but EMAIL_TEST_RECIPIENT is not set");
 
     const { error } = await new Resend(apiKey).emails.send({
       from: process.env.EMAIL_FROM || "Marketing Support Hub <onboarding@resend.dev>",

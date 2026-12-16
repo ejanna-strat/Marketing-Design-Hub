@@ -1,3 +1,4 @@
+import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { todayInManila } from "@/lib/dates";
 import { type FieldValue, type PlannerView, visibleDays } from "@/lib/planner";
 import { loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
@@ -18,8 +19,20 @@ export default async function PlannerPage({
   const anchor = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const days = visibleDays(view, anchor);
 
+  // This week and next week, for the Reminders panel.
+  const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
+  const nextWeekEnd = format(addDays(weekStart, 13), "yyyy-MM-dd");
+
   const supabase = await createClient();
-  const [{ data: onCalendar, error }, { data: ideas }, fields, dates, { data: allValues }] = await Promise.all([
+  const [
+    { data: onCalendar, error },
+    { data: ideas },
+    fields,
+    dates,
+    { data: allValues },
+    { data: themeRow },
+    { data: upcoming },
+  ] = await Promise.all([
     supabase
       .from("social_posts")
       .select(POST_COLUMNS)
@@ -30,6 +43,8 @@ export default async function PlannerPage({
     loadDates(supabase),
     // Values used before, suggested in "suggest" fields.
     supabase.from("social_posts").select("fields").order("updated_at", { ascending: false }).limit(2000),
+    supabase.from("social_month_themes").select("theme").eq("month", anchor.slice(0, 7)).maybeSingle(),
+    supabase.from("social_posts").select(POST_COLUMNS).gte("publish_date", today).lte("publish_date", nextWeekEnd),
   ]);
   if (error) throw new Error(error.message);
 
@@ -55,6 +70,8 @@ export default async function PlannerPage({
       fields={fields}
       dates={dates}
       suggestions={suggestions}
+      theme={themeRow?.theme ?? ""}
+      upcoming={(upcoming ?? []).map(toPost)}
       filed={sp.filed && /^MDR-\d{2}-\d{4}$/.test(sp.filed) ? sp.filed : null}
     />
   );
