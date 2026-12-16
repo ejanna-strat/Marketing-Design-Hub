@@ -477,6 +477,7 @@ const dateInput = z.object({
   start_time: z.string().nullable(),
   end_time: z.string().nullable(),
   location: z.string(),
+  tentative: z.boolean(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -535,6 +536,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
     start_time: d.event_type ? d.start_time || null : null,
     end_time: d.event_type ? d.end_time || null : null,
     location: d.event_type ? d.location.trim() || null : null,
+    tentative: d.event_type ? d.tentative : false,
     note: d.note.trim() || null,
   };
   const { error } = d.id
@@ -670,6 +672,30 @@ export async function deleteIdeas(ids: string[]): Promise<Result> {
   if (error) {
     console.error("deleteIdeas failed", error);
     return { ok: false, error: "We couldn't delete the ideas. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Drag an event to another day (owner, Dec 17), after the calendar's confirm.
+export async function moveEvent(id: string, date: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success || !DATE.test(date)) return { ok: false, error: "We couldn't move the event." };
+  const supabase = await createClient();
+  const { data: event } = await supabase.from("social_dates").select("event_type").eq("id", id).maybeSingle();
+  if (!event?.event_type) return { ok: false, error: "Only events can be moved." };
+  const { error } = await supabase
+    .from("social_dates")
+    .update({
+      rule: "date",
+      year: Number(date.slice(0, 4)),
+      month: Number(date.slice(5, 7)),
+      day: Number(date.slice(8, 10)),
+    })
+    .eq("id", id);
+  if (error) {
+    console.error("moveEvent failed", error);
+    return { ok: false, error: "We couldn't move the event. Please try again." };
   }
   refresh();
   return { ok: true };

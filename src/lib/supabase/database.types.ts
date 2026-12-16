@@ -991,6 +991,7 @@ export type Database = {
           start_time: string | null;
           end_time: string | null;
           location: string | null;
+          tentative: boolean;
           month: number;
           day: number | null;
           rule: string;
@@ -1011,6 +1012,7 @@ export type Database = {
           start_time: string | null;
           end_time: string | null;
           location: string | null;
+          tentative?: boolean;
           month: number;
           day: number | null;
           rule: string;
@@ -1031,6 +1033,7 @@ export type Database = {
           start_time?: string | null;
           end_time?: string | null;
           location?: string | null;
+          tentative?: boolean;
           month?: number;
           day?: number | null;
           rule?: string;
