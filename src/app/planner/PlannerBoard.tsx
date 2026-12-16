@@ -482,7 +482,15 @@ export function PlannerBoard({
         <span className="min-w-0">
           <span className="block truncate">{x.title}</span>
           {x.event_type && (
-            <span className="block truncate font-normal text-muted-foreground">{EVENT_TYPE_LABELS[x.event_type]}</span>
+            <span className="block truncate font-normal text-muted-foreground">
+              {[
+                EVENT_TYPE_LABELS[x.event_type],
+                x.start_time && `${timeText(x.start_time)}${x.end_time ? `–${timeText(x.end_time)}` : ""}`,
+                x.location,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           )}
           {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
         </span>
