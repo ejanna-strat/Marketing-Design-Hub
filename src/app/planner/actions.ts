@@ -8,6 +8,8 @@ import {
   isEmptyValue,
   OPTION_COLORS,
   PLANNER_FIELD_COLUMNS,
+  OTHER_PREFIX,
+  optionsFor,
   type PlannerField,
   toPlannerField,
 } from "@/lib/planner";
@@ -39,6 +41,7 @@ const postInput = z.object({
   design_request_id: z.uuid().nullable(),
   design_template: z.boolean(),
   design_links: z.array(z.string()),
+  template_status: z.enum(["not_started", "for_review", "ready"]).nullable(),
   fields: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
 });
 export type PostInput = z.infer<typeof postInput>;
@@ -50,22 +53,34 @@ async function activeFields(supabase: Supabase): Promise<PlannerField[]> {
 }
 
 // Cleans one field's value; returns an error message or the value to save.
+// An allowed option, or "Other: ___" when the field allows it.
+function okOption(field: PlannerField, v: string) {
+  if (field.options.includes(v)) return true;
+  return field.allow_other && v.startsWith(OTHER_PREFIX) && v.slice(OTHER_PREFIX.length).trim().length > 0;
+}
+
 function cleanValue(field: PlannerField, raw: FieldValue | undefined): { error: string } | { value?: FieldValue } {
   if (raw === undefined) return {};
   if (field.field_type === "multi_select") {
-    const list = (Array.isArray(raw) ? raw : [raw]).map((v) => v.trim()).filter(Boolean);
-    const unknown = list.find((v) => !field.options.includes(v));
+    const list = (Array.isArray(raw) ? raw : [raw]).map((v) => v.trim()).filter((v) => v && v !== OTHER_PREFIX.trim());
+    if (list.some((v) => v.length > 200)) return { error: `Please keep answers for ${field.label} short.` };
+    const unknown = list.find((v) => !okOption(field, v));
     if (unknown) return { error: `"${unknown}" isn't an option for ${field.label}.` };
     return { value: [...new Set(list)] };
   }
   const text = (Array.isArray(raw) ? raw.join(", ") : raw).trim();
-  if (!text) return { value: "" };
+  // "Other:" with nothing typed counts as no answer.
+  if (!text || text === OTHER_PREFIX.trim()) return { value: "" };
   const max = field.field_type === "long_text" ? 5000 : 500;
   if (text.length > max) return { error: `${field.label} is too long (up to ${max.toLocaleString()} characters).` };
   if (field.field_type === "url" && !URL_RE.test(text))
     return { error: `${field.label} must be a link starting with http:// or https://.` };
-  if (field.field_type === "select" && !field.options.includes(text))
-    return { error: `Please pick one of the options for ${field.label}.` };
+  if (field.field_type === "select" && !okOption(field, text))
+    return {
+      error: text.startsWith(OTHER_PREFIX)
+        ? `Please type your answer for ${field.label} (Other).`
+        : `Please pick one of the options for ${field.label}.`,
+    };
   return { value: text };
 }
 
@@ -111,6 +126,17 @@ export async function savePost(input: PostInput): Promise<Result> {
     if (!isIdea && field.required && isEmptyValue(values[field.key]))
       return { ok: false, error: `Please fill in ${field.label}.` };
   }
+  // Connected fields: an answer must sit under the parent's answer.
+  for (const field of fields.filter((f) => f.depends_on)) {
+    const v = values[field.key];
+    if (v === undefined) continue;
+    const allowed = optionsFor(field, values[field.depends_on!]);
+    const list = Array.isArray(v) ? v : [v];
+    if (list.some((x) => !x.startsWith(OTHER_PREFIX) && !allowed.includes(x))) {
+      const parent = fields.find((f) => f.key === field.depends_on)?.label ?? "the field it depends on";
+      return { ok: false, error: `${field.label} doesn't match the ${parent} chosen. Please pick again.` };
+    }
+  }
 
   const row = {
     title,
@@ -122,6 +148,7 @@ export async function savePost(input: PostInput): Promise<Result> {
     design_request_id: p.design_template ? null : p.design_request_id,
     design_template: p.design_template,
     design_links: designLinks,
+    template_status: p.design_template ? (p.template_status ?? "not_started") : null,
     fields: values,
   };
   const { data, error } = p.id
@@ -264,6 +291,9 @@ const fieldInput = z.object({
   field_type: z.enum(["text", "long_text", "url", "suggest", "select", "multi_select"]),
   options: z.array(z.string()),
   option_colors: z.record(z.string(), z.string()),
+  allow_other: z.boolean(),
+  depends_on: z.string().nullable(),
+  option_parents: z.record(z.string(), z.string()),
   required: z.boolean(),
   active: z.boolean(),
 });
@@ -299,6 +329,11 @@ export async function saveField(input: FieldInput): Promise<Result> {
   if (f.field_type === "select")
     for (const o of options) if (OPTION_COLORS.includes(f.option_colors[o] ?? "")) colors[o] = f.option_colors[o]!;
 
+  const choice = f.field_type === "select" || f.field_type === "multi_select";
+  const dependsOn = choice && f.depends_on ? f.depends_on : null;
+  const parents: Record<string, string> = {};
+  if (dependsOn) for (const o of options) if (f.option_parents[o]) parents[o] = f.option_parents[o]!;
+
   const supabase = await createClient();
   const row = {
     label,
@@ -306,6 +341,9 @@ export async function saveField(input: FieldInput): Promise<Result> {
     field_type: f.field_type,
     options,
     option_colors: colors,
+    allow_other: choice && f.allow_other,
+    depends_on: dependsOn,
+    option_parents: parents,
     required: f.required,
     active: f.active,
   };
@@ -378,7 +416,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
   if (check.getUTCMonth() !== d.month - 1) return { ok: false, error: "That day doesn't exist in that month." };
   if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
   if (!d.on_calendar && !d.blocked)
-    return { ok: false, error: "Please tick Show on the calendar, Block the date, or both." };
+    return { ok: false, error: "Please tick Show on the calendar, Grey out the date, or both." };
   const supabase = await createClient();
   const row = {
     title,

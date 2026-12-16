@@ -39,7 +39,7 @@ const MONTHS = [
 
 // Holidays and awareness days (owner, Dec 16): every year on the same day,
 // shown on the calendar (with an optional release time) and / or blocked
-// (shaded; the planner asks before plotting there).
+// (shaded only; posts can still be added, owner Dec 16).
 export function DatesEditor({ dates, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
   const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
   return (
@@ -49,8 +49,8 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
           <div className="space-y-1.5">
             <CardTitle>Holidays and awareness days</CardTitle>
             <CardDescription>
-              These repeat every year. Click one on the calendar to start a post for it. Blocked dates are shaded, and
-              the planner asks before a post is plotted there.
+              These repeat every year. Click one on the calendar to start a post for it. Greyed-out dates are shaded on
+              the calendar; posts can still be added there.
             </CardDescription>
           </div>
           <Button onClick={() => setEditing("new")}>
@@ -83,7 +83,7 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
                       )}
                       {d.blocked && (
                         <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-300">
-                          <BanIcon className="size-3" /> Blocked
+                          <BanIcon className="size-3" /> Greyed out
                         </span>
                       )}
                     </p>
@@ -360,7 +360,7 @@ function DateDialog({
           )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-            Block the date every year (no posting)
+            Grey out the date every year (posts can still be added)
           </label>
           <div className="space-y-2">
             <Label htmlFor="date-note">Note (optional)</Label>

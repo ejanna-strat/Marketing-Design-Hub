@@ -81,6 +81,8 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
                   {FIELD_TYPE_LABELS[f.field_type]}
                   {f.options.length > 0 && ` · ${f.options.length} option${f.options.length === 1 ? "" : "s"}`}
                   {f.key === COLOR_FIELD && " · colours show on the calendar"}
+                  {f.allow_other && " · allows Other"}
+                  {f.depends_on && ` · follows ${fields.find((x) => x.key === f.depends_on)?.label ?? f.depends_on}`}
                 </p>
                 {f.field_type === "select" && Object.keys(f.option_colors).length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-2">
@@ -113,6 +115,7 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
         <FieldDialog
           key={editing === "new" ? "new" : editing.id}
           field={editing === "new" ? null : editing}
+          fields={fields}
           onClose={() => setEditing(null)}
         />
       )}
@@ -122,7 +125,15 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
 
 const TYPES = Object.entries(FIELD_TYPE_LABELS) as [PlannerFieldType, string][];
 
-function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: () => void }) {
+function FieldDialog({
+  field,
+  fields,
+  onClose,
+}: {
+  field: PlannerField | null;
+  fields: PlannerField[];
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [label, setLabel] = useState(field?.label ?? "");
@@ -142,6 +153,12 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
   );
   const [colors, setColors] = useState<Record<string, string>>(field?.option_colors ?? {});
   const [required, setRequired] = useState(field?.required ?? false);
+  const [allowOther, setAllowOther] = useState(field?.allow_other ?? false);
+  // Connected fields (owner, Dec 16): options follow another dropdown.
+  const [dependsOn, setDependsOn] = useState(field?.depends_on ?? "");
+  const [parents, setParents] = useState<Record<string, string>>(field?.option_parents ?? {});
+  const parentFields = fields.filter((f) => f.field_type === "select" && f.key !== field?.key && f.active);
+  const parentField = parentFields.find((f) => f.key === dependsOn);
   const [active, setActive] = useState(field?.active ?? true);
   const hasOptions = type === "select" || type === "multi_select" || type === "suggest";
 
@@ -153,6 +170,9 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
       field_type: type,
       options: options.map((o) => o.text),
       option_colors: colors,
+      allow_other: allowOther,
+      depends_on: dependsOn || null,
+      option_parents: parents,
       required,
       active,
     };
@@ -199,6 +219,30 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
               ))}
             </select>
           </div>
+          {(type === "select" || type === "multi_select") && parentFields.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="field-depends">Show options based on (optional)</Label>
+              <select
+                id="field-depends"
+                value={dependsOn}
+                onChange={(e) => setDependsOn(e.target.value)}
+                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+              >
+                <option value="">— Not connected</option>
+                {parentFields.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              {parentField && (
+                <p className="text-xs text-muted-foreground">
+                  Pick which {parentField.label} each option belongs to. A post then shows only the options under the{" "}
+                  {parentField.label} chosen (&ldquo;Any&rdquo; shows it for every {parentField.label}).
+                </p>
+              )}
+            </div>
+          )}
           {hasOptions && (
             <div className="space-y-2">
               <Label>{type === "suggest" ? "Suggestions (optional)" : "Options"}</Label>
@@ -238,8 +282,31 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
                         const next = e.target.value;
                         setOptions((list) => list.map((x) => (x.id === o.id ? { ...x, text: next } : x)));
                         if (colors[o.text]) setColors(({ [o.text]: c, ...rest }) => ({ ...rest, [next]: c! }));
+                        if (parents[o.text]) setParents(({ [o.text]: pv, ...rest }) => ({ ...rest, [next]: pv! }));
                       }}
                     />
+                    {parentField && (
+                      <select
+                        aria-label={`${parentField.label} for ${o.text || "this option"}`}
+                        value={parents[o.text] ?? ""}
+                        onChange={(e) =>
+                          setParents((m) => {
+                            const next = { ...m };
+                            if (e.target.value) next[o.text] = e.target.value;
+                            else delete next[o.text];
+                            return next;
+                          })
+                        }
+                        className="h-9 w-40 shrink-0 rounded-md border bg-transparent px-2 text-sm"
+                      >
+                        <option value="">Any {parentField.label}</option>
+                        {parentField.options.map((po) => (
+                          <option key={po} value={po}>
+                            {po}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -272,6 +339,12 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
                 </Button>
               </div>
             </div>
+          )}
+          {(type === "select" || type === "multi_select") && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={allowOther} onCheckedChange={(c) => setAllowOther(c === true)} />
+              Allow &ldquo;Other: ___&rdquo; (people type their own answer)
+            </label>
           )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={required} onCheckedChange={(c) => setRequired(c === true)} />

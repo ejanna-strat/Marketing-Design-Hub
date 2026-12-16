@@ -3,7 +3,6 @@
 import { format, parseISO } from "date-fns";
 import {
   AlarmClockIcon,
-  BanIcon,
   CalendarClockIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -30,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/dates";
 import { addDays, startOfWeek } from "date-fns";
@@ -44,6 +44,7 @@ import {
   type PostStatus,
   type SocialDate,
   shiftAnchor,
+  TEMPLATE_STATUS_LABELS,
   timeText,
   valueText,
   viewTitle,
@@ -57,7 +58,7 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const HOUR_PX = 56;
 // How much time a post takes up in the By time view (for side by side).
-const CHIP_MINUTES = 50;
+const CHIP_MINUTES = 30;
 const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 // The minute under the pointer in a day column, to the nearest 5.
@@ -91,7 +92,6 @@ const CHIP: Record<PostStatus, string> = {
 };
 
 type Editing = { post: PlannerPost | null; date: string | null; time?: string | null; title?: string };
-type PendingDrop = { id: string; date: string; time?: string | null; reason: string };
 
 export function PlannerBoard({
   view,
@@ -133,9 +133,9 @@ export function PlannerBoard({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dropMinute, setDropMinute] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [themeText, setThemeText] = useState(theme);
   useEffect(() => setThemeText(theme), [theme]);
-  const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
   const [deleting, setDeleting] = useState<PlannerPost | null>(null);
   const [newIdea, setNewIdea] = useState("");
   const [, startTransition] = useTransition();
@@ -181,24 +181,14 @@ export function PlannerBoard({
   };
 
   // Drag and drop (owner, Dec 16): ideas onto a day, posts to another day or
-  // back to the ideas list. Blocked dates ask first. The screen moves first.
-  function drop(id: string, date: string | null, time?: string | null, confirmed = false) {
+  // back to the ideas list. Greyed-out holidays don't stop it (owner, Dec 16).
+  // The screen moves first.
+  function drop(id: string, date: string | null, time?: string | null) {
     setDropTarget(null);
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
     if (post.publish_date === date && (time === undefined || post.publish_time?.slice(0, 5) === time?.slice(0, 5)))
       return;
-    if (date && !confirmed && blockedOn(date).length) {
-      setPendingDrop({
-        id,
-        date,
-        time,
-        reason: blockedOn(date)
-          .map((b) => b.title)
-          .join(", "),
-      });
-      return;
-    }
     const moved: PlannerPost =
       date === null
         ? { ...post, status: "idea", publish_date: null }
@@ -237,6 +227,13 @@ export function PlannerBoard({
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData("text/plain", post.id);
       e.dataTransfer.effectAllowed = "move";
+      // Let the drop reach the times under other posts (owner, Dec 16).
+      requestAnimationFrame(() => setDragging(true));
+    },
+    onDragEnd: () => {
+      setDragging(false);
+      setDropTarget(null);
+      setDropMinute(null);
     },
   });
 
@@ -262,6 +259,7 @@ export function PlannerBoard({
           design_request_id: null,
           design_template: false,
           design_links: [],
+          template_status: null,
           fields: {},
         }),
       () => setNewIdea(title),
@@ -361,7 +359,7 @@ export function PlannerBoard({
         {detailed && valueText(p.fields.asset_type) && (
           <div className="text-[11px] text-muted-foreground">{valueText(p.fields.asset_type)}</div>
         )}
-        {(platforms.length > 0 || p.design || p.status === "placeholder") && (
+        {(platforms.length > 0 || p.design || p.design_template || p.status === "placeholder") && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <PlatformIcons names={platforms} size={14} />
             {p.status === "placeholder" && (
@@ -375,6 +373,14 @@ export function PlannerBoard({
                 title={`${p.design.code}: ${statusLabel(p.design.status)}`}
               >
                 {statusLabel(p.design.status)}
+              </span>
+            )}
+            {p.design_template && (
+              <span
+                className="rounded bg-background/80 px-1 text-[10px] font-medium text-muted-foreground ring-1 ring-border"
+                title="Design from a template"
+              >
+                Template: {TEMPLATE_STATUS_LABELS[p.template_status ?? "not_started"]}
               </span>
             )}
           </div>
@@ -403,7 +409,8 @@ export function PlannerBoard({
         </button>
       ));
 
-  const blockedClass = "bg-[repeating-linear-gradient(135deg,transparent_0_8px,rgb(239_68_68/0.08)_8px_16px)]";
+  // Greyed-out holidays (owner, Dec 16): shaded only; posts can still go there.
+  const blockedClass = "bg-[repeating-linear-gradient(135deg,transparent_0_8px,rgb(100_116_139/0.14)_8px_16px)]";
 
   return (
     <div className="space-y-4">
@@ -472,7 +479,7 @@ export function PlannerBoard({
               </span>
             ))}
             <span className="inline-flex items-center gap-1.5">
-              <span className={cn("size-3 rounded border border-red-300", blockedClass)} /> Blocked
+              <span className={cn("size-3 rounded border border-slate-300", blockedClass)} /> Greyed out
             </span>
           </div>
           <Button onClick={() => setEditing({ post: null, date: today })}>
@@ -483,12 +490,13 @@ export function PlannerBoard({
       </div>
 
       {/* The month's theme (owner, Dec 16): optional, saved when you leave the box. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor="month-theme" className="text-sm font-medium whitespace-nowrap">
+      <div className="flex flex-wrap items-start gap-2">
+        <label htmlFor="month-theme" className="pt-2 text-sm font-medium whitespace-nowrap">
           {format(parseISO(`${month}-01`), "MMMM")} theme
         </label>
-        <Input
+        <Textarea
           id="month-theme"
+          rows={Math.min(6, Math.max(1, themeText.split("\n").length))}
           value={themeText}
           maxLength={500}
           onChange={(e) => setThemeText(e.target.value)}
@@ -499,10 +507,7 @@ export function PlannerBoard({
               () => setThemeText(theme),
             );
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-          className="max-w-2xl flex-1"
+          className="min-h-9 max-w-2xl flex-1 resize-y py-1.5"
         />
       </div>
 
@@ -612,7 +617,10 @@ export function PlannerBoard({
                         {timed.map(({ post, lane, of }) => (
                           <div
                             key={post.id}
-                            className="absolute overflow-hidden px-0.5"
+                            className={cn(
+                              "absolute overflow-hidden px-0.5 hover:z-20 hover:overflow-visible",
+                              dragging && "pointer-events-none opacity-60",
+                            )}
                             style={{
                               top: (minutesOf(post.publish_time!) / 60) * HOUR_PX,
                               height: CHIP_MINUTES * (HOUR_PX / 60),
@@ -675,10 +683,12 @@ export function PlannerBoard({
                         aria-hidden
                       />
                     </div>
-                    {blocked.length > 0 && (
-                      <div className="flex items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-300">
-                        <BanIcon className="size-3 shrink-0" />
-                        <span className="truncate">Blocked: {blocked.map((b) => b.title).join(", ")}</span>
+                    {blocked.filter((b) => !b.on_calendar).length > 0 && (
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {blocked
+                          .filter((b) => !b.on_calendar)
+                          .map((b) => b.title)
+                          .join(", ")}
                       </div>
                     )}
                     {dayEntries(d)}
@@ -690,7 +700,7 @@ export function PlannerBoard({
           )}
         </div>
 
-        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-20">
+        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-32">
           <Reminders today={today} posts={upcoming} open={(p) => setEditing({ post: p, date: p.publish_date })} />
           <aside
             {...dropProps("ideas", null)}
@@ -780,31 +790,6 @@ export function PlannerBoard({
           onClose={() => setEditing(null)}
         />
       )}
-
-      <Dialog open={!!pendingDrop} onOpenChange={(o) => !o && setPendingDrop(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>This date is blocked</DialogTitle>
-            <DialogDescription>
-              {pendingDrop && `${format(parseISO(pendingDrop.date), "MMM d")} is blocked (${pendingDrop.reason}).`} Plot
-              the post there anyway?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDrop(null)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                if (pendingDrop) drop(pendingDrop.id, pendingDrop.date, pendingDrop.time, true);
-                setPendingDrop(null);
-              }}
-            >
-              Plot anyway
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
