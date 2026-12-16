@@ -8,7 +8,9 @@ import {
   isEmptyValue,
   OPTION_COLORS,
   PLANNER_FIELD_COLUMNS,
+  isNA,
   isTileField,
+  NOT_APPLICABLE,
   OTHER_PREFIX,
   optionsFor,
   type PlannerField,
@@ -62,6 +64,11 @@ function okOption(field: PlannerField, v: string) {
 
 function cleanValue(field: PlannerField, raw: FieldValue | undefined): { error: string } | { value?: FieldValue } {
   if (raw === undefined) return {};
+  // "Not applicable" where the field allows it (owner, Dec 16).
+  if (isNA(raw)) {
+    if (!field.allow_na) return { error: `${field.label} can't be marked Not applicable.` };
+    return { value: NOT_APPLICABLE };
+  }
   if (field.field_type === "multi_select") {
     const list = (Array.isArray(raw) ? raw : [raw]).map((v) => v.trim()).filter((v) => v && v !== OTHER_PREFIX.trim());
     if (list.some((v) => v.length > 200)) return { error: `Please keep answers for ${field.label} short.` };
@@ -130,7 +137,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   // Connected fields: an answer must sit under the parent's answer.
   for (const field of fields.filter((f) => f.depends_on)) {
     const v = values[field.key];
-    if (v === undefined) continue;
+    if (v === undefined || isNA(v)) continue;
     const allowed = optionsFor(field, values[field.depends_on!]);
     const list = Array.isArray(v) ? v : [v];
     if (list.some((x) => !x.startsWith(OTHER_PREFIX) && !allowed.includes(x))) {
@@ -295,6 +302,11 @@ const fieldInput = z.object({
   allow_other: z.boolean(),
   depends_on: z.string().nullable(),
   option_parents: z.record(z.string(), z.string()),
+  allow_na: z.boolean(),
+  option_help: z.record(z.string(), z.string()),
+  // Options renamed in the editor (old → new), carried over to connected
+  // fields and existing posts (owner, Dec 16).
+  renames: z.record(z.string(), z.string()),
   required: z.boolean(),
   active: z.boolean(),
 });
@@ -331,6 +343,13 @@ export async function saveField(input: FieldInput): Promise<Result> {
     for (const o of options) if (OPTION_COLORS.includes(f.option_colors[o] ?? "")) colors[o] = f.option_colors[o]!;
 
   const choice = f.field_type === "select" || f.field_type === "multi_select";
+  const help_: Record<string, string> = {};
+  if (choice)
+    for (const o of options) {
+      const text = (f.option_help[o] ?? "").trim();
+      if (text.length > 300) return { ok: false, error: `Please keep the description of ${o} under 300 characters.` };
+      if (text) help_[o] = text;
+    }
   const dependsOn = choice && f.depends_on ? f.depends_on : null;
   const parents: Record<string, string> = {};
   if (dependsOn) for (const o of options) if (f.option_parents[o]) parents[o] = f.option_parents[o]!;
@@ -355,6 +374,8 @@ export async function saveField(input: FieldInput): Promise<Result> {
     allow_other: choice && f.allow_other,
     depends_on: dependsOn,
     option_parents: parents,
+    allow_na: f.allow_na,
+    option_help: help_,
     required: f.required,
     active: locked ? true : f.active,
   };
@@ -372,6 +393,14 @@ export async function saveField(input: FieldInput): Promise<Result> {
       .from("social_fields")
       .insert({ ...row, key: keyFrom(label), sort_order: (last?.sort_order ?? 0) + 10 }));
   }
+  if (!error && f.id) {
+    const renames = Object.entries(f.renames).filter(([from, to]) => from && to.trim() && from !== to.trim());
+    if (renames.length) {
+      const map = new Map(renames.map(([from, to]) => [from, to.trim()]));
+      const { data: me } = await supabase.from("social_fields").select("key").eq("id", f.id).maybeSingle();
+      if (me) await carryRenames(supabase, me.key, map);
+    }
+  }
   if (error) {
     console.error("saveField failed", error);
     return {
@@ -381,6 +410,29 @@ export async function saveField(input: FieldInput): Promise<Result> {
   }
   refresh();
   return { ok: true };
+}
+
+// A renamed option keeps its place in connected fields and in the posts that
+// already use it.
+async function carryRenames(supabase: Supabase, key: string, map: Map<string, string>) {
+  const { data: children } = await supabase.from("social_fields").select("id, option_parents").eq("depends_on", key);
+  for (const child of children ?? []) {
+    const parents = (child.option_parents ?? {}) as Record<string, string>;
+    const next = Object.fromEntries(Object.entries(parents).map(([o, p]) => [o, map.get(p) ?? p]));
+    if (JSON.stringify(next) !== JSON.stringify(parents))
+      await supabase.from("social_fields").update({ option_parents: next }).eq("id", child.id);
+  }
+  const { data: posts } = await supabase.from("social_posts").select("id, fields").not(`fields->${key}`, "is", null);
+  for (const post of posts ?? []) {
+    const fields = (post.fields ?? {}) as Record<string, FieldValue>;
+    const v = fields[key];
+    const next = Array.isArray(v) ? v.map((x) => map.get(x) ?? x) : typeof v === "string" ? (map.get(v) ?? v) : v;
+    if (JSON.stringify(next) !== JSON.stringify(v))
+      await supabase
+        .from("social_posts")
+        .update({ fields: { ...fields, [key]: next } })
+        .eq("id", post.id);
+  }
 }
 
 export async function reorderFields(ids: string[]): Promise<Result> {
