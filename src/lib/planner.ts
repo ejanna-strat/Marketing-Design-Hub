@@ -1,29 +1,68 @@
 import { addDays, addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
 
-// Social Media Planner (owner, Dec 16): shared by the planner page, its
-// pop-ups and its actions. Weeks run Monday to Sunday like the old Sheet.
+// Social Media Planner (owner, Dec 16): shared by the planner pages, pop-ups
+// and actions. Weeks run Monday to Sunday like the old Sheet.
 
 export type PlannerFieldType = "text" | "long_text" | "url" | "suggest" | "select" | "multi_select";
 
+export const FIELD_TYPE_LABELS: Record<PlannerFieldType, string> = {
+  text: "Short answer",
+  long_text: "Paragraph",
+  url: "Link",
+  suggest: "Short answer with suggestions",
+  select: "Dropdown (choose one)",
+  multi_select: "Choices (choose any)",
+};
+
 export type PlannerField = {
+  id: string;
   key: string;
   label: string;
   help_text: string | null;
   field_type: PlannerFieldType;
   options: string[];
+  option_colors: Record<string, string>;
   required: boolean;
+  active: boolean;
+  sort_order: number;
 };
 
 export type FieldValue = string | string[];
 
+export type PostStatus = "idea" | "placeholder" | "planned" | "published";
+
+export type PostDesign = {
+  code: string;
+  title: string;
+  status: string;
+  links: { label: string; url: string }[];
+};
+
 export type PlannerPost = {
   id: string;
   title: string;
-  status: "idea" | "planned" | "published";
+  status: PostStatus;
   publish_date: string | null;
   publish_time: string | null;
   fields: Record<string, FieldValue>;
   position: number;
+  content_finalized: boolean;
+  published_links: string[];
+  created_at: string;
+  design: PostDesign | null;
+};
+
+// A holiday or awareness day, every year on the same month and day.
+export type SocialDate = {
+  id: string;
+  title: string;
+  kind: "holiday" | "awareness";
+  month: number;
+  day: number;
+  on_calendar: boolean;
+  release_time: string | null;
+  blocked: boolean;
+  note: string | null;
 };
 
 export type PlannerView = "month" | "week";
@@ -58,7 +97,8 @@ export function viewTitle(view: PlannerView, anchor: string): string {
   return `${format(from, "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
 }
 
-// "9:00 AM" from "09:00:00".
+// Times are always shown as "9:00 AM" (owner, Dec 16), whatever the computer's
+// 12- or 24-hour setting.
 export function timeText(time: string | null): string {
   if (!time) return "";
   const [h, m] = time.split(":").map(Number);
@@ -75,8 +115,62 @@ export function valueText(value: FieldValue | undefined): string {
 export const isEmptyValue = (value: FieldValue | undefined) =>
   value === undefined || (Array.isArray(value) ? value.length === 0 : value.trim() === "");
 
-export const STATUS_LABELS: Record<PlannerPost["status"], string> = {
+export const STATUS_LABELS: Record<PostStatus, string> = {
   idea: "Idea",
+  placeholder: "Placeholder",
   planned: "Planned",
   published: "Published",
 };
+
+// Which holidays / awareness days fall on these days (every year).
+export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {
+  const out = new Map<string, SocialDate[]>();
+  for (const d of days) {
+    const m = Number(d.slice(5, 7));
+    const dd = Number(d.slice(8, 10));
+    const list = dates.filter((x) => x.month === m && x.day === dd);
+    if (list.length) out.set(d, list);
+  }
+  return out;
+}
+
+// Colours offered for campaign (dropdown) options.
+export const OPTION_COLORS = [
+  "#ef4444",
+  "#f97316",
+  "#eab308",
+  "#22c55e",
+  "#14b8a6",
+  "#0ea5e9",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#64748b",
+];
+
+// The field whose colour shows as the bullet on the calendar.
+export const COLOR_FIELD = "campaign";
+
+export const PLANNER_FIELD_COLUMNS =
+  "id, key, label, help_text, field_type, options, option_colors, required, active, sort_order";
+
+export function toPlannerField(f: {
+  id: string;
+  key: string;
+  label: string;
+  help_text: string | null;
+  field_type: string;
+  options: unknown;
+  option_colors: unknown;
+  required: boolean;
+  active: boolean;
+  sort_order: number;
+}): PlannerField {
+  return {
+    ...f,
+    field_type: f.field_type as PlannerFieldType,
+    options: Array.isArray(f.options) ? f.options.map(String) : [],
+    option_colors:
+      f.option_colors && typeof f.option_colors === "object" ? (f.option_colors as Record<string, string>) : {},
+  };
+}

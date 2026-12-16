@@ -928,6 +928,88 @@ export type Database = {
           },
         ];
       };
+      social_dates: {
+        Row: {
+          id: string;
+          title: string;
+          kind: string;
+          month: number;
+          day: number;
+          on_calendar: boolean;
+          release_time: string | null;
+          blocked: boolean;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          kind?: string;
+          month: number;
+          day: number;
+          on_calendar?: boolean;
+          release_time?: string | null;
+          blocked?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          kind?: string;
+          month?: number;
+          day?: number;
+          on_calendar?: boolean;
+          release_time?: string | null;
+          blocked?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+        ];
+      };
+      social_post_activity: {
+        Row: {
+          id: string;
+          post_id: string;
+          actor_id: string | null;
+          action: string;
+          detail: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          post_id: string;
+          actor_id?: string | null;
+          action: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          post_id?: string;
+          actor_id?: string | null;
+          action?: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_post_activity_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "social_posts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_post_activity_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       social_fields: {
         Row: {
           id: string;
@@ -936,6 +1018,7 @@ export type Database = {
           help_text: string | null;
           field_type: string;
           options: Json;
+          option_colors: Json;
           required: boolean;
           sort_order: number;
           active: boolean;
@@ -948,6 +1031,7 @@ export type Database = {
           help_text?: string | null;
           field_type: string;
           options?: Json;
+          option_colors?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -960,6 +1044,7 @@ export type Database = {
           help_text?: string | null;
           field_type?: string;
           options?: Json;
+          option_colors?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -977,6 +1062,8 @@ export type Database = {
           publish_time: string | null;
           fields: Json;
           position: number;
+          content_finalized: boolean;
+          published_links: string[];
           design_request_id: string | null;
           created_by: string | null;
           updated_by: string | null;
@@ -991,6 +1078,8 @@ export type Database = {
           publish_time?: string | null;
           fields?: Json;
           position?: number;
+          content_finalized?: boolean;
+          published_links?: string[];
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
@@ -1005,6 +1094,8 @@ export type Database = {
           publish_time?: string | null;
           fields?: Json;
           position?: number;
+          content_finalized?: boolean;
+          published_links?: string[];
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
@@ -1265,7 +1356,7 @@ export type Database = {
       app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       revision_status: "open" | "in_progress" | "resolved";
-      social_post_status: "idea" | "planned" | "published";
+      social_post_status: "idea" | "placeholder" | "planned" | "published";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -1299,7 +1390,7 @@ export const Constants = {
       app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       revision_status: ["open", "in_progress", "resolved"],
-      social_post_status: ["idea", "planned", "published"],
+      social_post_status: ["idea", "placeholder", "planned", "published"],
       request_status: [
         "new_request",
         "designer_assigned",
