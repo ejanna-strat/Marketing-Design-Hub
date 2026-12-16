@@ -636,7 +636,7 @@ export function PostDialog({
                 <div>
                   <span className="text-muted-foreground">Output link/s: </span>
                   {design.links.length === 0 ? (
-                    "Not yet"
+                    "Not yet available"
                   ) : (
                     <span className="inline-flex flex-wrap gap-x-3">
                       {design.links.map((l) => (

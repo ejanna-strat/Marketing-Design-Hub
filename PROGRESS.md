@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.3_
+_Last updated: Dec 17, 2026 · version 0.111.4_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.3_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.4 (owner, Dec 17, staging only; planner): a linked design request with no output link yet reads "Not yet available".
 - v0.111.3 (owner, Dec 17; planner; **live** via PR #26 together with v0.111.2): the Reports year / month row stays in view under the planner tabs (tablets and up).
 - v0.111.2 (owner, Dec 17; planner; live via PR #26): Saturday and Sunday columns are a darker grey.
 - v0.111.1 (owner, Dec 17; planner; **live** via PR #25 from `release/planner-live-2`, migration 0076 on production): platform options starting with "Email" show an envelope and those starting with "Google Chat" show the Google G (e.g. "Email - External", "Google Chat - A").
