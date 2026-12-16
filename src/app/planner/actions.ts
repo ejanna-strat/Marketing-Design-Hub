@@ -169,6 +169,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   if (error) {
     console.error("savePost failed", error);
     if (error.code === "23505") return { ok: false, error: "That design request is already linked to another post." };
+    if (error.code === "P0001") return { ok: false, error: error.message };
     return { ok: false, error: "We couldn't save the post. Please try again." };
   }
   refresh();
@@ -195,7 +196,10 @@ export async function movePost(id: string, date: string | null, time?: string | 
   const { error } = await supabase.from("social_posts").update(update).eq("id", id);
   if (error) {
     console.error("movePost failed", error);
-    return { ok: false, error: "We couldn't move the post. Please try again." };
+    return {
+      ok: false,
+      error: error.code === "P0001" ? error.message : "We couldn't move the post. Please try again.",
+    };
   }
   refresh();
   return { ok: true };

@@ -60,6 +60,10 @@ function activityText(a: ActivityEntry): string {
       return `rescheduled it to ${when(a.detail)}`;
     case "moved_to_ideas":
       return "moved it back to Ideas";
+    case "unpublished":
+      return `unpublished it (now ${a.detail === "scheduled" ? "Scheduled" : a.detail === "placeholder" ? "Placeholder" : "Planned"})`;
+    case "unscheduled":
+      return `unscheduled it (now ${a.detail === "placeholder" ? "Placeholder" : "Planned"})`;
     case "status":
       return `marked it ${a.detail === "published" ? "Published" : a.detail === "scheduled" ? "Scheduled" : a.detail === "placeholder" ? "Placeholder" : "Planned"}`;
     case "content_done":
@@ -140,6 +144,8 @@ export function PostDialog({
   }, [post]);
 
   const isIdea = !publishDate;
+  // A published post keeps its date and time (owner, Dec 16).
+  const dateLocked = post?.status === "published" && status === "published";
   const blocked = publishDate ? blockedOn(publishDate) : [];
   // Changing a field clears answers of fields connected to it that no longer fit.
   const set = (key: string, value: FieldValue) =>
@@ -258,6 +264,7 @@ export function PostDialog({
               <Input
                 id={`${uid}-date`}
                 type="date"
+                disabled={dateLocked}
                 value={publishDate}
                 onChange={(e) => setPublishDate(e.target.value)}
               />
@@ -267,11 +274,17 @@ export function PostDialog({
               <Input
                 id={`${uid}-time`}
                 type="time"
+                disabled={dateLocked}
                 value={publishTime}
                 onChange={(e) => setPublishTime(e.target.value)}
               />
             </div>
           </div>
+          {dateLocked && (
+            <p className="text-xs text-muted-foreground">
+              Published, so the date and time are fixed. Choose Scheduled or Planned below to change them.
+            </p>
+          )}
           {blocked.length > 0 && (
             <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
               This date is greyed out on the calendar ({blocked.join(", ")}).

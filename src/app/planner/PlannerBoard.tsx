@@ -266,6 +266,10 @@ export function PlannerBoard({
     setDropTarget(null);
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
+    if (post.status === "published") {
+      toast.error("This post is published, so it can't be moved. Untick Published first.");
+      return;
+    }
     if (post.publish_date === date && (time === undefined || post.publish_time?.slice(0, 5) === time?.slice(0, 5)))
       return;
     const moved: PlannerPost =
@@ -301,8 +305,9 @@ export function PlannerBoard({
       if (id) drop(id, date, time);
     },
   });
+  // Published posts stay put (owner, Dec 16): untick Published to move one.
   const dragProps = (post: PlannerPost) => ({
-    draggable: true,
+    draggable: post.status !== "published",
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData("text/plain", post.id);
       e.dataTransfer.effectAllowed = "move";
@@ -353,7 +358,8 @@ export function PlannerBoard({
         onClick={() => setEditing({ post: p, date: p.publish_date })}
         title={compact ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}` : undefined}
         className={cn(
-          "group/chip relative w-full cursor-grab rounded-md border px-1.5 text-left text-xs leading-snug active:cursor-grabbing",
+          "group/chip relative w-full rounded-md border px-1.5 text-left text-xs leading-snug",
+          p.status === "published" ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
           compact ? "h-full overflow-hidden py-1" : "py-1",
           CHIP[p.status],
         )}
