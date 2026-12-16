@@ -39,7 +39,8 @@ export type PlannerField = {
 
 export type FieldValue = string | string[];
 
-export type PostStatus = "idea" | "placeholder" | "planned" | "scheduled" | "published";
+// "cancelled" (owner, Dec 16): kept on its date, faded, left out of reminders.
+export type PostStatus = "idea" | "placeholder" | "planned" | "scheduled" | "published" | "cancelled";
 
 export type PostDesign = {
   code: string;
@@ -186,6 +187,7 @@ export const STATUS_LABELS: Record<PostStatus, string> = {
   planned: "Planned",
   scheduled: "Scheduled",
   published: "Published",
+  cancelled: "Cancelled",
 };
 
 // A post that still needs something before it goes out (owner, Dec 16): not
