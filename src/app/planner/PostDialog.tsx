@@ -217,9 +217,22 @@ export function PostDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+        // A click outside or Escape always asks first, edits or not (owner, Dec 16).
+        onPointerDownOutside={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+        onEscapeKeyDown={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{post ? (post.status === "idea" ? "Idea" : "Post") : "New post"}</DialogTitle>
+          <DialogTitle>
+            {post ? (post.status === "idea" ? "Idea" : "Post") : isIdea ? "New idea" : "New post"}
+          </DialogTitle>
           <DialogDescription>
             Leave the date empty to keep it as an idea. Required fields apply once it has a date.
           </DialogDescription>
@@ -672,7 +685,8 @@ export function PostDialog({
             <Button variant="outline" onClick={requestClose}>
               Cancel
             </Button>
-            <Button disabled={pending || !title.trim()} onClick={() => save()}>
+            {/* Save lights up only once something changed (owner, Dec 16). */}
+            <Button disabled={pending || !title.trim() || !dirty} onClick={() => save()}>
               Save
             </Button>
           </div>
@@ -681,8 +695,10 @@ export function PostDialog({
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Leave without saving?</DialogTitle>
-            <DialogDescription>Your changes to this post haven&apos;t been saved.</DialogDescription>
+            <DialogTitle>{dirty ? "Leave without saving?" : "Close this post?"}</DialogTitle>
+            <DialogDescription>
+              {dirty ? "Your changes to this post haven't been saved." : "You haven't changed anything."}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setLeaving(false)}>

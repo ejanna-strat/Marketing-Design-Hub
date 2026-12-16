@@ -189,6 +189,11 @@ export const OPTION_COLORS = [
 // The field whose colour shows as the bullet on the calendar.
 export const COLOR_FIELD = "campaign";
 
+// Fields shown on the calendar tiles (owner, Dec 16): their names, response
+// types and visibility are fixed; their options stay editable.
+export const TILE_FIELDS = ["campaign", "asset_type", "platforms"] as const;
+export const isTileField = (key: string) => (TILE_FIELDS as readonly string[]).includes(key);
+
 export const PLANNER_FIELD_COLUMNS =
   "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, required, active, sort_order";
 
