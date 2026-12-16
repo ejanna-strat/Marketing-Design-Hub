@@ -1028,7 +1028,8 @@ export function PlannerBoard({
                   className={cn(
                     "group/idea relative cursor-grab rounded-md border py-1.5 pr-8 pl-8 text-left text-sm active:cursor-grabbing",
                     CHIP.idea,
-                    selected.has(p.id) && "ring-2 ring-brand",
+                    // A border, not an outline: the list would clip an outline's corners.
+                    selected.has(p.id) && "border-brand bg-brand-soft/60",
                   )}
                 >
                   <span className="absolute top-2 left-2" onClick={(e) => e.stopPropagation()}>
