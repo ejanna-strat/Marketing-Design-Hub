@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/dates";
 import {
   COLOR_FIELD,
+  isEmptyValue,
   type FieldValue,
   type PlannerField,
   type PlannerPost,
@@ -96,6 +97,9 @@ function activityText(a: ActivityEntry): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
+// The red outline on a field that needs attention.
+const errorRing = "rounded-md ring-2 ring-destructive ring-offset-4 ring-offset-background";
+
 export function PostDialog({
   post,
   date,
@@ -149,7 +153,8 @@ export function PostDialog({
   const dateLocked = post?.status === "published" && status === "published";
   const blocked = publishDate ? blockedOn(publishDate) : [];
   // Changing a field clears answers of fields connected to it that no longer fit.
-  const set = (key: string, value: FieldValue) =>
+  const set = (key: string, value: FieldValue) => {
+    if (errorField === key) setErrorField(null);
     setValues((v) => {
       const next = { ...v, [key]: value };
       for (const child of fields.filter((f) => f.depends_on === key)) {
@@ -162,6 +167,7 @@ export function PostDialog({
       }
       return next;
     });
+  };
   const input = (): PostInput => ({
     id: post?.id,
     title,
@@ -181,11 +187,40 @@ export function PostDialog({
   const dirty = JSON.stringify(input()) !== initial;
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
+  // Missing or wrong answers (owner, Dec 16): scroll to the field and mark it.
+  const [errorField, setErrorField] = useState<string | null>(null);
+  const showError = (message: string, field?: string) => {
+    toast.error(message);
+    if (!field) return;
+    setErrorField(field);
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, button")?.focus({
+        preventScroll: true,
+      });
+    });
+  };
+  // The same checks as the server, so the form can point at the first gap.
+  function firstGap(): { field: string; message: string } | null {
+    if (!title.trim()) return { field: "title", message: "Please give the post a title." };
+    for (const f of fields) {
+      const needed = f.key === COLOR_FIELD || (f.required && !isIdea);
+      if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
+    }
+    return null;
+  }
+
   function save(then?: (id: string) => void) {
+    const gap = firstGap();
+    if (gap) {
+      showError(gap.message, gap.field);
+      return;
+    }
     startTransition(async () => {
       const result = await savePost(input());
       if (!result.ok) {
-        toast.error(result.error);
+        showError(result.error, result.field);
         return;
       }
       if (then) {
@@ -208,6 +243,11 @@ export function PostDialog({
     if (canFile) router.prefetch("/requests/new");
   }, [canFile, router]);
   function fileRequest() {
+    const gap = firstGap();
+    if (gap) {
+      showError(gap.message, gap.field);
+      return;
+    }
     setOpening(true);
     if (post && !dirty) {
       router.push(`/requests/new?post=${post.id}`);
@@ -216,7 +256,7 @@ export function PostDialog({
     startTransition(async () => {
       const result = await savePost(input());
       if (!result.ok) {
-        toast.error(result.error);
+        showError(result.error, result.field);
         setOpening(false);
         return;
       }
@@ -268,18 +308,22 @@ export function PostDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
+          <div data-field="title" className={cn("space-y-2", errorField === "title" && errorRing)}>
             {label("Title of the post", `${uid}-title`, true)}
             <Input
               id={`${uid}-title`}
               value={title}
               maxLength={200}
-              onChange={(e) => setTitle(e.target.value)}
+              aria-invalid={errorField === "title" || undefined}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errorField === "title") setErrorField(null);
+              }}
               placeholder="e.g. Happy New Year post"
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
+            <div data-field="date" className={cn("space-y-2", errorField === "date" && errorRing)}>
               {label("Date to publish", `${uid}-date`)}
               <Input
                 id={`${uid}-date`}
@@ -357,7 +401,12 @@ export function PostDialog({
               .filter((o) => f.option_help[o])
               .map((o) => ({ o, help: f.option_help[o]! }));
             return (
-              <div key={f.key} className="space-y-2">
+              <div
+                key={f.key}
+                data-field={f.key}
+                aria-invalid={errorField === f.key || undefined}
+                className={cn("space-y-2", errorField === f.key && errorRing)}
+              >
                 <div className="flex items-center justify-between gap-3">
                   {label(f.label, id, required)}
                   {/* Not applicable (owner, Dec 16), where the field allows it. */}

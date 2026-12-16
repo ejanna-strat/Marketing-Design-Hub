@@ -60,7 +60,7 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deletePost, movePost, saveTheme, setQuickStatus } from "./actions";
+import { deleteIdeas, deletePost, movePost, saveTheme, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
 import { DateDialog } from "./settings/DatesEditor";
 
@@ -179,6 +179,17 @@ export function PlannerBoard({
   const themeLines = themeText.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0);
   useEffect(() => setThemeText(theme), [theme]);
   const [deleting, setDeleting] = useState<PlannerPost | null>(null);
+  // Ideas ticked for deleting together (owner, Dec 16), and the ones waiting
+  // for the confirm pop-up.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<string[] | null>(null);
+  const toggleSelected = (id: string, on: boolean) =>
+    setSelected((set) => {
+      const next = new Set(set);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const [, startTransition] = useTransition();
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -188,6 +199,8 @@ export function PlannerBoard({
   }, [byTime, zoomFactor]);
 
   const month = anchor.slice(0, 7);
+  // Ideas added more than a month ago show in Reminders (owner, Dec 16).
+  const monthAgo = format(addDays(parseISO(today), -30), "yyyy-MM-dd");
   const href = (v: PlannerView, date: string, time = byTime) =>
     `/planner?view=${v}&date=${date}${v === "week" && time ? "&time=1" : ""}`;
   const colorField = fields.find((f) => f.key === COLOR_FIELD);
@@ -352,6 +365,19 @@ export function PlannerBoard({
     if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
     setBlankMenu({ date, time: time ?? null, x: e.clientX, y: e.clientY });
   };
+
+  function confirmBulkDelete() {
+    if (!bulk) return;
+    const ids = bulk;
+    setBulk(null);
+    setSelected((set) => new Set([...set].filter((id) => !ids.includes(id))));
+    setIdeas((list) => list.filter((p) => !ids.includes(p.id)));
+    run(async () => {
+      const result = await deleteIdeas(ids);
+      if (result.ok) toast.success(`${ids.length} idea${ids.length === 1 ? "" : "s"} deleted`);
+      return result;
+    }, restore);
+  }
 
   function confirmDeleteIdea() {
     if (!deleting) return;
@@ -952,7 +978,13 @@ export function PlannerBoard({
         </div>
 
         <div className="flex flex-col gap-4 self-start xl:sticky xl:top-[176px]">
-          <Reminders today={today} posts={upcoming} open={(p) => setEditing({ post: p, date: p.publish_date })} />
+          <Reminders
+            today={today}
+            posts={upcoming}
+            open={(p) => setEditing({ post: p, date: p.publish_date })}
+            oldIdeas={ideas.filter((p) => p.created_at.slice(0, 10) < monthAgo)}
+            onDelete={(ids) => setBulk(ids)}
+          />
           <aside
             {...dropProps("ideas", null)}
             className={cn(
@@ -973,6 +1005,18 @@ export function PlannerBoard({
               <PlusIcon />
               Add an idea
             </Button>
+            {selected.size > 0 && (
+              <div className="flex items-center gap-2 rounded-md bg-background px-2 py-1.5 text-sm shadow-sm">
+                <span className="flex-1">{selected.size} selected</span>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+                  Clear
+                </Button>
+                <Button variant="destructive" size="sm" onClick={() => setBulk([...selected])}>
+                  <Trash2Icon />
+                  Delete
+                </Button>
+              </div>
+            )}
             <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
               {ideas.map((p) => (
                 <div
@@ -985,10 +1029,18 @@ export function PlannerBoard({
                   }}
                   onClick={() => setEditing({ post: p, date: null })}
                   className={cn(
-                    "group/idea relative cursor-grab rounded-md border px-2 py-1.5 pr-8 text-left text-sm active:cursor-grabbing",
+                    "group/idea relative cursor-grab rounded-md border py-1.5 pr-8 pl-8 text-left text-sm active:cursor-grabbing",
                     CHIP.idea,
+                    selected.has(p.id) && "ring-2 ring-brand",
                   )}
                 >
+                  <span className="absolute top-2 left-2" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selected.has(p.id)}
+                      onCheckedChange={(c) => toggleSelected(p.id, c === true)}
+                      aria-label={`Select ${p.title}`}
+                    />
+                  </span>
                   {p.title}
                   {valueText(p.fields[COLOR_FIELD]) && (
                     <span className="block text-xs text-muted-foreground">{valueText(p.fields[COLOR_FIELD])}</span>
@@ -1148,6 +1200,27 @@ export function PlannerBoard({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!bulk} onOpenChange={(o) => !o && setBulk(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {bulk?.length} idea{bulk?.length === 1 ? "" : "s"}?
+            </DialogTitle>
+            <DialogDescription>
+              They&apos;ll be removed for the whole team. This can&apos;t be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulk(null)}>
+              Keep them
+            </Button>
+            <Button variant="destructive" onClick={confirmBulkDelete}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1212,7 +1285,20 @@ function MonthPicker({ anchor, today, href }: { anchor: string; today: string; h
 
 // Reminders (owner, Dec 16): this week's and next week's posts, and posts in
 // the next 5 days that aren't scheduled yet or whose artwork isn't ready.
-function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]; open: (p: PlannerPost) => void }) {
+function Reminders({
+  today,
+  posts,
+  open,
+  oldIdeas,
+  onDelete,
+}: {
+  today: string;
+  posts: PlannerPost[];
+  open: (p: PlannerPost) => void;
+  oldIdeas: PlannerPost[];
+  onDelete: (ids: string[]) => void;
+}) {
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const fmt = (d: Date) => format(d, "yyyy-MM-dd");
   const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
   const thisWeekEnd = fmt(addDays(weekStart, 6));
@@ -1281,6 +1367,62 @@ function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]
           <p className="px-2 text-xs text-muted-foreground">Nothing yet.</p>
         )}
       </div>
+      {/* Ideas waiting over a month (owner, Dec 16): plot them or clear them out. */}
+      {oldIdeas.length > 0 && (
+        <details className="group rounded-lg bg-amber-50 p-2 dark:bg-amber-950/30">
+          <summary className="flex cursor-pointer list-none items-center gap-1 px-1 text-xs font-semibold text-amber-900 dark:text-amber-200">
+            <ChevronRightIcon className="size-3.5 transition group-open:rotate-90" />
+            Ideas older than a month ({oldIdeas.length})
+          </summary>
+          <div className="mt-2 space-y-1">
+            {picked.size > 0 && (
+              <div className="flex items-center gap-2 px-1 text-xs">
+                <span className="flex-1">{picked.size} selected</span>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="h-7"
+                  onClick={() => {
+                    onDelete([...picked]);
+                    setPicked(new Set());
+                  }}
+                >
+                  <Trash2Icon />
+                  Delete
+                </Button>
+              </div>
+            )}
+            <ul className="max-h-64 overflow-y-auto">
+              {oldIdeas.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-start gap-2 rounded-md px-1 py-1 hover:bg-amber-100/60 dark:hover:bg-amber-900/30"
+                >
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={picked.has(p.id)}
+                    aria-label={`Select ${p.title}`}
+                    onCheckedChange={(c) =>
+                      setPicked((set) => {
+                        const next = new Set(set);
+                        if (c === true) next.add(p.id);
+                        else next.delete(p.id);
+                        return next;
+                      })
+                    }
+                  />
+                  <button type="button" onClick={() => open(p)} className="min-w-0 flex-1 text-left text-sm">
+                    <span className="block truncate">{p.title}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Added {format(parseISO(p.created_at.slice(0, 10)), "MMM d, yyyy")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
     </section>
   );
 }

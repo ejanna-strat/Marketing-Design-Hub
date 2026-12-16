@@ -24,7 +24,9 @@ import { createClient } from "@/lib/supabase/server";
 // and deletes posts and edits the planner's settings. Row Level Security
 // limits all of it to the team.
 
-type Result = { ok: true; id?: string } | { ok: false; error: string };
+// `field`: the form field the error is about, so the form can scroll to it
+// (owner, Dec 16).
+type Result = { ok: true; id?: string } | { ok: false; error: string; field?: string };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -99,12 +101,12 @@ export async function savePost(input: PostInput): Promise<Result> {
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
   const p = parsed.data;
   const title = p.title.trim();
-  if (!title) return { ok: false, error: "Please give the post a title." };
+  if (!title) return { ok: false, error: "Please give the post a title.", field: "title" };
   if (title.length > 200) return { ok: false, error: "Please keep the title under 200 characters." };
 
   const isIdea = p.status === "idea";
   if (!isIdea && !(p.publish_date && DATE.test(p.publish_date)))
-    return { ok: false, error: "Please choose the date to publish." };
+    return { ok: false, error: "Please choose the date to publish.", field: "date" };
   if (p.publish_time && !TIME.test(p.publish_time)) return { ok: false, error: "Please enter a valid release time." };
   const links = p.published_links.map((l) => l.trim()).filter(Boolean);
   if (links.length > 10) return { ok: false, error: "Please add up to 10 post links." };
@@ -128,13 +130,13 @@ export async function savePost(input: PostInput): Promise<Result> {
   const values: Record<string, FieldValue> = { ...existing };
   for (const field of fields) {
     const result = cleanValue(field, p.fields[field.key]);
-    if ("error" in result) return { ok: false, error: result.error };
+    if ("error" in result) return { ok: false, error: result.error, field: field.key };
     if (result.value === undefined || isEmptyValue(result.value)) delete values[field.key];
     else values[field.key] = result.value;
     // Required fields apply once the post is on the calendar; ideas can be
     // rough, except Campaign, which every post and idea needs (owner, Dec 16).
     if ((field.key === COLOR_FIELD || (!isIdea && field.required)) && isEmptyValue(values[field.key]))
-      return { ok: false, error: `Please fill in ${field.label}.` };
+      return { ok: false, error: `Please fill in ${field.label}.`, field: field.key };
   }
   // Connected fields: an answer must sit under the parent's answer.
   for (const field of fields.filter((f) => f.depends_on)) {
@@ -144,7 +146,11 @@ export async function savePost(input: PostInput): Promise<Result> {
     const list = Array.isArray(v) ? v : [v];
     if (list.some((x) => !x.startsWith(OTHER_PREFIX) && !allowed.includes(x))) {
       const parent = fields.find((f) => f.key === field.depends_on)?.label ?? "the field it depends on";
-      return { ok: false, error: `${field.label} doesn't match the ${parent} chosen. Please pick again.` };
+      return {
+        ok: false,
+        error: `${field.label} doesn't match the ${parent} chosen. Please pick again.`,
+        field: field.key,
+      };
     }
   }
 
@@ -649,6 +655,21 @@ export async function deleteField(id: string): Promise<Result> {
   if (error) {
     console.error("deleteField failed", error);
     return { ok: false, error: "We couldn't delete the field. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Delete several ideas at once (owner, Dec 16). Only ideas: posts on the
+// calendar are deleted one by one from their form.
+export async function deleteIdeas(ids: string[]): Promise<Result> {
+  await requireStaff();
+  if (!z.array(z.uuid()).min(1).max(500).safeParse(ids).success) return { ok: false, error: "Nothing to delete." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_posts").delete().in("id", ids).eq("status", "idea");
+  if (error) {
+    console.error("deleteIdeas failed", error);
+    return { ok: false, error: "We couldn't delete the ideas. Please try again." };
   }
   refresh();
   return { ok: true };
