@@ -22,6 +22,12 @@ export type PlannerField = {
   field_type: PlannerFieldType;
   options: string[];
   option_colors: Record<string, string>;
+  // "Other: ___" for dropdowns and choices (owner, Dec 16).
+  allow_other: boolean;
+  // Connected fields (owner, Dec 16): this field's options follow another
+  // dropdown; option_parents maps each option to the parent option it sits under.
+  depends_on: string | null;
+  option_parents: Record<string, string>;
   required: boolean;
   active: boolean;
   sort_order: number;
@@ -54,7 +60,27 @@ export type PlannerPost = {
   // Made by the team from a template instead of a design request (Dec 16).
   design_template: boolean;
   design_links: string[];
+  template_status: TemplateStatus | null;
 };
+
+export type TemplateStatus = "not_started" | "for_review" | "ready";
+export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
+  not_started: "Not started",
+  for_review: "For review",
+  ready: "Ready",
+};
+
+// "Other: ___" answers are saved with this prefix.
+export const OTHER_PREFIX = "Other: ";
+export const isOther = (v: string) => v.startsWith(OTHER_PREFIX);
+
+// The options to offer for a connected field, given the parent's answer.
+export function optionsFor(field: PlannerField, parentValue: FieldValue | undefined): string[] {
+  if (!field.depends_on) return field.options;
+  const parent = typeof parentValue === "string" ? parentValue : "";
+  if (!parent) return [];
+  return field.options.filter((o) => !field.option_parents[o] || field.option_parents[o] === parent);
+}
 
 export type DateCategory = { id: string; name: string; color: string };
 
@@ -164,7 +190,7 @@ export const OPTION_COLORS = [
 export const COLOR_FIELD = "campaign";
 
 export const PLANNER_FIELD_COLUMNS =
-  "id, key, label, help_text, field_type, options, option_colors, required, active, sort_order";
+  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, required, active, sort_order";
 
 export function toPlannerField(f: {
   id: string;
@@ -174,15 +200,19 @@ export function toPlannerField(f: {
   field_type: string;
   options: unknown;
   option_colors: unknown;
+  allow_other: boolean;
+  depends_on: string | null;
+  option_parents: unknown;
   required: boolean;
   active: boolean;
   sort_order: number;
 }): PlannerField {
+  const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {});
   return {
     ...f,
     field_type: f.field_type as PlannerFieldType,
     options: Array.isArray(f.options) ? f.options.map(String) : [],
-    option_colors:
-      f.option_colors && typeof f.option_colors === "object" ? (f.option_colors as Record<string, string>) : {},
+    option_colors: obj(f.option_colors),
+    option_parents: obj(f.option_parents),
   };
 }

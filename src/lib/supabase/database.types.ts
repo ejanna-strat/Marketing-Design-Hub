@@ -1080,6 +1080,9 @@ export type Database = {
           field_type: string;
           options: Json;
           option_colors: Json;
+          allow_other: boolean;
+          depends_on: string | null;
+          option_parents: Json;
           required: boolean;
           sort_order: number;
           active: boolean;
@@ -1093,6 +1096,9 @@ export type Database = {
           field_type: string;
           options?: Json;
           option_colors?: Json;
+          allow_other?: boolean;
+          depends_on?: string | null;
+          option_parents?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -1106,6 +1112,9 @@ export type Database = {
           field_type?: string;
           options?: Json;
           option_colors?: Json;
+          allow_other?: boolean;
+          depends_on?: string | null;
+          option_parents?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -1149,6 +1158,7 @@ export type Database = {
           published_links: string[];
           design_template: boolean;
           design_links: string[];
+          template_status: string | null;
           design_request_id: string | null;
           created_by: string | null;
           updated_by: string | null;
@@ -1167,6 +1177,7 @@ export type Database = {
           published_links?: string[];
           design_template?: boolean;
           design_links?: string[];
+          template_status?: string | null;
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
@@ -1185,6 +1196,7 @@ export type Database = {
           published_links?: string[];
           design_template?: boolean;
           design_links?: string[];
+          template_status?: string | null;
           design_request_id?: string | null;
           created_by?: string | null;
           updated_by?: string | null;
