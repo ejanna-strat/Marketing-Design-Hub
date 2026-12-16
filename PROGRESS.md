@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.95.1_
+_Last updated: Dec 16, 2026 · version 0.96.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.95.1_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.96.0 (owner, Dec 16, staging only; Social Media Planner step 1 of 4): new **Social Media Planner** in the Marketing Support Hub for the Marketing team only (card on the hub page; requesters still see "Coming soon"). Month and Week views (Mon–Sun, weekends shaded), add/edit/delete posts (title, date to publish, release time, Published tick, plus Campaign, Sub-campaign, Asset Type, Platforms, Link to SocMed Copy, Type of Content Promoted, Content Link, Notes), an **Ideas** list, and drag and drop between ideas and days. Migration `0065_social_planner.sql` (staging only). Next: step 2, linking posts to Creative Hub design requests (waiting for the owner's answer on one request for many posts), then the editable form and reports.
 - v0.95.1 (owner, Dec 16, staging only): clickable rows on striped tables (Rush Approvals' Recent decisions) get the blue hover tint again.
 - v0.95.0 (owner, Dec 16, staging only): fixed the Approver Name suggestions being cut off by the form card; BU Head Name suggests the requester's recent BU Heads (same × to remove); Marketing Leads get a **Rush Approvals** link in the top bar with the waiting count; Rush Approvals has a View full request button on each waiting card and its Recent decisions rows open the request; the name menu shows "Marketing Lead".
 - v0.94.1 (owner, Dec 16, staging only): **Tier** column (sortable) after Output Needed on every staff request list (Pipeline, Pendings, Completed, Deals, Inactive).
