@@ -596,3 +596,32 @@ export async function setSubscription(userId: string, topic: "planner_reminders"
   refresh();
   return { ok: true };
 }
+
+// Delete a post-form field nobody has answered (owner, Dec 16). Fields with
+// answers, tile fields and fields others follow can only be hidden.
+export async function deleteField(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Field not found." };
+  const supabase = await createClient();
+  const { data: field } = await supabase.from("social_fields").select("key, label").eq("id", id).maybeSingle();
+  if (!field) return { ok: false, error: "Field not found." };
+  if (isTileField(field.key))
+    return { ok: false, error: `${field.label} is shown on the calendar, so it can't be deleted.` };
+  const [{ count: used }, { count: children }] = await Promise.all([
+    supabase.from("social_posts").select("id", { count: "exact", head: true }).not(`fields->${field.key}`, "is", null),
+    supabase.from("social_fields").select("id", { count: "exact", head: true }).eq("depends_on", field.key),
+  ]);
+  if (used)
+    return {
+      ok: false,
+      error: `${used} post${used === 1 ? " has" : "s have"} an answer for ${field.label}. Hide it instead so those answers stay.`,
+    };
+  if (children) return { ok: false, error: `Another field's options follow ${field.label}. Disconnect it first.` };
+  const { error } = await supabase.from("social_fields").delete().eq("id", id);
+  if (error) {
+    console.error("deleteField failed", error);
+    return { ok: false, error: "We couldn't delete the field. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}

@@ -69,10 +69,11 @@ const CHIP_MINUTES = 30;
 const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 // The minute under the pointer in a day column, to the nearest 5.
-const minuteAt = (e: React.MouseEvent | React.DragEvent) => {
-  const y = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top;
+const minuteIn = (e: React.MouseEvent | React.DragEvent, column: HTMLElement) => {
+  const y = e.clientY - column.getBoundingClientRect().top;
   return Math.max(0, Math.min(23 * 60 + 55, Math.round(((y / HOUR_PX) * 60) / 5) * 5));
 };
+const minuteAt = (e: React.MouseEvent | React.DragEvent) => minuteIn(e, e.currentTarget as HTMLElement);
 // Posts that overlap in time sit side by side.
 function lanes(list: PlannerPost[]) {
   const sorted = [...list].sort((a, b) => minutesOf(a.publish_time!) - minutesOf(b.publish_time!));
@@ -146,6 +147,7 @@ export function PlannerBoard({
   const [dragging, setDragging] = useState(false);
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<string | null>(null);
+  const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
   const [themeText, setThemeText] = useState(theme);
   const [themeOpen, setThemeOpen] = useState(false);
   const [themeFocus, setThemeFocus] = useState(false);
@@ -313,7 +315,8 @@ export function PlannerBoard({
     }, restore);
   }
 
-  const chip = (p: PlannerPost, detailed: boolean) => {
+  // `compact` (By time view, owner Dec 16): one line, time and title only.
+  const chip = (p: PlannerPost, detailed: boolean, compact = false) => {
     const campaign = valueText(p.fields[COLOR_FIELD]);
     const color = campaign ? colorField?.option_colors[campaign] : undefined;
     const platforms = Array.isArray(p.fields.platforms) ? p.fields.platforms : [];
@@ -328,13 +331,15 @@ export function PlannerBoard({
           if (e.key === "Enter" && e.target === e.currentTarget) setEditing({ post: p, date: p.publish_date });
         }}
         onClick={() => setEditing({ post: p, date: p.publish_date })}
+        title={compact ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}` : undefined}
         className={cn(
-          "group/chip relative w-full cursor-grab rounded-md border px-1.5 py-1 text-left text-xs leading-snug active:cursor-grabbing",
+          "group/chip relative w-full cursor-grab rounded-md border px-1.5 text-left text-xs leading-snug active:cursor-grabbing",
+          compact ? "flex h-full items-center py-0.5" : "py-1",
           CHIP[p.status],
         )}
       >
         {p.status !== "idea" && (
-          <span className="absolute top-1 right-1 flex gap-0.5">
+          <span className={cn("absolute right-1 flex gap-0.5", compact ? "top-1/2 -translate-y-1/2" : "top-1")}>
             <button
               type="button"
               onClick={(e) => {
@@ -381,20 +386,26 @@ export function PlannerBoard({
             </button>
           </span>
         )}
-        <div className="pr-10">
+        <div className={cn("pr-10", compact && "min-w-0 truncate")}>
+          {compact && campaign && (
+            <span
+              className="mr-1 inline-block size-2 rounded-full align-middle"
+              style={{ backgroundColor: color ?? "#94a3b8" }}
+            />
+          )}
           {p.publish_time && <span className="font-semibold">{timeText(p.publish_time)} · </span>}
-          <span className={detailed ? undefined : "line-clamp-2"}>{p.title}</span>
+          <span className={compact ? undefined : detailed ? undefined : "line-clamp-2"}>{p.title}</span>
         </div>
-        {campaign && (
+        {!compact && campaign && (
           <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
             <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color ?? "#94a3b8" }} />
             <span className="truncate">{campaign}</span>
           </div>
         )}
-        {valueText(p.fields.asset_type) && (
+        {!compact && valueText(p.fields.asset_type) && (
           <div className="text-[11px] text-muted-foreground">{valueText(p.fields.asset_type)}</div>
         )}
-        {(platforms.length > 0 || p.design || p.design_template || p.status === "placeholder") && (
+        {!compact && (platforms.length > 0 || p.design || p.design_template || p.status === "placeholder") && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <PlatformIcons names={platforms} size={14} />
             {p.status === "placeholder" && (
@@ -425,25 +436,27 @@ export function PlannerBoard({
   };
 
   const dayEntries = (d: string) =>
-    (datesByDay.get(d) ?? [])
-      .filter((x) => x.on_calendar)
-      .map((x) => (
-        // A label only (owner, Dec 16: clicking it opened a post form, which was
-        // confusing). data-chip keeps a click on it from opening the day menu.
-        <div
-          key={x.id}
-          data-chip
-          title={`${x.title}${x.note ? ` (${x.note})` : ""}`}
-          className="flex w-full cursor-default items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
-          style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
-        >
-          <SparklesIcon className="size-3 shrink-0" />
-          <span className="min-w-0">
-            <span className="block truncate">{x.title}</span>
-            <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>
-          </span>
-        </div>
-      ));
+    (datesByDay.get(d) ?? []).map((x) => (
+      // Clicking it edits the holiday, not a post (owner, Dec 16); one-off
+      // holidays are only edited here. data-chip keeps the day menu closed.
+      <div
+        key={x.id}
+        data-chip
+        role="button"
+        tabIndex={0}
+        onClick={() => setEditingDate(x)}
+        onKeyDown={(e) => e.key === "Enter" && setEditingDate(x)}
+        title={`${x.title}${x.note ? ` (${x.note})` : ""}: click to edit`}
+        className="flex w-full cursor-pointer items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
+        style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
+      >
+        <SparklesIcon className="size-3 shrink-0" />
+        <span className="min-w-0">
+          <span className="block truncate">{x.title}</span>
+          {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
+        </span>
+      </div>
+    ));
 
   // ‹ before Monday and › after Sunday (owner, Dec 16).
   const stepLink = (step: -1 | 1) => (
@@ -469,7 +482,8 @@ export function PlannerBoard({
           Design request <span className="font-mono font-semibold">{filed}</span> was filed and linked to its post.
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Stays in view under the planner tabs (owner, Dec 16). */}
+      <div className="sticky top-[113px] z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="inline-flex rounded-lg border p-0.5">
           {(["month", "week"] as const).map((v) => (
             <Link
@@ -729,10 +743,24 @@ export function PlannerBoard({
                         {timed.map(({ post, lane, of }) => (
                           <div
                             key={post.id}
-                            className={cn(
-                              "absolute overflow-hidden px-0.5 hover:z-20 hover:overflow-visible",
-                              dragging && "pointer-events-none opacity-60",
-                            )}
+                            // Drops land on the time under the pointer even over
+                            // another post (owner, Dec 16).
+                            onDragOver={(e) => {
+                              if (!e.dataTransfer.types.includes("text/plain")) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDropTarget(`${d}-t`);
+                              setDropMinute(minuteIn(e, e.currentTarget.parentElement!));
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const id = e.dataTransfer.getData("text/plain");
+                              const m = minuteIn(e, e.currentTarget.parentElement!);
+                              setDropMinute(null);
+                              if (id) drop(id, d, hhmm(m));
+                            }}
+                            className={cn("absolute px-0.5", dragging && "pointer-events-none opacity-60")}
                             style={{
                               top: (minutesOf(post.publish_time!) / 60) * HOUR_PX,
                               height: CHIP_MINUTES * (HOUR_PX / 60),
@@ -740,7 +768,7 @@ export function PlannerBoard({
                               width: `${100 / of}%`,
                             }}
                           >
-                            {chip(post, false)}
+                            {chip(post, false, true)}
                           </div>
                         ))}
                       </div>
@@ -797,14 +825,6 @@ export function PlannerBoard({
                         aria-hidden
                       />
                     </div>
-                    {blocked.filter((b) => !b.on_calendar).length > 0 && (
-                      <div className="truncate text-[11px] text-muted-foreground">
-                        {blocked
-                          .filter((b) => !b.on_calendar)
-                          .map((b) => b.title)
-                          .join(", ")}
-                      </div>
-                    )}
                     {dayEntries(d)}
                     {(byDay.get(d) ?? []).map((p) => chip(p, view === "week"))}
                   </div>
@@ -814,7 +834,7 @@ export function PlannerBoard({
           )}
         </div>
 
-        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-32">
+        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-[176px]">
           <Reminders today={today} posts={upcoming} open={(p) => setEditing({ post: p, date: p.publish_date })} />
           <aside
             {...dropProps("ideas", null)}
@@ -934,6 +954,7 @@ export function PlannerBoard({
         </>
       )}
 
+      {editingDate && <DateDialog date={editingDate} categories={categories} onClose={() => setEditingDate(null)} />}
       {marking && <DateDialog date={null} categories={categories} preset={marking} onClose={() => setMarking(null)} />}
 
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>

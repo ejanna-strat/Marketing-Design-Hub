@@ -32,7 +32,10 @@ import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } fr
 // Holidays and awareness days (owner, Dec 16): every year on the same day,
 // shown on the calendar (with an optional release time) and / or blocked
 // (shaded only; posts can still be added, owner Dec 16).
-export function DatesEditor({ dates, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
+export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
+  // Only the yearly ones (owner, Dec 16); one-off holidays marked on the
+  // calendar are edited there.
+  const dates = all.filter((d) => d.year === null);
   const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
   return (
     <div className="space-y-6">
@@ -41,8 +44,8 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
           <div className="space-y-1.5">
             <CardTitle>Holidays and awareness days</CardTitle>
             <CardDescription>
-              Holidays and special days, every year or one year only. Greyed-out dates are shaded on the calendar; posts
-              can still be added there.
+              Holidays and special days that repeat every year. Greyed-out dates are shaded on the calendar; posts can
+              still be added there. One-off holidays are marked (and edited) on the calendar itself.
             </CardDescription>
           </div>
           <Button onClick={() => setEditing("new")}>
@@ -246,7 +249,8 @@ export function DateDialog({
   const [weekday, setWeekday] = useState(date?.weekday ?? 0);
   const [yearly, setYearly] = useState(date ? date.year === null : !preset);
   const [year, setYear] = useState(date?.year ?? (preset ? Number(preset.slice(0, 4)) : new Date().getFullYear()));
-  const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? true);
+  // From the calendar, "Prepare a post" starts unticked (owner, Dec 16).
+  const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? !preset);
   const [blocked, setBlocked] = useState(date?.blocked ?? true);
   const [note, setNote] = useState(date?.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -437,7 +441,7 @@ export function DateDialog({
           </label>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-            Show it on the calendar with a reminder to prepare a post
+            Prepare a post
           </label>
           <div className="space-y-2">
             <Label htmlFor="date-note">Note (optional)</Label>

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.102.2_
+_Last updated: Dec 16, 2026 · version 0.103.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.102.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.103.0 (owner, Dec 16, staging only): By time tiles are one line (time + title, full text on hover) and drops work over other posts; the Month/Week toolbar stays in view; one-off holidays stay off Settings (edit them by clicking them on the calendar; every holiday label now opens its holiday); "Prepare a post" starts unticked when marking a holiday from the calendar and is just labelled "Prepare a post"; holiday names always show on the calendar; post-form fields with no answers can be **deleted** (Initiative deleted on staging). Migration `0071_planner_delete_fields.sql` (staging only).
 - v0.102.2 (owner, Dec 16, staging only): holiday / birthday labels on the calendar no longer open a post form when clicked (label only).
 - v0.102.1 (owner, Dec 16, staging only): connected-field settings no longer show the "Any" group (only if such options already exist); Initiative hidden on staging (no posts used it; WEP / DEI / Pride live in Sub-campaign).
 - v0.102.0 (owner, Dec 16, staging only): theme box folds after 2 lines; filters hide empty options and show counts; ‹ › beside Monday / Sunday; holidays grey out the day by default with an optional "Prepare a post" reminder on the calendar (release time removed); clicking empty calendar space offers **New post** or **Mark as holiday** (one year or every year); holidays can be **the Nth weekday of a month** (e.g. 2nd Sunday of May, last Monday of August). Migration `0070_planner_date_rules.sql` (staging only).
