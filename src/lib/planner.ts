@@ -28,6 +28,10 @@ export type PlannerField = {
   // dropdown; option_parents maps each option to the parent option it sits under.
   depends_on: string | null;
   option_parents: Record<string, string>;
+  // "Not applicable" tick box (saved as "N/A") and a description per option
+  // (owner, Dec 16).
+  allow_na: boolean;
+  option_help: Record<string, string>;
   required: boolean;
   active: boolean;
   sort_order: number;
@@ -73,6 +77,11 @@ export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
 // "Other: ___" answers are saved with this prefix.
 export const OTHER_PREFIX = "Other: ";
 export const isOther = (v: string) => v.startsWith(OTHER_PREFIX);
+
+// "Not applicable" answers (owner, Dec 16).
+export const NOT_APPLICABLE = "N/A";
+export const isNA = (v: FieldValue | undefined) =>
+  v === NOT_APPLICABLE || (Array.isArray(v) && v.length === 1 && v[0] === NOT_APPLICABLE);
 
 // The options to offer for a connected field, given the parent's answer.
 export function optionsFor(field: PlannerField, parentValue: FieldValue | undefined): string[] {
@@ -195,7 +204,7 @@ export const TILE_FIELDS = ["campaign", "asset_type", "platforms"] as const;
 export const isTileField = (key: string) => (TILE_FIELDS as readonly string[]).includes(key);
 
 export const PLANNER_FIELD_COLUMNS =
-  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, required, active, sort_order";
+  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, allow_na, option_help, required, active, sort_order";
 
 export function toPlannerField(f: {
   id: string;
@@ -208,6 +217,8 @@ export function toPlannerField(f: {
   allow_other: boolean;
   depends_on: string | null;
   option_parents: unknown;
+  allow_na: boolean;
+  option_help: unknown;
   required: boolean;
   active: boolean;
   sort_order: number;
@@ -219,5 +230,6 @@ export function toPlannerField(f: {
     options: Array.isArray(f.options) ? f.options.map(String) : [],
     option_colors: obj(f.option_colors),
     option_parents: obj(f.option_parents),
+    option_help: obj(f.option_help),
   };
 }
