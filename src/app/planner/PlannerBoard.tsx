@@ -42,6 +42,7 @@ import {
   type PlannerPost,
   type PlannerView,
   type PostStatus,
+  type DateCategory,
   type FieldValue,
   type SocialDate,
   STATUS_LABELS,
@@ -55,6 +56,7 @@ import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
 import { deletePost, movePost, saveTheme, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
+import { DateDialog } from "./settings/DatesEditor";
 
 type Filters = { status: string[]; campaign: string[]; platform: string[]; artwork: string[] };
 const EMPTY_FILTERS: Filters = { status: [], campaign: [], platform: [], artwork: [] };
@@ -112,6 +114,7 @@ export function PlannerBoard({
   filed,
   theme,
   upcoming,
+  categories,
 }: {
   view: PlannerView;
   byTime: boolean;
@@ -129,6 +132,8 @@ export function PlannerBoard({
   theme: string;
   // This week and next week, for the Reminders panel.
   upcoming: PlannerPost[];
+  // Date categories, for Mark as holiday.
+  categories: DateCategory[];
 }) {
   const router = useRouter();
   const [posts, setPosts] = useState(serverPosts);
@@ -139,6 +144,8 @@ export function PlannerBoard({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dropMinute, setDropMinute] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
+  const [marking, setMarking] = useState<string | null>(null);
   const [themeText, setThemeText] = useState(theme);
   const [themeOpen, setThemeOpen] = useState(false);
   const [themeFocus, setThemeFocus] = useState(false);
@@ -177,17 +184,30 @@ export function PlannerBoard({
     localStorage.setItem("planner-filters", JSON.stringify(next));
   };
   const listOf = (v: FieldValue | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
-  const shown = (p: PlannerPost) =>
-    (!filters.status.length || filters.status.includes(p.status)) &&
-    (!filters.campaign.length || filters.campaign.includes(valueText(p.fields[COLOR_FIELD]))) &&
-    (!filters.platform.length || listOf(p.fields.platforms).some((x) => filters.platform.includes(x))) &&
-    (!filters.artwork.length || filters.artwork.includes(valueText(p.fields.asset_type)));
-  const valuesOf = (key: string) => {
-    const field = fields.find((f) => f.key === key);
-    const seen = new Set<string>(field?.options ?? []);
-    for (const p of posts) for (const x of listOf(p.fields[key])) seen.add(x);
-    return [...seen];
+  // Each filter's values on a post.
+  const valuesFor: Record<keyof Filters, (p: PlannerPost) => string[]> = {
+    status: (p) => [p.status],
+    campaign: (p) => listOf(p.fields[COLOR_FIELD]),
+    platform: (p) => listOf(p.fields.platforms),
+    artwork: (p) => listOf(p.fields.asset_type),
   };
+  const passes = (p: PlannerPost, except?: keyof Filters) =>
+    (Object.keys(filters) as (keyof Filters)[]).every(
+      (k) => k === except || !filters[k].length || valuesFor[k](p).some((x) => filters[k].includes(x)),
+    );
+  const shown = (p: PlannerPost) => passes(p);
+  // A filter's options with how many posts each would show (with the other
+  // filters on); options with none are left out unless ticked (owner, Dec 16).
+  const facet = (k: keyof Filters, order: string[] = []) => {
+    const counts = new Map<string, number>();
+    for (const p of posts.filter((x) => passes(x, k)))
+      for (const v of valuesFor[k](p)) counts.set(v, (counts.get(v) ?? 0) + 1);
+    const values = [...new Set([...order, ...counts.keys(), ...filters[k]])];
+    return values
+      .filter((v) => (counts.get(v) ?? 0) > 0 || filters[k].includes(v))
+      .map((v) => ({ value: v, count: counts.get(v) ?? 0 }));
+  };
+  const fieldOrder = (key: string) => fields.find((f) => f.key === key)?.options ?? [];
   const activeFilters = Object.values(filters).reduce((n, list) => n + list.length, 0);
 
   const byDay = new Map<string, PlannerPost[]>();
@@ -274,10 +294,11 @@ export function PlannerBoard({
     },
   });
 
-  // A click on a day's empty space adds a post there (owner, Dec 16).
+  // A click on a day's empty space offers + New post or Mark as holiday
+  // (owner, Dec 16: some special holidays move every year).
   const openBlank = (date: string, time?: string) => (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
-    setEditing({ post: null, date, time: time ?? null });
+    setBlankMenu({ date, time: time ?? null, x: e.clientX, y: e.clientY });
   };
 
   function confirmDeleteIdea() {
@@ -410,18 +431,32 @@ export function PlannerBoard({
         <button
           key={x.id}
           type="button"
-          onClick={() => setEditing({ post: null, date: d, time: x.release_time, title: x.title })}
-          title="Add a post for this day"
+          onClick={() => setEditing({ post: null, date: d, time: null, title: x.title })}
+          title={`${x.title}: click to prepare a post${x.note ? ` (${x.note})` : ""}`}
           className="flex w-full items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
           style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
         >
           <SparklesIcon className="size-3 shrink-0" />
-          <span className="truncate">
-            {x.release_time && `${timeText(x.release_time)} · `}
-            {x.title}
+          <span className="min-w-0">
+            <span className="block truncate">{x.title}</span>
+            <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>
           </span>
         </button>
       ));
+
+  // ‹ before Monday and › after Sunday (owner, Dec 16).
+  const stepLink = (step: -1 | 1) => (
+    <Link
+      href={href(view, shiftAnchor(view, anchor, step))}
+      aria-label={
+        step < 0 ? (view === "week" ? "Previous week" : "Previous month") : view === "week" ? "Next week" : "Next month"
+      }
+      className="absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+      style={step < 0 ? { left: 4 } : { right: 4 }}
+    >
+      {step < 0 ? <ChevronLeftIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
+    </Link>
+  );
 
   // Greyed-out holidays (owner, Dec 16): shaded only; posts can still go there.
   const blockedClass = "bg-[repeating-linear-gradient(135deg,transparent_0_8px,rgb(100_116_139/0.14)_8px_16px)]";
@@ -506,28 +541,32 @@ export function PlannerBoard({
       <div className="flex flex-wrap items-center gap-2">
         <FilterMenu
           label="Status"
-          options={(["placeholder", "planned", "scheduled", "published"] as const).map((x) => ({
-            value: x,
-            label: STATUS_LABELS[x],
+          options={facet("status", ["placeholder", "planned", "scheduled", "published"]).map((x) => ({
+            ...x,
+            label: STATUS_LABELS[x.value as PostStatus] ?? x.value,
           }))}
           value={filters.status}
           onChange={(v) => changeFilters({ ...filters, status: v })}
         />
         <FilterMenu
           label={colorField?.label ?? "Campaign"}
-          options={valuesOf(COLOR_FIELD).map((x) => ({ value: x, label: x, color: colorField?.option_colors[x] }))}
+          options={facet("campaign", fieldOrder(COLOR_FIELD)).map((x) => ({
+            ...x,
+            label: x.value,
+            color: colorField?.option_colors[x.value],
+          }))}
           value={filters.campaign}
           onChange={(v) => changeFilters({ ...filters, campaign: v })}
         />
         <FilterMenu
           label="Platform"
-          options={valuesOf("platforms").map((x) => ({ value: x, label: x }))}
+          options={facet("platform", fieldOrder("platforms")).map((x) => ({ ...x, label: x.value }))}
           value={filters.platform}
           onChange={(v) => changeFilters({ ...filters, platform: v })}
         />
         <FilterMenu
           label={fields.find((f) => f.key === "asset_type")?.label ?? "Artwork Type"}
-          options={valuesOf("asset_type").map((x) => ({ value: x, label: x }))}
+          options={facet("artwork", fieldOrder("asset_type")).map((x) => ({ ...x, label: x.value }))}
           value={filters.artwork}
           onChange={(v) => changeFilters({ ...filters, artwork: v })}
         />
@@ -565,6 +604,7 @@ export function PlannerBoard({
               );
             }}
             className="min-h-9 flex-1 resize-none overflow-hidden py-1.5"
+            style={themeLines > 2 && !themeOpen && !themeFocus ? { maxHeight: "3.6rem" } : undefined}
           />
           {themeLines > 2 && !themeFocus && (
             <Button
@@ -590,11 +630,13 @@ export function PlannerBoard({
                   <div
                     key={d}
                     className={cn(
-                      "border-l px-2 py-2 text-center",
+                      "relative border-l px-2 py-2 text-center",
                       i >= 5 && "bg-muted/60",
                       blockedOn(d).length && blockedClass,
                     )}
                   >
+                    {i === 0 && stepLink(-1)}
+                    {i === 6 && stepLink(1)}
                     <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       {WEEKDAYS[i]!.slice(0, 3)}
                     </div>
@@ -662,7 +704,7 @@ export function PlannerBoard({
                         }}
                         onClick={(e) => {
                           if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
-                          setEditing({ post: null, date: d, time: hhmm(minuteAt(e)) });
+                          setBlankMenu({ date: d, time: hhmm(minuteAt(e)), x: e.clientX, y: e.clientY });
                         }}
                         className={cn(
                           "relative cursor-pointer border-l",
@@ -712,11 +754,13 @@ export function PlannerBoard({
                 <div
                   key={d}
                   className={cn(
-                    "border-b px-2 py-2 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase",
+                    "relative border-b px-2 py-2 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase",
                     i >= 5 && "bg-muted/60",
                   )}
                 >
+                  {i === 0 && stepLink(-1)}
                   {d}
+                  {i === 6 && stepLink(1)}
                 </div>
               ))}
               {days.map((d, i) => {
@@ -845,6 +889,51 @@ export function PlannerBoard({
           onClose={() => setEditing(null)}
         />
       )}
+
+      {blankMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setBlankMenu(null)} aria-hidden />
+          <div
+            role="menu"
+            className="fixed z-50 w-48 rounded-lg border bg-popover p-1 text-sm shadow-lg"
+            style={{
+              left: Math.min(blankMenu.x, (typeof window === "undefined" ? 1200 : window.innerWidth) - 200),
+              top: Math.min(blankMenu.y, (typeof window === "undefined" ? 800 : window.innerHeight) - 100),
+            }}
+          >
+            <p className="px-2 py-1 text-xs text-muted-foreground">
+              {format(parseISO(blankMenu.date), "EEE, MMM d")}
+              {blankMenu.time && ` · ${timeText(blankMenu.time)}`}
+            </p>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+              onClick={() => {
+                setEditing({ post: null, date: blankMenu.date, time: blankMenu.time });
+                setBlankMenu(null);
+              }}
+            >
+              <PlusIcon className="size-4" />
+              New post
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+              onClick={() => {
+                setMarking(blankMenu.date);
+                setBlankMenu(null);
+              }}
+            >
+              <SparklesIcon className="size-4" />
+              Mark as holiday
+            </button>
+          </div>
+        </>
+      )}
+
+      {marking && <DateDialog date={null} categories={categories} preset={marking} onClose={() => setMarking(null)} />}
 
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
@@ -988,7 +1077,7 @@ function FilterMenu({
   onChange,
 }: {
   label: string;
-  options: { value: string; label: string; color?: string }[];
+  options: { value: string; label: string; count: number; color?: string }[];
   value: string[];
   onChange: (value: string[]) => void;
 }) {
@@ -1003,7 +1092,7 @@ function FilterMenu({
       </PopoverTrigger>
       <PopoverContent className="w-60 p-2" align="start">
         {options.length === 0 ? (
-          <p className="p-2 text-sm text-muted-foreground">No options yet.</p>
+          <p className="p-2 text-sm text-muted-foreground">Nothing to filter in this view.</p>
         ) : (
           <ul className="max-h-72 space-y-0.5 overflow-y-auto">
             {options.map((o) => {
@@ -1018,7 +1107,8 @@ function FilterMenu({
                       }
                     />
                     {o.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: o.color }} />}
-                    <span className="truncate">{o.label}</span>
+                    <span className="flex-1 truncate">{o.label}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{o.count}</span>
                   </label>
                 </li>
               );

@@ -18,24 +18,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { type DateCategory, OPTION_COLORS, type SocialDate, timeText } from "@/lib/planner";
+import {
+  type DateCategory,
+  dateRuleText,
+  MONTH_NAMES,
+  OPTION_COLORS,
+  type SocialDate,
+  WEEKDAY_NAMES,
+} from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } from "../actions";
-
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 // Holidays and awareness days (owner, Dec 16): every year on the same day,
 // shown on the calendar (with an optional release time) and / or blocked
@@ -49,8 +41,8 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
           <div className="space-y-1.5">
             <CardTitle>Holidays and awareness days</CardTitle>
             <CardDescription>
-              These repeat every year. Click one on the calendar to start a post for it. Greyed-out dates are shaded on
-              the calendar; posts can still be added there.
+              Holidays and special days, every year or one year only. Click one on the calendar to start a post for it.
+              Greyed-out dates are shaded on the calendar; posts can still be added there.
             </CardDescription>
           </div>
           <Button onClick={() => setEditing("new")}>
@@ -65,9 +57,7 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
             <ul className="divide-y rounded-lg border">
               {dates.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                  <span className="w-24 shrink-0 text-sm font-medium">
-                    {MONTHS[d.month - 1]!.slice(0, 3)} {d.day}
-                  </span>
+                  <span className="w-44 shrink-0 text-sm font-medium">{dateRuleText(d)}</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{d.title}</p>
                     <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
@@ -77,13 +67,12 @@ export function DatesEditor({ dates, categories }: { dates: SocialDate[]; catego
                       </span>
                       {d.on_calendar && (
                         <span className="inline-flex items-center gap-1">
-                          <CalendarPlusIcon className="size-3" /> On the calendar
-                          {d.release_time && ` · ${timeText(d.release_time)}`}
+                          <CalendarPlusIcon className="size-3" /> Reminder: prepare a post
                         </span>
                       )}
                       {d.blocked && (
-                        <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-300">
-                          <BanIcon className="size-3" /> Greyed out
+                        <span className="inline-flex items-center gap-1">
+                          <BanIcon className="size-3" /> Greys out the day
                         </span>
                       )}
                     </p>
@@ -231,27 +220,37 @@ export function ColorPick({ value, onChange }: { value: string; onChange: (color
   );
 }
 
-function DateDialog({
+// Add or edit a holiday / awareness day (owner, Dec 16): on a date or on the
+// Nth weekday of a month, every year or one year only. Also opened from the
+// calendar ("Mark as holiday") with that day filled in, for one year.
+export function DateDialog({
   date,
   categories,
+  preset,
   onClose,
 }: {
   date: SocialDate | null;
   categories: DateCategory[];
+  // A day picked on the calendar ("yyyy-MM-dd").
+  preset?: string;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(date?.title ?? "");
   const [categoryId, setCategoryId] = useState(date?.category.id ?? categories[0]?.id ?? "");
-  const [month, setMonth] = useState(date?.month ?? 1);
-  const [day, setDay] = useState(date?.day ?? 1);
+  const [rule, setRule] = useState<SocialDate["rule"]>(date?.rule ?? "date");
+  const [month, setMonth] = useState(date?.month ?? (preset ? Number(preset.slice(5, 7)) : 1));
+  const [day, setDay] = useState(date?.day ?? (preset ? Number(preset.slice(8, 10)) : 1));
+  const [nth, setNth] = useState(date?.nth ?? 1);
+  const [weekday, setWeekday] = useState(date?.weekday ?? 0);
+  const [yearly, setYearly] = useState(date ? date.year === null : !preset);
+  const [year, setYear] = useState(date?.year ?? (preset ? Number(preset.slice(0, 4)) : new Date().getFullYear()));
   const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? true);
-  const [time, setTime] = useState(date?.release_time?.slice(0, 5) ?? "");
-  const [blocked, setBlocked] = useState(date?.blocked ?? false);
+  const [blocked, setBlocked] = useState(date?.blocked ?? true);
   const [note, setNote] = useState(date?.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const daysIn = new Date(Date.UTC(2024, month, 0)).getUTCDate();
+  const daysIn = new Date(Date.UTC(yearly ? 2024 : year, month, 0)).getUTCDate();
 
   function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string) {
     startTransition(async () => {
@@ -270,19 +269,24 @@ function DateDialog({
     title,
     category_id: categoryId,
     month,
-    day: Math.min(day, daysIn),
+    rule,
+    day: rule === "date" ? Math.min(day, daysIn) : null,
+    nth: rule === "nth_weekday" ? nth : null,
+    weekday: rule === "nth_weekday" ? weekday : null,
+    year: yearly ? null : year,
     on_calendar: onCalendar,
-    release_time: time || null,
+    release_time: null,
     blocked,
     note,
   });
+  const select = "h-9 w-full rounded-md border bg-transparent px-3 text-sm";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{date ? "Edit date" : "Add date"}</DialogTitle>
-          <DialogDescription>It repeats every year on the same day.</DialogDescription>
+          <DialogTitle>{date ? "Edit holiday or day" : preset ? "Mark as holiday" : "Add holiday or day"}</DialogTitle>
+          <DialogDescription>Holidays grey out the day; posts can still be added there.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -291,8 +295,9 @@ function DateDialog({
               id="date-title"
               value={title}
               maxLength={120}
+              autoFocus
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Privacy Awareness Day"
+              placeholder="e.g. Independence Day"
             />
           </div>
           <div className="space-y-2">
@@ -301,7 +306,7 @@ function DateDialog({
               id="date-category"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+              className={select}
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -310,57 +315,129 @@ function DateDialog({
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="date-month">Month</Label>
-              <select
-                id="date-month"
-                value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                {MONTHS.map((m, i) => (
-                  <option key={m} value={i + 1}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-2">
+            <Label>When</Label>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
+              {(
+                [
+                  ["date", "On a date"],
+                  ["nth_weekday", "On a weekday of the month"],
+                ] as const
+              ).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={rule === value}
+                  onClick={() => setRule(value)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-sm",
+                    rule === value ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="date-day">Day</Label>
-              <select
-                id="date-day"
-                value={Math.min(day, daysIn)}
-                onChange={(e) => setDay(Number(e.target.value))}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {rule === "date" ? (
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  aria-label="Month"
+                  value={month}
+                  onChange={(e) => setMonth(Number(e.target.value))}
+                  className={select}
+                >
+                  {MONTH_NAMES.map((m, i) => (
+                    <option key={m} value={i + 1}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Day"
+                  value={Math.min(day, daysIn)}
+                  onChange={(e) => setDay(Number(e.target.value))}
+                  className={select}
+                >
+                  {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  aria-label="Which"
+                  value={nth}
+                  onChange={(e) => setNth(Number(e.target.value))}
+                  className={select}
+                >
+                  {[
+                    [1, "1st"],
+                    [2, "2nd"],
+                    [3, "3rd"],
+                    [4, "4th"],
+                    [-1, "Last"],
+                  ].map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Weekday"
+                  value={weekday}
+                  onChange={(e) => setWeekday(Number(e.target.value))}
+                  className={select}
+                >
+                  {WEEKDAY_NAMES.map((w, i) => (
+                    <option key={w} value={i}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Month"
+                  value={month}
+                  onChange={(e) => setMonth(Number(e.target.value))}
+                  className={select}
+                >
+                  {MONTH_NAMES.map((m, i) => (
+                    <option key={m} value={i + 1}>
+                      of {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-            Show on the calendar every year
+            <Checkbox checked={yearly} onCheckedChange={(c) => setYearly(c === true)} />
+            Every year
           </label>
-          {onCalendar && (
-            <div className="space-y-2 pl-6">
-              <Label htmlFor="date-time">Release time (optional)</Label>
+          {!yearly && (
+            <div className="flex items-center gap-2 pl-6 text-sm">
+              <Label htmlFor="date-year">Only in</Label>
               <Input
-                id="date-time"
-                type="time"
-                className="w-40"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
+                id="date-year"
+                type="number"
+                min={2000}
+                max={2100}
+                className="w-24"
+                value={year}
+                onChange={(e) => setYear(Number(e.target.value))}
               />
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-            Grey out the date every year (posts can still be added)
+            Grey out the day (posts can still be added)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
+            Show it on the calendar with a reminder to prepare a post
           </label>
           <div className="space-y-2">
             <Label htmlFor="date-note">Note (optional)</Label>
