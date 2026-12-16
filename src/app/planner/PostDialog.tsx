@@ -1,9 +1,13 @@
 "use client";
 
-import { Trash2Icon } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { ExternalLinkIcon, FilePlus2Icon, HistoryIcon, LinkIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { PlatformIcon } from "@/components/planner/PlatformIcon";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -17,50 +21,123 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { FieldValue, PlannerField, PlannerPost } from "@/lib/planner";
+import { formatDateTime } from "@/lib/dates";
+import { type FieldValue, type PlannerField, type PlannerPost, type PostStatus, timeText } from "@/lib/planner";
+import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deletePost, savePost } from "./actions";
+import {
+  type ActivityEntry,
+  deletePost,
+  linkRequest,
+  loadActivity,
+  type PostInput,
+  savePost,
+  unlinkRequest,
+} from "./actions";
+
+// History wording (owner, Dec 16).
+function activityText(a: ActivityEntry): string {
+  const when = (d: string | null) => {
+    if (!d) return "";
+    const [date, time] = d.split(" ");
+    return `${format(parseISO(date!), "MMM d, yyyy")}${time ? ` ${timeText(time)}` : ""}`;
+  };
+  switch (a.action) {
+    case "added_idea":
+      return "added it to Ideas";
+    case "added":
+      return `added it to the calendar (${when(a.detail)})`;
+    case "plotted":
+      return `plotted it on ${when(a.detail)}`;
+    case "rescheduled":
+      return `rescheduled it to ${when(a.detail)}`;
+    case "moved_to_ideas":
+      return "moved it back to Ideas";
+    case "status":
+      return `marked it ${a.detail === "published" ? "Published" : a.detail === "placeholder" ? "Placeholder" : "Planned"}`;
+    case "content_done":
+      return "marked the content finalized";
+    case "content_reopened":
+      return "unmarked Content finalized";
+    case "request_linked":
+      return `linked design request ${a.detail ?? ""}`;
+    case "request_unlinked":
+      return `unlinked design request ${a.detail ?? ""}`;
+    case "design_status":
+      return a.detail === "completed"
+        ? "Design output ready (Completed)"
+        : `Design request is now ${statusLabel(a.detail ?? "")}`;
+    case "links":
+      return "updated the post links";
+    default:
+      return a.action;
+  }
+}
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
 export function PostDialog({
   post,
   date,
+  time,
+  title: initialTitle,
   fields,
   suggestions,
+  blockedOn,
   onClose,
 }: {
   post: PlannerPost | null;
   date: string | null;
+  time: string | null;
+  title: string;
   fields: PlannerField[];
   suggestions: Record<string, string[]>;
+  blockedOn: (date: string) => string[];
   onClose: () => void;
 }) {
   const router = useRouter();
   const uid = useId();
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState(post?.title ?? "");
+  const [title, setTitle] = useState(post?.title ?? initialTitle);
   const [publishDate, setPublishDate] = useState(post?.publish_date ?? date ?? "");
-  const [publishTime, setPublishTime] = useState(post?.publish_time?.slice(0, 5) ?? "");
-  const [published, setPublished] = useState(post?.status === "published");
+  const [publishTime, setPublishTime] = useState((post?.publish_time ?? time ?? "").slice(0, 5));
+  const [status, setStatus] = useState<Exclude<PostStatus, "idea">>(
+    post && post.status !== "idea" ? post.status : "planned",
+  );
+  const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
+  const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [linkCode, setLinkCode] = useState("");
+  const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
+
+  useEffect(() => {
+    if (post) loadActivity(post.id).then(setActivity);
+  }, [post]);
 
   const isIdea = !publishDate;
+  const blocked = publishDate ? blockedOn(publishDate) : [];
   const set = (key: string, value: FieldValue) => setValues((v) => ({ ...v, [key]: value }));
+  const input = (): PostInput => ({
+    id: post?.id,
+    title,
+    status: isIdea ? "idea" : status,
+    publish_date: publishDate || null,
+    publish_time: publishTime || null,
+    content_finalized: contentDone,
+    published_links: links,
+    fields: values,
+  });
 
-  function save() {
+  function save(then?: (id: string) => void) {
     startTransition(async () => {
-      const result = await savePost({
-        id: post?.id,
-        title,
-        status: isIdea ? "idea" : published ? "published" : "planned",
-        publish_date: publishDate || null,
-        publish_time: publishTime || null,
-        fields: values,
-      });
+      const result = await savePost(input());
       if (!result.ok) {
         toast.error(result.error);
+        return;
+      }
+      if (then) {
+        then(result.id!);
         return;
       }
       toast.success(post ? "Post saved" : isIdea ? "Idea added" : "Post added");
@@ -69,15 +146,21 @@ export function PostDialog({
     });
   }
 
-  function remove() {
-    if (!post) return;
+  // File Design Request (owner, Dec 16): saves the post, then opens the New
+  // Design Request form filled in from it; the request links back on submit.
+  const canFile = contentDone && !isIdea && !post?.design;
+  function fileRequest() {
+    save((id) => router.push(`/requests/new?post=${id}`));
+  }
+
+  function act(action: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string) {
     startTransition(async () => {
-      const result = await deletePost(post.id);
+      const result = await action();
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success("Post deleted");
+      toast.success(success);
       onClose();
       router.refresh();
     });
@@ -111,7 +194,7 @@ export function PostDialog({
               placeholder="e.g. Happy New Year post"
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               {label("Date to publish", `${uid}-date`)}
               <Input
@@ -130,17 +213,41 @@ export function PostDialog({
                 onChange={(e) => setPublishTime(e.target.value)}
               />
             </div>
-            <div className="flex items-end pb-2">
-              <label className={cn("flex items-center gap-2 text-sm", isIdea && "text-muted-foreground")}>
-                <Checkbox
-                  checked={published && !isIdea}
-                  disabled={isIdea}
-                  onCheckedChange={(c) => setPublished(c === true)}
-                />
-                Published
-              </label>
-            </div>
           </div>
+          {blocked.length > 0 && (
+            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-200">
+              This date is blocked ({blocked.join(", ")}). You can still save it here.
+            </p>
+          )}
+          {!isIdea && (
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
+                {(
+                  [
+                    ["placeholder", "Placeholder", "Date or time not final yet"],
+                    ["planned", "Planned", "Set to publish on this date"],
+                    ["published", "Published", "Already posted"],
+                  ] as const
+                ).map(([value, text, hint]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={status === value}
+                    onClick={() => setStatus(value)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-left text-sm",
+                      status === value ? "border-brand bg-brand-soft text-brand" : "hover:bg-muted",
+                    )}
+                  >
+                    <span className="block font-medium">{text}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {fields.map((f) => {
             const id = `${uid}-${f.key}`;
@@ -170,31 +277,40 @@ export function PostDialog({
                           aria-pressed={on}
                           onClick={() => set(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
                           className={cn(
-                            "rounded-full border px-3 py-1 text-sm",
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
                             on
                               ? "border-brand bg-brand-soft font-medium text-brand"
                               : "text-muted-foreground hover:bg-muted",
                           )}
                         >
+                          {f.key === "platforms" && <PlatformIcon name={o} size={14} />}
                           {o}
                         </button>
                       );
                     })}
                   </div>
                 ) : f.field_type === "select" ? (
-                  <select
-                    id={id}
-                    value={typeof value === "string" ? value : ""}
-                    onChange={(e) => set(f.key, e.target.value)}
-                    className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-                  >
-                    <option value="">—</option>
-                    {f.options.map((o) => (
-                      <option key={o} value={o}>
-                        {o}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2">
+                    {typeof value === "string" && f.option_colors[value] && (
+                      <span
+                        className="size-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: f.option_colors[value] }}
+                      />
+                    )}
+                    <select
+                      id={id}
+                      value={typeof value === "string" ? value : ""}
+                      onChange={(e) => set(f.key, e.target.value)}
+                      className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                    >
+                      <option value="">—</option>
+                      {f.options.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
                   <>
                     <Input
@@ -218,6 +334,147 @@ export function PostDialog({
               </div>
             );
           })}
+
+          {/* Design request (owner, Dec 16): one per post. */}
+          <div className="space-y-3 rounded-lg border p-4">
+            <p className="font-medium">Design request</p>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={contentDone} onCheckedChange={(c) => setContentDone(c === true)} />
+              Content finalized
+            </label>
+            {post?.design ? (
+              <div className="space-y-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/requests/${post.design.code}`}
+                    className="font-mono font-medium text-brand hover:underline"
+                    target="_blank"
+                  >
+                    {post.design.code}
+                  </Link>
+                  <StatusBadge status={post.design.status} />
+                  <span className="text-muted-foreground">{post.design.title}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Output link/s: </span>
+                  {post.design.links.length === 0 ? (
+                    "Not yet"
+                  ) : (
+                    <span className="inline-flex flex-wrap gap-x-3">
+                      {post.design.links.map((l) => (
+                        <a
+                          key={l.url}
+                          href={l.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-brand hover:underline"
+                        >
+                          {l.label}
+                          <ExternalLinkIcon className="size-3" />
+                        </a>
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => act(() => unlinkRequest(post.id), "Request unlinked")}
+                >
+                  <XIcon />
+                  Unlink request
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button disabled={!canFile || pending} onClick={fileRequest}>
+                    <FilePlus2Icon />
+                    File Design Request
+                  </Button>
+                  {!canFile && (
+                    <span className="text-xs text-muted-foreground">
+                      {isIdea
+                        ? "Give the post a date and tick Content finalized first."
+                        : "Tick Content finalized first."}
+                    </span>
+                  )}
+                </div>
+                {post && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={linkCode}
+                      onChange={(e) => setLinkCode(e.target.value)}
+                      placeholder="MDR-26-0001"
+                      className="w-40 font-mono"
+                      aria-label="Request ID to link"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!linkCode.trim() || pending}
+                      onClick={() => act(() => linkRequest(post.id, linkCode), "Request linked")}
+                    >
+                      <LinkIcon />
+                      Link existing request
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Links to the live post, after publishing (owner, Dec 16). */}
+          {!isIdea && status === "published" && (
+            <div className="space-y-2 rounded-lg border p-4">
+              <p className="font-medium">Post links (optional)</p>
+              {links.map((l, i) => (
+                <div key={i} className="flex gap-2">
+                  <Input
+                    value={l}
+                    placeholder="https://"
+                    type="url"
+                    aria-label={`Post link ${i + 1}`}
+                    onChange={(e) => setLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Remove link"
+                    onClick={() => setLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              ))}
+              {links.length < 10 && (
+                <Button variant="outline" size="sm" onClick={() => setLinks((list) => [...list, ""])}>
+                  <PlusIcon />
+                  Add link
+                </Button>
+              )}
+            </div>
+          )}
+
+          {post && (
+            <details className="rounded-lg border p-4">
+              <summary className="flex cursor-pointer items-center gap-2 font-medium">
+                <HistoryIcon className="size-4" />
+                Activity
+              </summary>
+              <ol className="mt-3 space-y-2 text-sm">
+                {activity === null && <li className="text-muted-foreground">Loading…</li>}
+                {activity?.length === 0 && <li className="text-muted-foreground">No activity recorded yet.</li>}
+                {activity?.map((a) => (
+                  <li key={a.id}>
+                    <span className="font-medium">{a.actor ?? "System"}</span> {activityText(a)}
+                    <span className="block text-xs text-muted-foreground">{formatDateTime(a.at)}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
@@ -225,7 +482,12 @@ export function PostDialog({
             confirmDelete ? (
               <div className="flex items-center gap-2">
                 <span className="text-sm">Delete this post?</span>
-                <Button variant="destructive" size="sm" disabled={pending} onClick={remove}>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => act(() => deletePost(post.id), "Post deleted")}
+                >
                   Delete
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
@@ -245,7 +507,7 @@ export function PostDialog({
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={pending || !title.trim()} onClick={save}>
+            <Button disabled={pending || !title.trim()} onClick={() => save()}>
               Save
             </Button>
           </div>
