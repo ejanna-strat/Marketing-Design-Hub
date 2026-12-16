@@ -633,6 +633,13 @@ export function PostDialog({
                   <StatusBadge status={design.status} />
                   <span className="text-muted-foreground">{design.title}</span>
                 </div>
+                {/* Who's on it (owner, Dec 17). */}
+                <div>
+                  <span className="text-muted-foreground">
+                    Assigned designer{design.designers.length > 1 ? "s" : ""}:{" "}
+                  </span>
+                  {design.designers.length ? design.designers.join(", ") : "Not assigned yet"}
+                </div>
                 <div>
                   <span className="text-muted-foreground">Output link/s: </span>
                   {design.links.length === 0 ? (
