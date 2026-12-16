@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/dates";
 import {
+  COLOR_FIELD,
   type FieldValue,
   type PlannerField,
   type PlannerPost,
@@ -324,7 +325,8 @@ export function PostDialog({
           {fields.map((f) => {
             const id = `${uid}-${f.key}`;
             const value = values[f.key];
-            const required = f.required && !isIdea;
+            // Campaign is needed even for ideas (owner, Dec 16).
+            const required = f.key === COLOR_FIELD || (f.required && !isIdea);
             // Connected fields (owner, Dec 16): only the options under the parent's answer.
             const options = optionsFor(f, f.depends_on ? values[f.depends_on] : undefined);
             const parentLabel = fields.find((x) => x.key === f.depends_on)?.label ?? "";

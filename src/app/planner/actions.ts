@@ -8,6 +8,7 @@ import {
   isEmptyValue,
   OPTION_COLORS,
   PLANNER_FIELD_COLUMNS,
+  COLOR_FIELD,
   isNA,
   isTileField,
   NOT_APPLICABLE,
@@ -130,8 +131,9 @@ export async function savePost(input: PostInput): Promise<Result> {
     if ("error" in result) return { ok: false, error: result.error };
     if (result.value === undefined || isEmptyValue(result.value)) delete values[field.key];
     else values[field.key] = result.value;
-    // Required fields apply once the post is on the calendar; ideas can be rough.
-    if (!isIdea && field.required && isEmptyValue(values[field.key]))
+    // Required fields apply once the post is on the calendar; ideas can be
+    // rough, except Campaign, which every post and idea needs (owner, Dec 16).
+    if ((field.key === COLOR_FIELD || (!isIdea && field.required)) && isEmptyValue(values[field.key]))
       return { ok: false, error: `Please fill in ${field.label}.` };
   }
   // Connected fields: an answer must sit under the parent's answer.
@@ -183,8 +185,11 @@ export async function movePost(id: string, date: string | null, time?: string | 
   if (!z.uuid().safeParse(id).success || (date !== null && !DATE.test(date)) || (time && !TIME.test(time)))
     return { ok: false, error: "We couldn't move the post." };
   const supabase = await createClient();
-  const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
+  const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
   if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  // An idea goes on the calendar only once it has a Campaign (owner, Dec 16).
+  if (date !== null && isEmptyValue((post.fields as Record<string, FieldValue> | null)?.[COLOR_FIELD]))
+    return { ok: false, error: "Please choose a Campaign first." };
   const update =
     date === null
       ? { status: "idea" as const, publish_date: null, position: Date.now() }
