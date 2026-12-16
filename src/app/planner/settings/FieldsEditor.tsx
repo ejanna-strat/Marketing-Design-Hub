@@ -65,7 +65,7 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
                 aria-label={`Move ${f.label}`}
                 onPointerDown={(e) => drag.startDrag(e, f.id)}
                 onKeyDown={(e) => drag.nudge(e, i)}
-                className="cursor-grab touch-none text-muted-foreground"
+                className="cursor-grab touch-none p-1 text-muted-foreground hover:text-foreground"
               >
                 <GripVerticalIcon className="size-4" />
               </button>
@@ -232,7 +232,7 @@ function FieldDialog({
       aria-label={`Move ${o.text || "option"}`}
       onPointerDown={(e) => drag.startDrag(e, o.id)}
       onKeyDown={(e) => drag.nudge(e, i)}
-      className="cursor-grab touch-none text-muted-foreground"
+      className="cursor-grab touch-none p-1 text-muted-foreground hover:text-foreground"
     >
       <GripVerticalIcon className="size-4" />
     </button>
@@ -381,14 +381,14 @@ function FieldDialog({
                 // Connected field (owner, Dec 16): one list, grouped under each
                 // option of the field it follows.
                 <>
-                  <ol ref={drag.listRef} className="space-y-3">
+                  <ol className="space-y-3">
                     {/* "Any" options show for every parent option; the group is
                         hidden unless some already exist (owner, Dec 16). */}
                     {[
                       ...parentField.options,
                       ...(options.some((o) => o.text.trim() && !parentField.options.includes(o.parent)) ? [""] : []),
                     ].map((group) => {
-                      const items = drag.ordered.filter(
+                      const items = options.filter(
                         (o) => o.parent === group || (!group && !parentField.options.includes(o.parent)),
                       );
                       return (
@@ -403,20 +403,17 @@ function FieldDialog({
                             {group ? `Under ${group}` : `Any ${parentField.label}`}
                           </p>
                           {items.length === 0 && <p className="text-xs text-muted-foreground">No options yet.</p>}
-                          <ol className="space-y-2">
-                            {items.map((o) => {
-                              const i = drag.ordered.indexOf(o);
-                              return (
-                                <li
-                                  key={o.id}
-                                  data-id={o.id}
-                                  className={cn("flex rounded-md", drag.dragging === o.id && "bg-brand-soft")}
-                                >
-                                  {optionRow(o, i, grip(o, i))}
-                                </li>
-                              );
-                            })}
-                          </ol>
+                          {/* Each group drags on its own (owner, Dec 16). */}
+                          <GroupRows
+                            items={items}
+                            onReorder={(ids) =>
+                              setOptions((list) => [
+                                ...list.filter((o) => !ids.includes(o.id)),
+                                ...ids.map((id) => list.find((o) => o.id === id)!),
+                              ])
+                            }
+                            render={(o, gripNode) => optionRow(o, options.indexOf(o), gripNode)}
+                          />
                           <Button
                             variant="outline"
                             size="sm"
@@ -557,5 +554,46 @@ function FieldDialog({
         </DialogContent>
       </Dialog>
     </Dialog>
+  );
+}
+
+// One group of a connected field's options, dragged on its own so a row only
+// moves among its group (owner, Dec 16).
+function GroupRows<T extends { id: string; text: string }>({
+  items,
+  onReorder,
+  render,
+}: {
+  items: T[];
+  onReorder: (ids: string[]) => void;
+  render: (item: T, grip: React.ReactNode) => React.ReactNode;
+}) {
+  const drag = useDragOrder(
+    items,
+    (o) => o.id,
+    async (ids) => {
+      onReorder(ids);
+      return true;
+    },
+  );
+  return (
+    <ol ref={drag.listRef} className="space-y-2">
+      {drag.ordered.map((o, i) => (
+        <li key={o.id} data-id={o.id} className={cn("flex rounded-md", drag.dragging === o.id && "bg-brand-soft")}>
+          {render(
+            o,
+            <button
+              type="button"
+              aria-label={`Move ${o.text || "option"}`}
+              onPointerDown={(e) => drag.startDrag(e, o.id)}
+              onKeyDown={(e) => drag.nudge(e, i)}
+              className="cursor-grab touch-none p-1 text-muted-foreground hover:text-foreground"
+            >
+              <GripVerticalIcon className="size-4" />
+            </button>,
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
