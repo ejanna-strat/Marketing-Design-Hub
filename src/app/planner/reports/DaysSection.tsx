@@ -170,7 +170,7 @@ export function DaysSection({
             {byCategory.size === 0 ? (
               <p className="text-sm text-muted-foreground">None in this period.</p>
             ) : (
-              <ul className="space-y-1 text-sm">
+              <ul className="max-w-xs space-y-1 text-sm">
                 {[...byCategory.entries()]
                   .sort((a, b) => b[1].count - a[1].count)
                   .map(([name, row]) => (
@@ -188,7 +188,7 @@ export function DaysSection({
             {byEventType.size === 0 ? (
               <p className="text-sm text-muted-foreground">None in this period.</p>
             ) : (
-              <ul className="space-y-1 text-sm">
+              <ul className="max-w-xs space-y-1 text-sm">
                 {(Object.keys(EVENT_TYPE_LABELS) as EventType[])
                   .filter((t) => byEventType.get(t))
                   .map((t) => (
