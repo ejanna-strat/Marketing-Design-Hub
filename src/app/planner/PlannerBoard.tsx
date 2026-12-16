@@ -38,6 +38,7 @@ import { formatDateTime } from "@/lib/dates";
 import { addDays, startOfWeek } from "date-fns";
 import {
   COLOR_FIELD,
+  isEmptyValue,
   dateColor,
   datesOn,
   EVENT_TYPE_LABELS,
@@ -268,6 +269,12 @@ export function PlannerBoard({
     if (!post) return;
     if (post.status === "published") {
       toast.error("This post is published, so it can't be moved. Untick Published first.");
+      return;
+    }
+    // Every post needs a Campaign (owner, Dec 16): open the form to add it.
+    if (date && isEmptyValue(post.fields[COLOR_FIELD])) {
+      toast.error(`Please choose a ${colorField?.label ?? "Campaign"} first.`);
+      setEditing({ post, date: post.publish_date });
       return;
     }
     if (post.publish_date === date && (time === undefined || post.publish_time?.slice(0, 5) === time?.slice(0, 5)))

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.107.2_
+_Last updated: Dec 16, 2026 · version 0.107.3_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.107.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.107.3 (owner, Dec 16, staging only): Campaign is required for every post and idea; an idea without one can't be dragged onto the calendar (the form opens to add it).
 - v0.107.2 (owner, Dec 16, staging only): published posts can't be dragged, rescheduled or moved to Ideas (untick Published first; enforced in the database); the history says "unpublished" / "unscheduled" when those are taken back; Reports' category and event-type counts sit next to their names. Migration `0074_planner_published_lock.sql` (staging only).
 - v0.107.1 (owner, Dec 16, staging only): Reminders say "no artwork yet" until the linked design request is Completed or the template design is marked Ready (filing a request or choosing Use template no longer clears it).
 - v0.107.0 (owner, Dec 16, staging only): Planner Reports gains **Holidays, events and special days**: counts of holidays / special days, events, greyed-out days and Prepare a post reminders; posts per regular weekday vs greyed-out day vs event day; by category and event type; month by month on the whole-year view; plain-language takeaways.
