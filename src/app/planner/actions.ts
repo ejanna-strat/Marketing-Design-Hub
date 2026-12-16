@@ -459,6 +459,9 @@ const dateInput = z.object({
   title: z.string(),
   category_id: z.uuid().nullable(),
   event_type: z.enum(["live", "online", "hybrid"]).nullable(),
+  start_time: z.string().nullable(),
+  end_time: z.string().nullable(),
+  location: z.string(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -489,6 +492,15 @@ export async function saveDate(input: DateInput): Promise<Result> {
   }
   if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
   // Both tick boxes are optional (owner, Dec 16): the name still shows on the calendar.
+  // Events are on one date, with an optional time and location (owner, Dec 16).
+  if (d.event_type) {
+    if (d.rule !== "date" || !d.year) return { ok: false, error: "Please choose the event's date." };
+    if ((d.start_time && !TIME.test(d.start_time)) || (d.end_time && !TIME.test(d.end_time)))
+      return { ok: false, error: "Please enter valid times." };
+    if (d.start_time && d.end_time && d.end_time < d.start_time)
+      return { ok: false, error: "The end time must be after the start time." };
+    if (d.location.trim().length > 200) return { ok: false, error: "Please keep the location under 200 characters." };
+  }
   if (!d.event_type && !d.category_id) return { ok: false, error: "Please choose a category." };
   const supabase = await createClient();
   const row = {
@@ -505,6 +517,9 @@ export async function saveDate(input: DateInput): Promise<Result> {
     on_calendar: d.on_calendar,
     release_time: d.on_calendar ? d.release_time || null : null,
     blocked: d.event_type ? false : d.blocked,
+    start_time: d.event_type ? d.start_time || null : null,
+    end_time: d.event_type ? d.end_time || null : null,
+    location: d.event_type ? d.location.trim() || null : null,
     note: d.note.trim() || null,
   };
   const { error } = d.id

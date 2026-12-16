@@ -75,7 +75,7 @@ export async function loadDates(supabase: Supabase): Promise<SocialDate[]> {
   const { data, error } = await supabase
     .from("social_dates")
     .select(
-      "id, title, month, day, rule, nth, weekday, year, event_type, on_calendar, release_time, blocked, note, category:social_date_categories(id, name, color)",
+      "id, title, month, day, rule, nth, weekday, year, event_type, start_time, end_time, location, on_calendar, release_time, blocked, note, category:social_date_categories(id, name, color)",
     )
     .order("month")
     .order("day");

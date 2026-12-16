@@ -111,6 +111,10 @@ export type SocialDate = {
   // instead and never grey out the day.
   category: DateCategory | null;
   event_type: EventType | null;
+  // Events (owner, Dec 16): time from – to and a location or platform.
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.

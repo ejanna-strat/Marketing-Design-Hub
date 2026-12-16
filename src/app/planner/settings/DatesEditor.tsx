@@ -277,17 +277,29 @@ export function DateDialog({
       router.refresh();
     });
   }
+  // Events (owner, Dec 16): one date, a time from – to and a location.
+  const [eventDate, setEventDate] = useState(() => {
+    if (date?.event_type && date.year && date.day)
+      return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+    return preset ?? "";
+  });
+  const [startTime, setStartTime] = useState(date?.start_time?.slice(0, 5) ?? "");
+  const [endTime, setEndTime] = useState(date?.end_time?.slice(0, 5) ?? "");
+  const [location, setLocation] = useState(date?.location ?? "");
   const input = (): DateInput => ({
     id: date?.id,
     title,
     category_id: isEvent ? null : categoryId,
     event_type: isEvent ? eventType : null,
-    month,
-    rule,
-    day: rule === "date" ? Math.min(day, daysIn) : null,
-    nth: rule === "nth_weekday" ? nth : null,
-    weekday: rule === "nth_weekday" ? weekday : null,
-    year: yearly ? null : year,
+    start_time: isEvent ? startTime || null : null,
+    end_time: isEvent ? endTime || null : null,
+    location: isEvent ? location : "",
+    month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
+    rule: isEvent ? "date" : rule,
+    day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
+    nth: !isEvent && rule === "nth_weekday" ? nth : null,
+    weekday: !isEvent && rule === "nth_weekday" ? weekday : null,
+    year: isEvent ? Number(eventDate.slice(0, 4)) || null : yearly ? null : year,
     on_calendar: onCalendar,
     release_time: null,
     blocked,
@@ -366,121 +378,168 @@ export function DateDialog({
               </select>
             </div>
           )}
-          <div className="space-y-2">
-            <Label>When</Label>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
-              {(
-                [
-                  ["date", "On a date"],
-                  ["nth_weekday", "On a weekday of the month"],
-                ] as const
-              ).map(([value, text]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={rule === value}
-                  onClick={() => setRule(value)}
-                  className={cn(
-                    "rounded-lg border px-3 py-1.5 text-sm",
-                    rule === value ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
-                  )}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
-            {rule === "date" ? (
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  aria-label="Month"
-                  value={month}
-                  onChange={(e) => setMonth(Number(e.target.value))}
-                  className={select}
-                >
-                  {MONTH_NAMES.map((m, i) => (
-                    <option key={m} value={i + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Day"
-                  value={Math.min(day, daysIn)}
-                  onChange={(e) => setDay(Number(e.target.value))}
-                  className={select}
-                >
-                  {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
+          {isEvent ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="event-date">Date</Label>
+                <Input
+                  id="event-date"
+                  type="date"
+                  className="w-44"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                />
               </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  aria-label="Which"
-                  value={nth}
-                  onChange={(e) => setNth(Number(e.target.value))}
-                  className={select}
-                >
-                  {[
-                    [1, "1st"],
-                    [2, "2nd"],
-                    [3, "3rd"],
-                    [4, "4th"],
-                    [-1, "Last"],
-                  ].map(([v, t]) => (
-                    <option key={v} value={v}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Weekday"
-                  value={weekday}
-                  onChange={(e) => setWeekday(Number(e.target.value))}
-                  className={select}
-                >
-                  {WEEKDAY_NAMES.map((w, i) => (
-                    <option key={w} value={i}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Month"
-                  value={month}
-                  onChange={(e) => setMonth(Number(e.target.value))}
-                  className={select}
-                >
-                  {MONTH_NAMES.map((m, i) => (
-                    <option key={m} value={i + 1}>
-                      of {m}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                <Label>Time (optional)</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="time"
+                    aria-label="From"
+                    className="w-36"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                  />
+                  <span className="text-sm text-muted-foreground">to</span>
+                  <Input
+                    type="time"
+                    aria-label="To"
+                    className="w-36"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                  />
+                </div>
               </div>
-            )}
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={yearly} onCheckedChange={(c) => setYearly(c === true)} />
-            Every year
-          </label>
-          {!yearly && (
-            <div className="flex items-center gap-2 pl-6 text-sm">
-              <Label htmlFor="date-year">Only in</Label>
-              <Input
-                id="date-year"
-                type="number"
-                min={2000}
-                max={2100}
-                className="w-24"
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
-              />
-            </div>
+              <div className="space-y-2">
+                <Label htmlFor="event-location">Location or platform (optional)</Label>
+                <Input
+                  id="event-location"
+                  value={location}
+                  maxLength={200}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={eventType === "online" ? "e.g. Zoom, LinkedIn Live" : "e.g. SMX Convention Center"}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label>When</Label>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
+                  {(
+                    [
+                      ["date", "On a date"],
+                      ["nth_weekday", "On a weekday of the month"],
+                    ] as const
+                  ).map(([value, text]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={rule === value}
+                      onClick={() => setRule(value)}
+                      className={cn(
+                        "rounded-lg border px-3 py-1.5 text-sm",
+                        rule === value ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                      )}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                {rule === "date" ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      aria-label="Month"
+                      value={month}
+                      onChange={(e) => setMonth(Number(e.target.value))}
+                      className={select}
+                    >
+                      {MONTH_NAMES.map((m, i) => (
+                        <option key={m} value={i + 1}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Day"
+                      value={Math.min(day, daysIn)}
+                      onChange={(e) => setDay(Number(e.target.value))}
+                      className={select}
+                    >
+                      {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      aria-label="Which"
+                      value={nth}
+                      onChange={(e) => setNth(Number(e.target.value))}
+                      className={select}
+                    >
+                      {[
+                        [1, "1st"],
+                        [2, "2nd"],
+                        [3, "3rd"],
+                        [4, "4th"],
+                        [-1, "Last"],
+                      ].map(([v, t]) => (
+                        <option key={v} value={v}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Weekday"
+                      value={weekday}
+                      onChange={(e) => setWeekday(Number(e.target.value))}
+                      className={select}
+                    >
+                      {WEEKDAY_NAMES.map((w, i) => (
+                        <option key={w} value={i}>
+                          {w}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Month"
+                      value={month}
+                      onChange={(e) => setMonth(Number(e.target.value))}
+                      className={select}
+                    >
+                      {MONTH_NAMES.map((m, i) => (
+                        <option key={m} value={i + 1}>
+                          of {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={yearly} onCheckedChange={(c) => setYearly(c === true)} />
+                Every year
+              </label>
+              {!yearly && (
+                <div className="flex items-center gap-2 pl-6 text-sm">
+                  <Label htmlFor="date-year">Only in</Label>
+                  <Input
+                    id="date-year"
+                    type="number"
+                    min={2000}
+                    max={2100}
+                    className="w-24"
+                    value={year}
+                    onChange={(e) => setYear(Number(e.target.value))}
+                  />
+                </div>
+              )}
+            </>
           )}
           {!isEvent && (
             <label className="flex items-center gap-2 text-sm">
@@ -528,7 +587,7 @@ export function DateDialog({
               Cancel
             </Button>
             <Button
-              disabled={pending || !title.trim() || (!isEvent && !categoryId)}
+              disabled={pending || !title.trim() || (isEvent ? !eventDate : !categoryId)}
               onClick={() => run(() => saveDate(input()), "Saved")}
             >
               Save
