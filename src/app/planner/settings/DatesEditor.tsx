@@ -417,7 +417,7 @@ export function DateDialog({
                   value={location}
                   maxLength={200}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder={eventType === "online" ? "e.g. Zoom, LinkedIn Live" : "e.g. SMX Convention Center"}
+                  placeholder="e.g. SMX Convention Center, Zoom"
                 />
               </div>
             </>
