@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 16, 2026 · version 0.105.0_
+_Last updated: Dec 16, 2026 · version 0.106.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 16, 2026 · version 0.105.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.106.0 (owner, Dec 16, staging only): events have a **Date**, an optional **Time** (from – to) and **Location or platform** instead of When / Every year; the calendar shows type · time · location under the event name. Migration `0073_planner_event_details.sql` (staging only).
 - v0.105.0 (owner, Dec 16, staging only): By time view in 30-minute rows (tiles show the time and the title on two lines); calendar zoom − / % / + in the toolbar (50%–130%, remembered in the browser; click the % to go back to 100%).
 - v0.104.0 (owner, Dec 16, staging only): **events** on the planner: clicking empty calendar space offers New post, Mark as holiday or **Add event** (Live / Online / Hybrid, a "Prepare a post" reminder ticked by default, no category, never greys out; one year by default). Events show with their own icon and colour; click one to edit or delete; they stay off the Settings holiday list. Migration `0072_planner_events.sql` (staging only).
 - v0.103.1 (owner, Dec 16, staging only): a holiday or awareness day can be saved without ticking Grey out or Prepare a post.

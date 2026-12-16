@@ -988,6 +988,9 @@ export type Database = {
           title: string;
           category_id: string | null;
           event_type: string | null;
+          start_time: string | null;
+          end_time: string | null;
+          location: string | null;
           month: number;
           day: number | null;
           rule: string;
@@ -1005,6 +1008,9 @@ export type Database = {
           title: string;
           category_id: string | null;
           event_type: string | null;
+          start_time: string | null;
+          end_time: string | null;
+          location: string | null;
           month: number;
           day: number | null;
           rule: string;
@@ -1022,6 +1028,9 @@ export type Database = {
           title?: string;
           category_id?: string | null;
           event_type?: string | null;
+          start_time?: string | null;
+          end_time?: string | null;
+          location?: string | null;
           month?: number;
           day?: number | null;
           rule?: string;
