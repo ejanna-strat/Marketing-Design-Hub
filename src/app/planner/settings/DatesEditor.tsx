@@ -19,8 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
+  dateColor,
   type DateCategory,
   dateRuleText,
+  EVENT_TYPE_LABELS,
+  type EventType,
   MONTH_NAMES,
   OPTION_COLORS,
   type SocialDate,
@@ -35,7 +38,7 @@ import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } fr
 export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
   // Only the yearly ones (owner, Dec 16); one-off holidays marked on the
   // calendar are edited there.
-  const dates = all.filter((d) => d.year === null);
+  const dates = all.filter((d) => d.year === null && !d.event_type);
   const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
   return (
     <div className="space-y-6">
@@ -65,8 +68,8 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
                     <p className="font-medium">{d.title}</p>
                     <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <span className="size-2 rounded-full" style={{ backgroundColor: d.category.color }} />
-                        {d.category.name}
+                        <span className="size-2 rounded-full" style={{ backgroundColor: dateColor(d) }} />
+                        {d.category?.name ?? (d.event_type ? EVENT_TYPE_LABELS[d.event_type] : "")}
                       </span>
                       {d.on_calendar && (
                         <span className="inline-flex items-center gap-1">
@@ -230,18 +233,24 @@ export function DateDialog({
   date,
   categories,
   preset,
+  kind = "holiday",
   onClose,
 }: {
   date: SocialDate | null;
   categories: DateCategory[];
   // A day picked on the calendar ("yyyy-MM-dd").
   preset?: string;
+  // An event (owner, Dec 16): Live / Online / Hybrid, a post reminder, no
+  // category and no greying out.
+  kind?: "holiday" | "event";
   onClose: () => void;
 }) {
+  const isEvent = date ? !!date.event_type : kind === "event";
+  const [eventType, setEventType] = useState<EventType>(date?.event_type ?? "live");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(date?.title ?? "");
-  const [categoryId, setCategoryId] = useState(date?.category.id ?? categories[0]?.id ?? "");
+  const [categoryId, setCategoryId] = useState(date?.category?.id ?? categories[0]?.id ?? "");
   const [rule, setRule] = useState<SocialDate["rule"]>(date?.rule ?? "date");
   const [month, setMonth] = useState(date?.month ?? (preset ? Number(preset.slice(5, 7)) : 1));
   const [day, setDay] = useState(date?.day ?? (preset ? Number(preset.slice(8, 10)) : 1));
@@ -250,7 +259,7 @@ export function DateDialog({
   const [yearly, setYearly] = useState(date ? date.year === null : !preset);
   const [year, setYear] = useState(date?.year ?? (preset ? Number(preset.slice(0, 4)) : new Date().getFullYear()));
   // From the calendar, "Prepare a post" starts unticked (owner, Dec 16).
-  const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? !preset);
+  const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? (isEvent || !preset));
   const [blocked, setBlocked] = useState(date?.blocked ?? true);
   const [note, setNote] = useState(date?.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -271,7 +280,8 @@ export function DateDialog({
   const input = (): DateInput => ({
     id: date?.id,
     title,
-    category_id: categoryId,
+    category_id: isEvent ? null : categoryId,
+    event_type: isEvent ? eventType : null,
     month,
     rule,
     day: rule === "date" ? Math.min(day, daysIn) : null,
@@ -289,8 +299,22 @@ export function DateDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{date ? "Edit holiday or day" : preset ? "Mark as holiday" : "Add holiday or day"}</DialogTitle>
-          <DialogDescription>Holidays grey out the day; posts can still be added there.</DialogDescription>
+          <DialogTitle>
+            {isEvent
+              ? date
+                ? "Edit event"
+                : "Add event"
+              : date
+                ? "Edit holiday or day"
+                : preset
+                  ? "Mark as holiday"
+                  : "Add holiday or day"}
+          </DialogTitle>
+          <DialogDescription>
+            {isEvent
+              ? "Shows on the calendar with a reminder to post about it."
+              : "Holidays can grey out the day; posts can still be added there."}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -301,24 +325,47 @@ export function DateDialog({
               maxLength={120}
               autoFocus
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Independence Day"
+              placeholder={isEvent ? "e.g. AWS Summit Manila" : "e.g. Independence Day"}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="date-category">Category</Label>
-            <select
-              id="date-category"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className={select}
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isEvent ? (
+            <div className="space-y-2">
+              <Label>Type of event</Label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Type of event">
+                {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={eventType === t}
+                    onClick={() => setEventType(t)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-sm",
+                      eventType === t ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                    )}
+                  >
+                    {EVENT_TYPE_LABELS[t]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="date-category">Category</Label>
+              <select
+                id="date-category"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className={select}
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="space-y-2">
             <Label>When</Label>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
@@ -435,10 +482,12 @@ export function DateDialog({
               />
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-            Grey out the day (posts can still be added)
-          </label>
+          {!isEvent && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
+              Grey out the day (posts can still be added)
+            </label>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
             Prepare a post
@@ -479,7 +528,7 @@ export function DateDialog({
               Cancel
             </Button>
             <Button
-              disabled={pending || !title.trim() || !categoryId}
+              disabled={pending || !title.trim() || (!isEvent && !categoryId)}
               onClick={() => run(() => saveDate(input()), "Saved")}
             >
               Save

@@ -986,7 +986,8 @@ export type Database = {
         Row: {
           id: string;
           title: string;
-          category_id: string;
+          category_id: string | null;
+          event_type: string | null;
           month: number;
           day: number | null;
           rule: string;
@@ -1002,7 +1003,8 @@ export type Database = {
         Insert: {
           id?: string;
           title: string;
-          category_id: string;
+          category_id: string | null;
+          event_type: string | null;
           month: number;
           day: number | null;
           rule: string;
@@ -1018,7 +1020,8 @@ export type Database = {
         Update: {
           id?: string;
           title?: string;
-          category_id?: string;
+          category_id?: string | null;
+          event_type?: string | null;
           month?: number;
           day?: number | null;
           rule?: string;
