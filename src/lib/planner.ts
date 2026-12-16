@@ -46,8 +46,21 @@ export type PostDesign = {
   code: string;
   title: string;
   status: string;
+  // The request's designers (owner, Dec 17); "(not yet accepted)" when pending.
+  designers: string[];
   links: { label: string; url: string }[];
 };
+
+// The request's designers as shown on a post: accepted first.
+export function designerNames(
+  rows: { response: string; designer: { display_name: string } | null }[] | null | undefined,
+): string[] {
+  const list = (rows ?? []).filter((r) => r.designer);
+  return [
+    ...list.filter((r) => r.response === "accepted").map((r) => r.designer!.display_name),
+    ...list.filter((r) => r.response !== "accepted").map((r) => `${r.designer!.display_name} (not yet accepted)`),
+  ];
+}
 
 export type PlannerPost = {
   id: string;

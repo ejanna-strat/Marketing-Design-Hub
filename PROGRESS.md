@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.3_
+_Last updated: Dec 17, 2026 · version 0.111.5_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.3_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.5 (owner, Dec 17, **live**, planner only): a linked design request shows its assigned designer(s), and "Not yet available" when there's no output link yet.
 - v0.111.3 (owner, Dec 17, **live**, planner only): darker Saturday and Sunday columns; the Reports year / month row stays in view.
 - v0.111.1 (owner, Dec 17, **live**, planner only): events drag to another day (confirm first) and can be Placeholders; the planner uses the full screen width; phones get a day-by-day list; Email and Google Chat platform icons. Migration 0076 applied to production.
 - v0.110.0 (owner, Dec 17, **live**): the **Social Media Planner** goes live on its own (released straight from v0.85.2, without the Creative Hub releases still in review on staging). Planner migrations 0065–0075 applied to production; planner settings (fields, date categories, yearly holidays and awareness days) and the reminder recipient copied from staging; posts, ideas, events, one-off holidays and themes start empty. On live, File Design Request opens the current request form in a new tab; the request is then linked with Link existing request.

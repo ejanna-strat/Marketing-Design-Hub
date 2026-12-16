@@ -9,12 +9,14 @@ import {
   OPTION_COLORS,
   PLANNER_FIELD_COLUMNS,
   COLOR_FIELD,
+  designerNames,
   isNA,
   isTileField,
   NOT_APPLICABLE,
   OTHER_PREFIX,
   optionsFor,
   type PlannerField,
+  type PostDesign,
   toPlannerField,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
@@ -253,7 +255,7 @@ export async function lookupRequest(
   | {
       ok: true;
       id: string;
-      design: { code: string; title: string; status: string; links: { label: string; url: string }[] };
+      design: PostDesign;
     }
   | { ok: false; error: string }
 > {
@@ -264,7 +266,7 @@ export async function lookupRequest(
   const { data: request } = await supabase
     .from("requests")
     .select(
-      "id, request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3",
+      "id, request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name))",
     )
     .eq("request_code", clean)
     .maybeSingle();
@@ -282,6 +284,7 @@ export async function lookupRequest(
       code: request.request_code,
       title: request.title,
       status: request.status,
+      designers: designerNames(request.request_designers),
       links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
     },
   };
