@@ -16,7 +16,7 @@ export default async function PlannerLayout({ children }: { children: React.Reac
   return (
     <div className="min-h-screen bg-background">
       <SuiteHeader user={user} />
-      <main className="mx-auto max-w-[1600px] space-y-5 px-4 pb-6 sm:px-6">
+      <main className="mx-auto w-full space-y-5 px-4 pb-6 sm:px-6 2xl:px-10">
         {/* Stays in view while scrolling (owner, Dec 16), under the top bar. */}
         <nav
           className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6"
