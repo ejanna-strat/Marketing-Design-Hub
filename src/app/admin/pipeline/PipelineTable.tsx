@@ -137,6 +137,14 @@ export function PipelineTable({
         cell: (info) => <Highlight text={info.getValue()} />,
       }),
       col.accessor("output_needed", { header: "Output Needed", cell: (info) => <Highlight text={info.getValue()} /> }),
+      // The request's tier (owner, Dec 16), from Output Needed or set by the team.
+      col.accessor("tier", {
+        header: "Tier",
+        cell: (info) => {
+          const tier = info.getValue();
+          return tier === null ? "—" : <span className="whitespace-nowrap">Tier {tier}</span>;
+        },
+      }),
       col.accessor("status", {
         header: "Status",
         cell: (info) => {
@@ -230,6 +238,7 @@ export function PipelineTable({
         "date_needed",
         "title",
         "output_needed",
+        "tier",
         "status",
         "requester_name",
         "deal_name",
