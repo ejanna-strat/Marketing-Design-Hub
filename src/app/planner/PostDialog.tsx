@@ -27,7 +27,12 @@ import {
   type PlannerField,
   type PlannerPost,
   type PostDesign,
+  isOther,
+  optionsFor,
+  OTHER_PREFIX,
   type PostStatus,
+  TEMPLATE_STATUS_LABELS,
+  type TemplateStatus,
   timeText,
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
@@ -74,6 +79,8 @@ function activityText(a: ActivityEntry): string {
       return "stopped using a template";
     case "design_links":
       return "updated the design links";
+    case "template_status":
+      return `set the template design to ${TEMPLATE_STATUS_LABELS[(a.detail ?? "not_started") as TemplateStatus] ?? a.detail}`;
     default:
       return a.action;
   }
@@ -121,6 +128,8 @@ export function PostDialog({
   const [design, setDesign] = useState<PostDesign | null>(post?.design ?? null);
   const [template, setTemplate] = useState(post?.design_template ?? false);
   const [designLinks, setDesignLinks] = useState<string[]>(post?.design_links.length ? post.design_links : [""]);
+  // Template designs: Not started (when Use template is clicked), For review, Ready (owner, Dec 16).
+  const [templateStatus, setTemplateStatus] = useState<TemplateStatus>(post?.template_status ?? "not_started");
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -129,7 +138,20 @@ export function PostDialog({
 
   const isIdea = !publishDate;
   const blocked = publishDate ? blockedOn(publishDate) : [];
-  const set = (key: string, value: FieldValue) => setValues((v) => ({ ...v, [key]: value }));
+  // Changing a field clears answers of fields connected to it that no longer fit.
+  const set = (key: string, value: FieldValue) =>
+    setValues((v) => {
+      const next = { ...v, [key]: value };
+      for (const child of fields.filter((f) => f.depends_on === key)) {
+        const cv = next[child.key];
+        if (cv === undefined) continue;
+        const allowed = optionsFor(child, value);
+        const keep = (x: string) => isOther(x) || allowed.includes(x);
+        if (Array.isArray(cv)) next[child.key] = cv.filter(keep);
+        else if (!keep(cv)) delete next[child.key];
+      }
+      return next;
+    });
   const input = (): PostInput => ({
     id: post?.id,
     title,
@@ -141,6 +163,7 @@ export function PostDialog({
     design_request_id: template ? null : designId,
     design_template: template,
     design_links: template ? designLinks : [],
+    template_status: template ? templateStatus : null,
     fields: values,
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
@@ -234,8 +257,8 @@ export function PostDialog({
             </div>
           </div>
           {blocked.length > 0 && (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-200">
-              This date is blocked ({blocked.join(", ")}). You can still save it here.
+            <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+              This date is greyed out on the calendar ({blocked.join(", ")}).
             </p>
           )}
           {!isIdea && (
@@ -273,6 +296,9 @@ export function PostDialog({
             const id = `${uid}-${f.key}`;
             const value = values[f.key];
             const required = f.required && !isIdea;
+            // Connected fields (owner, Dec 16): only the options under the parent's answer.
+            const options = optionsFor(f, f.depends_on ? values[f.depends_on] : undefined);
+            const parentLabel = fields.find((x) => x.key === f.depends_on)?.label ?? "";
             return (
               <div key={f.key} className="space-y-2">
                 {label(f.label, id, required)}
@@ -287,7 +313,10 @@ export function PostDialog({
                   />
                 ) : f.field_type === "multi_select" ? (
                   <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
-                    {f.options.map((o) => {
+                    {f.depends_on && options.length === 0 && (
+                      <p className="text-xs text-muted-foreground">Choose {parentLabel} first.</p>
+                    )}
+                    {options.map((o) => {
                       const list = Array.isArray(value) ? value : [];
                       const on = list.includes(o);
                       return (
@@ -308,6 +337,16 @@ export function PostDialog({
                         </button>
                       );
                     })}
+                    {f.allow_other && (
+                      <OtherInput
+                        value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
+                        onChange={(other) => {
+                          const rest = (Array.isArray(value) ? value : []).filter((x) => !isOther(x));
+                          set(f.key, other === null ? rest : [...rest, other]);
+                        }}
+                        label={f.label}
+                      />
+                    )}
                   </div>
                 ) : f.field_type === "select" ? (
                   <div className="flex items-center gap-2">
@@ -319,17 +358,31 @@ export function PostDialog({
                     )}
                     <select
                       id={id}
-                      value={typeof value === "string" ? value : ""}
-                      onChange={(e) => set(f.key, e.target.value)}
+                      value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
+                      onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
+                      disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
                       className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
                     >
-                      <option value="">—</option>
-                      {f.options.map((o) => (
+                      <option value="">
+                        {f.depends_on && options.length === 0 ? `Choose ${parentLabel} first` : "—"}
+                      </option>
+                      {options.map((o) => (
                         <option key={o} value={o}>
                           {o}
                         </option>
                       ))}
+                      {f.allow_other && <option value="__other__">Other…</option>}
                     </select>
+                    {typeof value === "string" && isOther(value) && (
+                      <Input
+                        autoFocus
+                        aria-label={`${f.label}: other`}
+                        placeholder="Type your answer"
+                        maxLength={150}
+                        value={value.slice(OTHER_PREFIX.length)}
+                        onChange={(e) => set(f.key, OTHER_PREFIX + e.target.value)}
+                      />
+                    )}
                   </div>
                 ) : (
                   <>
@@ -374,6 +427,25 @@ export function PostDialog({
                   <span className="font-medium">Using a template.</span>{" "}
                   <span className="text-muted-foreground">Add the link to the design you made.</span>
                 </p>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Template design status">
+                  {(Object.keys(TEMPLATE_STATUS_LABELS) as TemplateStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      role="radio"
+                      aria-checked={templateStatus === st}
+                      onClick={() => setTemplateStatus(st)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-sm",
+                        templateStatus === st
+                          ? "border-brand bg-brand-soft font-medium text-brand"
+                          : "text-muted-foreground hover:bg-muted",
+                      )}
+                    >
+                      {TEMPLATE_STATUS_LABELS[st]}
+                    </button>
+                  ))}
+                </div>
                 {designLinks.map((l, i) => (
                   <div key={i} className="flex gap-2">
                     <Input
@@ -468,7 +540,13 @@ export function PostDialog({
                     <FilePlus2Icon />
                     File Design Request
                   </Button>
-                  <Button variant="outline" onClick={() => setTemplate(true)}>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setTemplate(true);
+                      setTemplateStatus("not_started");
+                    }}
+                  >
                     Use template
                   </Button>
                   {!canFile && (
@@ -617,5 +695,44 @@ export function PostDialog({
         </DialogContent>
       </Dialog>
     </Dialog>
+  );
+}
+
+// "Other: ___" for choices (owner, Dec 16): a chip that opens a text box.
+function OtherInput({
+  value,
+  onChange,
+  label,
+}: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  label: string;
+}) {
+  const on = value !== null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => onChange(on ? null : OTHER_PREFIX)}
+        className={cn(
+          "rounded-full border px-3 py-1 text-sm",
+          on ? "border-brand bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-muted",
+        )}
+      >
+        Other
+      </button>
+      {on && (
+        <Input
+          autoFocus
+          aria-label={`${label}: other`}
+          placeholder="Type your answer"
+          maxLength={150}
+          className="h-8 w-44"
+          value={value!.slice(OTHER_PREFIX.length)}
+          onChange={(e) => onChange(OTHER_PREFIX + e.target.value)}
+        />
+      )}
+    </span>
   );
 }

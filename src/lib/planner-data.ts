@@ -16,7 +16,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Posts with their linked design request (one per post, owner Dec 16).
 export const POST_COLUMNS =
-  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, design_request_id, design_template, design_links, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3)";
+  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3)";
 
 type Row = {
   id: string;
@@ -32,6 +32,7 @@ type Row = {
   design_request_id: string | null;
   design_template: boolean;
   design_links: string[];
+  template_status: string | null;
   request: {
     request_code: string;
     title: string;
@@ -50,6 +51,7 @@ export function toPost(r: Row): PlannerPost {
   return {
     ...rest,
     fields: (r.fields ?? {}) as Record<string, FieldValue>,
+    template_status: r.template_status as PlannerPost["template_status"],
     design: request
       ? {
           code: request.request_code,
