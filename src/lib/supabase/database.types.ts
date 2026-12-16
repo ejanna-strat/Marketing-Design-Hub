@@ -928,6 +928,113 @@ export type Database = {
           },
         ];
       };
+      social_fields: {
+        Row: {
+          id: string;
+          key: string;
+          label: string;
+          help_text: string | null;
+          field_type: string;
+          options: Json;
+          required: boolean;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          key: string;
+          label: string;
+          help_text?: string | null;
+          field_type: string;
+          options?: Json;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          key?: string;
+          label?: string;
+          help_text?: string | null;
+          field_type?: string;
+          options?: Json;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+        ];
+      };
+      social_posts: {
+        Row: {
+          id: string;
+          title: string;
+          status: Database["public"]["Enums"]["social_post_status"];
+          publish_date: string | null;
+          publish_time: string | null;
+          fields: Json;
+          position: number;
+          design_request_id: string | null;
+          created_by: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          status?: Database["public"]["Enums"]["social_post_status"];
+          publish_date?: string | null;
+          publish_time?: string | null;
+          fields?: Json;
+          position?: number;
+          design_request_id?: string | null;
+          created_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          status?: Database["public"]["Enums"]["social_post_status"];
+          publish_date?: string | null;
+          publish_time?: string | null;
+          fields?: Json;
+          position?: number;
+          design_request_id?: string | null;
+          created_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_posts_design_request_id_fkey";
+            columns: ["design_request_id"];
+            isOneToOne: false;
+            referencedRelation: "requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_posts_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "social_posts_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       tiers: {
         Row: {
           deliverables: string;
@@ -1158,6 +1265,7 @@ export type Database = {
       app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       revision_status: "open" | "in_progress" | "resolved";
+      social_post_status: "idea" | "planned" | "published";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -1191,6 +1299,7 @@ export const Constants = {
       app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       revision_status: ["open", "in_progress", "resolved"],
+      social_post_status: ["idea", "planned", "published"],
       request_status: [
         "new_request",
         "designer_assigned",
