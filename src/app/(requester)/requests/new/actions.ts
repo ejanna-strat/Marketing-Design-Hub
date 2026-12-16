@@ -13,8 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 
 // Checks the form again on the server (never trust the browser), then saves
 // the request and its answers in one transaction via submit_request().
-export async function submitRequest(values: unknown): Promise<{ error: string }> {
-  await requireUser();
+// `socialPostId`: filed from a Social Media Planner post (owner, Dec 16); the
+// new request is linked to that post and the team returns to the planner.
+export async function submitRequest(values: unknown, socialPostId?: string): Promise<{ error: string }> {
+  const user = await requireUser();
   const supabase = await createClient();
 
   const typeId = z.object({ request_type_id: z.uuid() }).safeParse(values);
@@ -55,5 +57,16 @@ export async function submitRequest(values: unknown): Promise<{ error: string }>
   // A RUSH request from outside Marketing waits for a Marketing Lead (Dec 14);
   // notifyRushApproval() sends only when it does.
   after(() => notifyRushApproval(id, appUrl));
+  if (socialPostId && user.isStaff && z.uuid().safeParse(socialPostId).success) {
+    const { data: post, error: linkError } = await supabase
+      .from("social_posts")
+      .update({ design_request_id: id })
+      .eq("id", socialPostId)
+      .is("design_request_id", null)
+      .select("publish_date")
+      .maybeSingle();
+    if (linkError) console.error("linking the planner post failed", linkError);
+    if (post) redirect(`/planner?date=${post.publish_date ?? ""}&filed=${encodeURIComponent(request_code)}`);
+  }
   redirect(`/requests/submitted?code=${encodeURIComponent(request_code)}`);
 }

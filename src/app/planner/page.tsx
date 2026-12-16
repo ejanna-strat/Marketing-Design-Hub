@@ -1,73 +1,61 @@
 import { todayInManila } from "@/lib/dates";
-import { type FieldValue, type PlannerField, type PlannerPost, type PlannerView, visibleDays } from "@/lib/planner";
+import { type FieldValue, type PlannerView, visibleDays } from "@/lib/planner";
+import { loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { PlannerBoard } from "./PlannerBoard";
 
-// Social Media Planner (owner, Dec 16): a month or week calendar of planned
-// posts, with an Ideas list beside it. ?view=month|week&date=YYYY-MM-DD.
+// Social Media Planner calendar (owner, Dec 16): month or week (optionally by
+// time), with an Ideas list beside it. ?view=month|week&date=YYYY-MM-DD&time=1.
 export default async function PlannerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; date?: string }>;
+  searchParams: Promise<{ view?: string; date?: string; time?: string; filed?: string }>;
 }) {
   const sp = await searchParams;
   const view: PlannerView = sp.view === "week" ? "week" : "month";
+  const byTime = view === "week" && sp.time === "1";
   const today = todayInManila();
   const anchor = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const days = visibleDays(view, anchor);
 
   const supabase = await createClient();
-  const [{ data: onCalendar, error }, { data: ideas }, { data: fieldRows }, { data: allValues }] = await Promise.all([
+  const [{ data: onCalendar, error }, { data: ideas }, fields, dates, { data: allValues }] = await Promise.all([
     supabase
       .from("social_posts")
-      .select("id, title, status, publish_date, publish_time, fields, position")
+      .select(POST_COLUMNS)
       .gte("publish_date", days[0]!)
-      .lte("publish_date", days[days.length - 1]!)
-      .order("publish_time", { ascending: true, nullsFirst: false }),
-    supabase
-      .from("social_posts")
-      .select("id, title, status, publish_date, publish_time, fields, position")
-      .eq("status", "idea")
-      .order("position", { ascending: false }),
-    supabase
-      .from("social_fields")
-      .select("key, label, help_text, field_type, options, required")
-      .eq("active", true)
-      .order("sort_order"),
-    // Values used before, suggested in "suggest" fields (campaign, etc.).
+      .lte("publish_date", days[days.length - 1]!),
+    supabase.from("social_posts").select(POST_COLUMNS).eq("status", "idea").order("position", { ascending: false }),
+    loadFields(supabase),
+    loadDates(supabase),
+    // Values used before, suggested in "suggest" fields.
     supabase.from("social_posts").select("fields").order("updated_at", { ascending: false }).limit(2000),
   ]);
   if (error) throw new Error(error.message);
 
-  const fields: PlannerField[] = (fieldRows ?? []).map((f) => ({
-    ...f,
-    field_type: f.field_type as PlannerField["field_type"],
-    options: Array.isArray(f.options) ? f.options.map(String) : [],
-  }));
   const suggestions: Record<string, string[]> = {};
   for (const f of fields.filter((x) => x.field_type === "suggest")) {
-    const seen = new Set<string>();
+    const seen = new Set<string>(f.options);
     for (const row of allValues ?? []) {
       const v = (row.fields as Record<string, FieldValue> | null)?.[f.key];
       if (typeof v === "string" && v.trim()) seen.add(v.trim());
     }
     suggestions[f.key] = [...seen].sort((a, b) => a.localeCompare(b));
   }
-  const toPost = (r: NonNullable<typeof onCalendar>[number]): PlannerPost => ({
-    ...r,
-    fields: (r.fields ?? {}) as Record<string, FieldValue>,
-  });
 
   return (
     <PlannerBoard
       view={view}
+      byTime={byTime}
       anchor={anchor}
       today={today}
       days={days}
       posts={(onCalendar ?? []).map(toPost)}
       ideas={(ideas ?? []).map(toPost)}
       fields={fields}
+      dates={dates}
       suggestions={suggestions}
+      filed={sp.filed && /^MDR-\d{2}-\d{4}$/.test(sp.filed) ? sp.filed : null}
     />
   );
 }

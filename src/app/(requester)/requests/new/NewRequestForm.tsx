@@ -57,6 +57,8 @@ export function NewRequestForm({
   edit,
   recentApprovers = [],
   recentBuHeads = [],
+  prefill,
+  socialPost,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: TeamOption[];
@@ -72,6 +74,9 @@ export function NewRequestForm({
   recentApprovers?: Approver[];
   // The BU Heads they named before (owner, Dec 16), suggested under BU Head Name.
   recentBuHeads?: Approver[];
+  // Filed from a Social Media Planner post (owner, Dec 16).
+  prefill?: Partial<RequestFormValues>;
+  socialPost?: { id: string; title: string; date: string | null };
 }) {
   const today = useMemo(() => todayInManila(), []);
   const help = (key: FixedKey) => (fixed[key].help ? <FaqInlineText text={fixed[key].help!} /> : undefined);
@@ -133,6 +138,7 @@ export function NewRequestForm({
       bu_head_email: "",
       acknowledged: false,
       answers: {},
+      ...prefill,
     },
   });
 
@@ -161,7 +167,7 @@ export function NewRequestForm({
 
   const onSubmit = handleSubmit(
     async (values) => {
-      const result = edit ? await updateMyRequest(edit.requestId, values) : await submitRequest(values);
+      const result = edit ? await updateMyRequest(edit.requestId, values) : await submitRequest(values, socialPost?.id);
       if (result?.error) toast.error(result.error);
     },
     () => {
@@ -187,6 +193,13 @@ export function NewRequestForm({
             stayLabel="Continue filling out my request"
             leaveLabel="Leave without submitting"
           />
+        )}
+        {socialPost && (
+          <p className="rounded-xl border border-brand/30 bg-brand-soft p-4 text-sm">
+            Filing for the planner post <span className="font-semibold">{socialPost.title}</span>
+            {socialPost.date && <> ({formatDate(socialPost.date)})</>}. Once submitted, this request links to the post
+            and you go back to the planner.
+          </p>
         )}
         {edit ? (
           <div className="space-y-3">
