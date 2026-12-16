@@ -39,6 +39,7 @@ import {
   COLOR_FIELD,
   isEmptyValue,
   dateColor,
+  dateMatches,
   datesOn,
   EVENT_TYPE_LABELS,
   artworkReady,
@@ -59,7 +60,7 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deleteIdeas, deletePost, movePost, saveTheme, setQuickStatus } from "./actions";
+import { deleteIdeas, deletePost, moveEvent, movePost, saveTheme, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
 import { DateDialog } from "./settings/DatesEditor";
 
@@ -171,6 +172,7 @@ export function PlannerBoard({
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
+  const [eventMove, setEventMove] = useState<{ id: string; title: string; date: string } | null>(null);
   const [scheduledMove, setScheduledMove] = useState<{ id: string; title: string; date: string; time: string } | null>(
     null,
   );
@@ -251,6 +253,12 @@ export function PlannerBoard({
   const fieldOrder = (key: string) => fields.find((f) => f.key === key)?.options ?? [];
   const activeFilters = Object.values(filters).reduce((n, list) => n + list.length, 0);
 
+  // Phone list: days in this month (or week) with a post or holiday, plus today.
+  const agendaDays = days.filter(
+    (d) =>
+      (view === "week" || d.startsWith(anchor.slice(0, 7))) &&
+      (d === today || (datesByDay.get(d) ?? []).length > 0 || posts.some((p) => p.publish_date === d && shown(p))),
+  );
   const byDay = new Map<string, PlannerPost[]>();
   for (const p of posts.filter(shown)) {
     const list = byDay.get(p.publish_date!) ?? [];
@@ -282,6 +290,12 @@ export function PlannerBoard({
   // The screen moves first.
   function drop(id: string, date: string | null, time?: string | null, confirmed = false) {
     setDropTarget(null);
+    // Events move to another day after a confirm (owner, Dec 17).
+    if (id.startsWith("event:")) {
+      const event = dates.find((x) => x.id === id.slice(6));
+      if (event && date && !dateMatches(event, date)) setEventMove({ id: event.id, title: event.title, date });
+      return;
+    }
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
     if (post.status === "published") {
@@ -534,10 +548,20 @@ export function PlannerBoard({
         data-chip
         role="button"
         tabIndex={0}
+        draggable={!!x.event_type}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", `event:${x.id}`);
+          e.dataTransfer.effectAllowed = "move";
+        }}
         onClick={() => setEditingDate(x)}
         onKeyDown={(e) => e.key === "Enter" && setEditingDate(x)}
         title={`${x.title}${x.note ? ` (${x.note})` : ""}: click to edit`}
-        className="flex w-full cursor-pointer items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
+        className={cn(
+          "flex w-full items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium",
+          x.event_type ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+          // A placeholder event (owner, Dec 17): dashed.
+          x.tentative && "border border-dashed",
+        )}
         style={{ borderLeftColor: dateColor(x), backgroundColor: `${dateColor(x)}1f` }}
       >
         {x.event_type ? (
@@ -556,6 +580,11 @@ export function PlannerBoard({
               ]
                 .filter(Boolean)
                 .join(" · ")}
+            </span>
+          )}
+          {x.tentative && (
+            <span className="mt-0.5 inline-block rounded bg-slate-200 px-1 text-[10px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+              Placeholder
             </span>
           )}
           {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
@@ -588,7 +617,7 @@ export function PlannerBoard({
         </p>
       )}
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
-      <div className="sticky top-[113px] z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="z-20 -mx-4 md:sticky md:top-[113px] flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="inline-flex rounded-lg border p-0.5">
           {(["month", "week"] as const).map((v) => (
             <Link
@@ -640,7 +669,7 @@ export function PlannerBoard({
           </PopoverContent>
         </Popover>
         <div className="ml-auto flex flex-wrap items-center gap-3">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <div className="hidden flex-wrap items-center gap-3 text-xs text-muted-foreground sm:flex">
             {(["placeholder", "planned", "scheduled", "published", "cancelled"] as const).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 <span className={cn("size-3 rounded border", CHIP[s])} />
@@ -649,7 +678,7 @@ export function PlannerBoard({
             ))}
           </div>
           {/* Zoom the calendar only (owner, Dec 16). */}
-          <div className="inline-flex items-center rounded-lg border" role="group" aria-label="Calendar zoom">
+          <div className="hidden items-center rounded-lg border md:inline-flex" role="group" aria-label="Calendar zoom">
             <Button
               variant="ghost"
               size="icon"
@@ -781,7 +810,37 @@ export function PlannerBoard({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
-        <div className="overflow-x-auto rounded-xl border" style={{ zoom: zoomFactor }}>
+        {/* Phones (owner, Dec 17): the days with something on them, as a list. */}
+        <div className="space-y-3 md:hidden">
+          {agendaDays.length === 0 && (
+            <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
+              Nothing planned {view === "week" ? "this week" : "this month"} yet.
+            </p>
+          )}
+          {agendaDays.map((d) => (
+            <section key={d} className={cn("space-y-2 rounded-xl border p-3", blockedOn(d).length && blockedClass)}>
+              <div className="flex items-center justify-between">
+                <h3 className={cn("text-sm font-semibold", d === today && "text-brand")}>
+                  {format(parseISO(d), "EEE, MMM d")}
+                  {d === today && " · Today"}
+                </h3>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={`Add on ${format(parseISO(d), "MMM d")}`}
+                  onClick={() => setEditing({ post: null, date: d })}
+                >
+                  <PlusIcon />
+                </Button>
+              </div>
+              {dayEntries(d)}
+              {(byDay.get(d) ?? []).map((p) => chip(p, true))}
+            </section>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-xl border md:block" style={{ zoom: zoomFactor }}>
           {byTime ? (
             <div className="min-w-[860px]">
               <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b">
@@ -1152,6 +1211,36 @@ export function PlannerBoard({
           onClose={() => setMarking(null)}
         />
       )}
+
+      <Dialog open={!!eventMove} onOpenChange={(o) => !o && setEventMove(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move this event?</DialogTitle>
+            <DialogDescription>
+              Move &ldquo;{eventMove?.title}&rdquo; to{" "}
+              {eventMove ? format(parseISO(eventMove.date), "EEE, MMM d, yyyy") : ""}?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEventMove(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (!eventMove) return;
+                const move = eventMove;
+                setEventMove(null);
+                run(
+                  () => moveEvent(move.id, move.date),
+                  () => {},
+                );
+              }}
+            >
+              Move
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!scheduledMove} onOpenChange={(o) => !o && setScheduledMove(null)}>
         <DialogContent className="sm:max-w-md">

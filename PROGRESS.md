@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.110.0_
+_Last updated: Dec 17, 2026 · version 0.111.1_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.110.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.1 (owner, Dec 17, **live**, planner only): events drag to another day (confirm first) and can be Placeholders; the planner uses the full screen width; phones get a day-by-day list; Email and Google Chat platform icons. Migration 0076 applied to production.
 - v0.110.0 (owner, Dec 17, **live**): the **Social Media Planner** goes live on its own (released straight from v0.85.2, without the Creative Hub releases still in review on staging). Planner migrations 0065–0075 applied to production; planner settings (fields, date categories, yearly holidays and awareness days) and the reminder recipient copied from staging; posts, ideas, events, one-off holidays and themes start empty. On live, File Design Request opens the current request form in a new tab; the request is then linked with Link existing request.
 - v0.85.2 (owner, Dec 14): staging was paused on Dec 8 despite the keep-awake job (its refused "permission denied" ping didn't count as activity). The job now runs daily and calls `keep_alive()` (`0051_keep_alive.sql`, applied to staging and production), which returns the time and touches no data.
 - v0.85.1 (owner, Dec 1): the Turnaround row (Dashboard and Analytics) shows **Average review rounds** of completed requests instead of "1st draft on time".

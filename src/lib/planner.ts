@@ -116,6 +116,8 @@ export type SocialDate = {
   start_time: string | null;
   end_time: string | null;
   location: string | null;
+  // An event whose date isn't final yet (owner, Dec 17).
+  tentative: boolean;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
