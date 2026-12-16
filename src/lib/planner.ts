@@ -99,7 +99,14 @@ export type SocialDate = {
   title: string;
   category: DateCategory;
   month: number;
-  day: number;
+  // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
+  // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
+  rule: "date" | "nth_weekday";
+  day: number | null;
+  nth: number | null;
+  weekday: number | null;
+  // A one-off holiday's year; null = every year (owner, Dec 16).
+  year: number | null;
   on_calendar: boolean;
   release_time: string | null;
   blocked: boolean;
@@ -169,16 +176,54 @@ export const STATUS_LABELS: Record<PostStatus, string> = {
 export const needsScheduling = (p: PlannerPost) => p.status === "planned" || p.status === "placeholder";
 export const hasDesign = (p: PlannerPost) => !!p.design_request_id || p.design_template;
 
-// Which holidays / awareness days fall on these days (every year).
+// Whether a holiday / awareness day falls on this day ("yyyy-MM-dd").
+export function dateMatches(x: SocialDate, d: string): boolean {
+  const y = Number(d.slice(0, 4));
+  const m = Number(d.slice(5, 7));
+  const dd = Number(d.slice(8, 10));
+  if (x.year !== null && x.year !== y) return false;
+  if (x.month !== m) return false;
+  if (x.rule === "date") return x.day === dd;
+  const weekday = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+  if (weekday !== x.weekday) return false;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return x.nth === -1 ? dd + 7 > daysInMonth : Math.ceil(dd / 7) === x.nth;
+}
+
+// Which holidays / awareness days fall on these days.
 export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {
   const out = new Map<string, SocialDate[]>();
   for (const d of days) {
-    const m = Number(d.slice(5, 7));
-    const dd = Number(d.slice(8, 10));
-    const list = dates.filter((x) => x.month === m && x.day === dd);
+    const list = dates.filter((x) => dateMatches(x, d));
     if (list.length) out.set(d, list);
   }
   return out;
+}
+
+const NTH = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", [-1]: "Last" } as Record<number, string>;
+export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+// "Jun 12", "2nd Sunday of May", plus the year for a one-off.
+export function dateRuleText(x: SocialDate): string {
+  const when =
+    x.rule === "date"
+      ? `${MONTH_NAMES[x.month - 1]!.slice(0, 3)} ${x.day}`
+      : `${NTH[x.nth ?? 1]} ${WEEKDAY_NAMES[x.weekday ?? 0]} of ${MONTH_NAMES[x.month - 1]}`;
+  return x.year ? `${when}, ${x.year} only` : `${when}, every year`;
 }
 
 // Colours offered for campaign (dropdown) options.
