@@ -34,7 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/dates";
-import { addDays, startOfWeek } from "date-fns";
+import { addDays, endOfMonth, startOfWeek } from "date-fns";
 import {
   COLOR_FIELD,
   isEmptyValue,
@@ -98,13 +98,14 @@ function lanes(list: PlannerPost[]) {
 }
 
 // Colours by status (owner, Dec 16): placeholder grey dashed (date not final),
-// planned blue, published green, ideas yellow.
+// planned blue, scheduled purple, published green, cancelled faded, ideas yellow.
 const CHIP: Record<PostStatus, string> = {
   idea: "border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40",
   placeholder: "border-dashed border-slate-400 bg-slate-50 dark:border-slate-500 dark:bg-slate-900/40",
   planned: "border-brand/40 bg-brand-soft dark:bg-brand/15",
   scheduled: "border-violet-300 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/40",
   published: "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40",
+  cancelled: "border-slate-300 bg-slate-50 text-muted-foreground opacity-60 dark:border-slate-700 dark:bg-slate-900/40",
 };
 
 type Editing = { post: PlannerPost | null; date: string | null; time?: string | null; title?: string };
@@ -124,6 +125,7 @@ export function PlannerBoard({
   theme,
   upcoming,
   categories,
+  placeholders,
 }: {
   view: PlannerView;
   byTime: boolean;
@@ -143,6 +145,8 @@ export function PlannerBoard({
   upcoming: PlannerPost[];
   // Date categories, for Mark as holiday.
   categories: DateCategory[];
+  // Placeholders up to the end of this month, for Reminders.
+  placeholders: PlannerPost[];
 }) {
   const [posts, setPosts] = useState(serverPosts);
   const [ideas, setIdeas] = useState(serverIdeas);
@@ -412,7 +416,7 @@ export function PlannerBoard({
           CHIP[p.status],
         )}
       >
-        {p.status !== "idea" && (
+        {p.status !== "idea" && p.status !== "cancelled" && (
           <span className="absolute top-1 right-1 flex gap-0.5">
             <button
               type="button"
@@ -473,7 +477,14 @@ export function PlannerBoard({
               {compact ? "" : " · "}
             </span>
           )}
-          <span className={compact ? "block truncate" : detailed ? undefined : "line-clamp-2"}>{p.title}</span>
+          <span
+            className={cn(
+              compact ? "block truncate" : detailed ? undefined : "line-clamp-2",
+              p.status === "cancelled" && "line-through",
+            )}
+          >
+            {p.title}
+          </span>
         </div>
         {!compact && campaign && (
           <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -630,15 +641,12 @@ export function PlannerBoard({
         </Popover>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            {(["placeholder", "planned", "published"] as const).map((s) => (
+            {(["placeholder", "planned", "scheduled", "published", "cancelled"] as const).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 <span className={cn("size-3 rounded border", CHIP[s])} />
-                {s === "placeholder" ? "Placeholder" : s === "planned" ? "Planned" : "Published"}
+                {STATUS_LABELS[s]}
               </span>
             ))}
-            <span className="inline-flex items-center gap-1.5">
-              <span className={cn("size-3 rounded border border-slate-300", blockedClass)} /> Greyed out
-            </span>
           </div>
           {/* Zoom the calendar only (owner, Dec 16). */}
           <div className="inline-flex items-center rounded-lg border" role="group" aria-label="Calendar zoom">
@@ -693,7 +701,7 @@ export function PlannerBoard({
       <div className="flex flex-wrap items-center gap-2">
         <FilterMenu
           label="Status"
-          options={facet("status", ["placeholder", "planned", "scheduled", "published"]).map((x) => ({
+          options={facet("status", ["placeholder", "planned", "scheduled", "published", "cancelled"]).map((x) => ({
             ...x,
             label: STATUS_LABELS[x.value as PostStatus] ?? x.value,
           }))}
@@ -980,6 +988,7 @@ export function PlannerBoard({
             posts={upcoming}
             open={(p) => setEditing({ post: p, date: p.publish_date })}
             oldIdeas={ideas.filter((p) => p.created_at.slice(0, 10) < monthAgo)}
+            placeholders={placeholders}
             onDelete={(ids) => setBulk(ids)}
           />
           <aside
@@ -1289,12 +1298,15 @@ function Reminders({
   open,
   oldIdeas,
   onDelete,
+  placeholders,
 }: {
   today: string;
   posts: PlannerPost[];
   open: (p: PlannerPost) => void;
   oldIdeas: PlannerPost[];
   onDelete: (ids: string[]) => void;
+  // Placeholders up to the end of this month (owner, Dec 16).
+  placeholders: PlannerPost[];
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const fmt = (d: Date) => format(d, "yyyy-MM-dd");
@@ -1303,10 +1315,15 @@ function Reminders({
   const nextWeekEnd = fmt(addDays(weekStart, 13));
   const soon = fmt(addDays(parseISO(today), 5));
   const live = posts
-    .filter((p) => p.publish_date && p.publish_date >= today && p.status !== "published")
+    .filter((p) => p.publish_date && p.publish_date >= today && p.status !== "published" && p.status !== "cancelled")
     .sort((a, b) =>
       `${a.publish_date}${a.publish_time ?? "99"}`.localeCompare(`${b.publish_date}${b.publish_time ?? "99"}`),
     );
+  const monthEnd = format(endOfMonth(parseISO(today)), "yyyy-MM-dd");
+  const lastWeek = format(addDays(parseISO(monthEnd), -6), "yyyy-MM-dd");
+  const firmUp = placeholders
+    .filter((p) => p.publish_date! < today || (today >= lastWeek && p.publish_date! <= monthEnd))
+    .sort((a, b) => a.publish_date!.localeCompare(b.publish_date!));
   const attention = live.filter((p) => p.publish_date! <= soon && (needsScheduling(p) || !artworkReady(p)));
   const thisWeek = live.filter((p) => p.publish_date! <= thisWeekEnd);
   const nextWeek = live.filter((p) => p.publish_date! > thisWeekEnd && p.publish_date! <= nextWeekEnd);
@@ -1365,6 +1382,19 @@ function Reminders({
           <p className="px-2 text-xs text-muted-foreground">Nothing yet.</p>
         )}
       </div>
+      {/* Placeholders to firm up (owner, Dec 16): any whose day has passed, and in
+          the last 7 days of the month all of this month's. */}
+      {firmUp.length > 0 && (
+        <div className="space-y-1 rounded-lg bg-slate-100 p-2 dark:bg-slate-800/60">
+          <p className="px-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+            Placeholders to firm up ({firmUp.length})
+          </p>
+          <p className="px-2 text-[11px] text-muted-foreground">
+            Give each a final date, or clear its date to move it back to Ideas.
+          </p>
+          <ul>{firmUp.map((p) => row(p, p.publish_date! < today ? ["date has passed"] : []))}</ul>
+        </div>
+      )}
       {/* Ideas waiting over a month (owner, Dec 16): plot them or clear them out. */}
       {oldIdeas.length > 0 && (
         <details className="group rounded-lg bg-amber-50 p-2 dark:bg-amber-950/30">

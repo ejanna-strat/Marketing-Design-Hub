@@ -1487,7 +1487,7 @@ export type Database = {
       app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       revision_status: "open" | "in_progress" | "resolved";
-      social_post_status: "idea" | "placeholder" | "planned" | "scheduled" | "published";
+      social_post_status: "idea" | "placeholder" | "planned" | "scheduled" | "published" | "cancelled";
       request_status:
         | "new_request"
         | "designer_assigned"
@@ -1521,7 +1521,7 @@ export const Constants = {
       app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       revision_status: ["open", "in_progress", "resolved"],
-      social_post_status: ["idea", "placeholder", "planned", "scheduled", "published"],
+      social_post_status: ["idea", "placeholder", "planned", "scheduled", "published", "cancelled"],
       request_status: [
         "new_request",
         "designer_assigned",

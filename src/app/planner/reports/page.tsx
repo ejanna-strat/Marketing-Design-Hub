@@ -38,7 +38,11 @@ export default async function PlannerReportsPage({
     loadDates(supabase),
   ]);
   if (error) throw new Error(error.message);
-  const posts = (data ?? []).map((p) => ({ ...p, fields: (p.fields ?? {}) as Record<string, FieldValue> }));
+  const loaded = (data ?? []).map((p) => ({ ...p, fields: (p.fields ?? {}) as Record<string, FieldValue> }));
+  // Cancelled posts (owner, Dec 16) are counted on their own and left out of
+  // everything else.
+  const cancelled = loaded.filter((p) => p.status === "cancelled").length;
+  const posts = loaded.filter((p) => p.status !== "cancelled");
   const total = posts.length;
   const count = (s: string) => posts.filter((p) => p.status === s).length;
   const colors = (field?.option_colors ?? {}) as Record<string, string>;
@@ -117,12 +121,13 @@ export default async function PlannerReportsPage({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {[
           ["On the calendar", total, "bg-muted/60"],
           ["Published", count("published"), "bg-emerald-50 dark:bg-emerald-500/10"],
           ["Planned", count("planned"), "bg-brand-soft"],
           ["Placeholders", count("placeholder"), "bg-slate-100 dark:bg-slate-800/60"],
+          ["Cancelled", cancelled, "bg-slate-50 opacity-80 dark:bg-slate-800/40"],
           [
             "With a design request",
             posts.filter((p) => p.design_request_id).length,

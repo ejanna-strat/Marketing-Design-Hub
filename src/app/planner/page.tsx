@@ -1,4 +1,4 @@
-import { addDays, format, parseISO, startOfWeek } from "date-fns";
+import { addDays, endOfMonth, format, parseISO, startOfWeek } from "date-fns";
 import { todayInManila } from "@/lib/dates";
 import { type FieldValue, type PlannerView, visibleDays } from "@/lib/planner";
 import { loadCategories, loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
@@ -45,6 +45,7 @@ export default async function PlannerPage({
     { data: themeRow },
     { data: upcoming },
     categories,
+    { data: placeholders },
   ] = await Promise.all([
     supabase
       .from("social_posts")
@@ -58,6 +59,12 @@ export default async function PlannerPage({
     supabase.from("social_month_themes").select("theme").eq("month", anchor.slice(0, 7)).maybeSingle(),
     supabase.from("social_posts").select(POST_COLUMNS).gte("publish_date", today).lte("publish_date", nextWeekEnd),
     loadCategories(supabase),
+    // Placeholders up to the end of this month (Reminders, owner Dec 16).
+    supabase
+      .from("social_posts")
+      .select(POST_COLUMNS)
+      .eq("status", "placeholder")
+      .lte("publish_date", format(endOfMonth(parseISO(today)), "yyyy-MM-dd")),
   ]);
   if (error) throw new Error(error.message);
 
@@ -86,6 +93,7 @@ export default async function PlannerPage({
       theme={themeRow?.theme ?? ""}
       upcoming={(upcoming ?? []).map(toPost)}
       categories={categories}
+      placeholders={(placeholders ?? []).map(toPost)}
       filed={sp.filed && /^MDR-\d{2}-\d{4}$/.test(sp.filed) ? sp.filed : null}
     />
   );
