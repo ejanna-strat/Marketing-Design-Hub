@@ -281,6 +281,7 @@ export function DateDialog({
   const [startTime, setStartTime] = useState(date?.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(date?.end_time?.slice(0, 5) ?? "");
   const [location, setLocation] = useState(date?.location ?? "");
+  const [tentative, setTentative] = useState(date?.tentative ?? false);
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -289,6 +290,7 @@ export function DateDialog({
     start_time: isEvent ? startTime || null : null,
     end_time: isEvent ? endTime || null : null,
     location: isEvent ? location : "",
+    tentative: isEvent ? tentative : false,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -431,6 +433,10 @@ export function DateDialog({
                   placeholder="e.g. SMX Convention Center, Zoom"
                 />
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={tentative} onCheckedChange={(c) => setTentative(c === true)} />
+                Placeholder (the date isn&apos;t final yet)
+              </label>
             </>
           ) : (
             <>
