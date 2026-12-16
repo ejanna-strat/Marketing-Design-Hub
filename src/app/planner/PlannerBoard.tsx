@@ -67,6 +67,9 @@ import { DateDialog } from "./settings/DatesEditor";
 type Filters = { status: string[]; campaign: string[]; platform: string[]; artwork: string[] };
 const EMPTY_FILTERS: Filters = { status: [], campaign: [], platform: [], artwork: [] };
 
+// Saturday and Sunday shading (owner, Dec 17: a little darker).
+const WEEKEND = "bg-slate-200/70 dark:bg-slate-800/70";
+
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 // Rows of 30 minutes (owner, Dec 16), so a post's tile has room for two lines.
@@ -617,7 +620,7 @@ export function PlannerBoard({
         </p>
       )}
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
-      <div className="z-20 -mx-4 md:sticky md:top-[113px] flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[113px] 2xl:-mx-10 2xl:px-10">
         <div className="inline-flex rounded-lg border p-0.5">
           {(["month", "week"] as const).map((v) => (
             <Link
@@ -850,7 +853,7 @@ export function PlannerBoard({
                     key={d}
                     className={cn(
                       "relative border-l px-2 py-2 text-center",
-                      i >= 5 && "bg-muted/60",
+                      i >= 5 && WEEKEND,
                       blockedOn(d).length && blockedClass,
                     )}
                   >
@@ -878,7 +881,7 @@ export function PlannerBoard({
                     onClick={openBlank(d)}
                     className={cn(
                       "min-h-10 space-y-1 border-t border-l p-1",
-                      i >= 5 && "bg-muted/60",
+                      i >= 5 && WEEKEND,
                       dropTarget === `${d}-none` && "bg-brand-soft ring-2 ring-brand ring-inset",
                     )}
                   >
@@ -930,7 +933,7 @@ export function PlannerBoard({
                         }}
                         className={cn(
                           "relative cursor-pointer border-l",
-                          i >= 5 && "bg-muted/60",
+                          i >= 5 && WEEKEND,
                           blockedOn(d).length && blockedClass,
                         )}
                         style={{
@@ -991,7 +994,7 @@ export function PlannerBoard({
                   key={d}
                   className={cn(
                     "relative border-b px-2 py-2 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase",
-                    i >= 5 && "bg-muted/60",
+                    i >= 5 && WEEKEND,
                   )}
                 >
                   {i === 0 && stepLink(-1)}
@@ -1011,7 +1014,7 @@ export function PlannerBoard({
                     className={cn(
                       "group relative flex cursor-pointer flex-col gap-1 border-r border-b p-1.5 [&:nth-child(7n)]:border-r-0",
                       view === "month" ? "min-h-36" : "min-h-[28rem]",
-                      weekend && "bg-muted/60",
+                      weekend && WEEKEND,
                       outside && "bg-muted/30",
                       blocked.length > 0 && blockedClass,
                       dropTarget === d && "bg-brand-soft ring-2 ring-brand ring-inset",
