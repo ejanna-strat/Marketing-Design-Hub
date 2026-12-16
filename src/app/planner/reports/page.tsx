@@ -162,7 +162,7 @@ export default async function PlannerReportsPage({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Asset type share</CardTitle>
+            <CardTitle>Artwork type share</CardTitle>
           </CardHeader>
           <CardContent>
             <BarList data={shares("asset_type")} unit="posts" total={total} emptyText="No posts in this period." />

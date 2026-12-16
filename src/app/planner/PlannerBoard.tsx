@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/dates";
@@ -42,7 +42,9 @@ import {
   type PlannerPost,
   type PlannerView,
   type PostStatus,
+  type FieldValue,
   type SocialDate,
+  STATUS_LABELS,
   shiftAnchor,
   TEMPLATE_STATUS_LABELS,
   timeText,
@@ -51,8 +53,11 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deletePost, movePost, saveTheme, savePost, setQuickStatus } from "./actions";
+import { deletePost, movePost, saveTheme, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
+
+type Filters = { status: string[]; campaign: string[]; platform: string[]; artwork: string[] };
+const EMPTY_FILTERS: Filters = { status: [], campaign: [], platform: [], artwork: [] };
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -135,9 +140,12 @@ export function PlannerBoard({
   const [dropMinute, setDropMinute] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [themeText, setThemeText] = useState(theme);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [themeFocus, setThemeFocus] = useState(false);
+  // Lines the theme takes up (long lines wrap at about 90 characters).
+  const themeLines = themeText.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0);
   useEffect(() => setThemeText(theme), [theme]);
   const [deleting, setDeleting] = useState<PlannerPost | null>(null);
-  const [newIdea, setNewIdea] = useState("");
   const [, startTransition] = useTransition();
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -153,8 +161,37 @@ export function PlannerBoard({
   const datesByDay = datesOn(days, dates);
   const blockedOn = (d: string) => (datesByDay.get(d) ?? []).filter((x) => x.blocked);
 
+  // Filters (owner, Dec 16): status, campaign, platform and artwork type.
+  // Kept in this browser so they stay while moving between months.
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("planner-filters") ?? "null");
+      if (saved) setFilters({ ...EMPTY_FILTERS, ...saved });
+    } catch {
+      // Ignore a damaged saved value.
+    }
+  }, []);
+  const changeFilters = (next: Filters) => {
+    setFilters(next);
+    localStorage.setItem("planner-filters", JSON.stringify(next));
+  };
+  const listOf = (v: FieldValue | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
+  const shown = (p: PlannerPost) =>
+    (!filters.status.length || filters.status.includes(p.status)) &&
+    (!filters.campaign.length || filters.campaign.includes(valueText(p.fields[COLOR_FIELD]))) &&
+    (!filters.platform.length || listOf(p.fields.platforms).some((x) => filters.platform.includes(x))) &&
+    (!filters.artwork.length || filters.artwork.includes(valueText(p.fields.asset_type)));
+  const valuesOf = (key: string) => {
+    const field = fields.find((f) => f.key === key);
+    const seen = new Set<string>(field?.options ?? []);
+    for (const p of posts) for (const x of listOf(p.fields[key])) seen.add(x);
+    return [...seen];
+  };
+  const activeFilters = Object.values(filters).reduce((n, list) => n + list.length, 0);
+
   const byDay = new Map<string, PlannerPost[]>();
-  for (const p of posts) {
+  for (const p of posts.filter(shown)) {
     const list = byDay.get(p.publish_date!) ?? [];
     list.push(p);
     byDay.set(p.publish_date!, list);
@@ -242,29 +279,6 @@ export function PlannerBoard({
     if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
     setEditing({ post: null, date, time: time ?? null });
   };
-
-  function addIdea() {
-    const title = newIdea.trim();
-    if (!title) return;
-    setNewIdea("");
-    run(
-      () =>
-        savePost({
-          title,
-          status: "idea",
-          publish_date: null,
-          publish_time: null,
-          content_finalized: false,
-          published_links: [],
-          design_request_id: null,
-          design_template: false,
-          design_links: [],
-          template_status: null,
-          fields: {},
-        }),
-      () => setNewIdea(title),
-    );
-  }
 
   function confirmDeleteIdea() {
     if (!deleting) return;
@@ -356,7 +370,7 @@ export function PlannerBoard({
             <span className="truncate">{campaign}</span>
           </div>
         )}
-        {detailed && valueText(p.fields.asset_type) && (
+        {valueText(p.fields.asset_type) && (
           <div className="text-[11px] text-muted-foreground">{valueText(p.fields.asset_type)}</div>
         )}
         {(platforms.length > 0 || p.design || p.design_template || p.status === "placeholder") && (
@@ -489,26 +503,81 @@ export function PlannerBoard({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterMenu
+          label="Status"
+          options={(["placeholder", "planned", "scheduled", "published"] as const).map((x) => ({
+            value: x,
+            label: STATUS_LABELS[x],
+          }))}
+          value={filters.status}
+          onChange={(v) => changeFilters({ ...filters, status: v })}
+        />
+        <FilterMenu
+          label={colorField?.label ?? "Campaign"}
+          options={valuesOf(COLOR_FIELD).map((x) => ({ value: x, label: x, color: colorField?.option_colors[x] }))}
+          value={filters.campaign}
+          onChange={(v) => changeFilters({ ...filters, campaign: v })}
+        />
+        <FilterMenu
+          label="Platform"
+          options={valuesOf("platforms").map((x) => ({ value: x, label: x }))}
+          value={filters.platform}
+          onChange={(v) => changeFilters({ ...filters, platform: v })}
+        />
+        <FilterMenu
+          label={fields.find((f) => f.key === "asset_type")?.label ?? "Artwork Type"}
+          options={valuesOf("asset_type").map((x) => ({ value: x, label: x }))}
+          value={filters.artwork}
+          onChange={(v) => changeFilters({ ...filters, artwork: v })}
+        />
+        {activeFilters > 0 && (
+          <>
+            <Button variant="ghost" size="sm" onClick={() => changeFilters(EMPTY_FILTERS)}>
+              Clear filters
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Showing {posts.filter(shown).length} of {posts.length} posts
+            </span>
+          </>
+        )}
+      </div>
+
       {/* The month's theme (owner, Dec 16): optional, saved when you leave the box. */}
       <div className="flex flex-wrap items-start gap-2">
         <label htmlFor="month-theme" className="pt-2 text-sm font-medium whitespace-nowrap">
           {format(parseISO(`${month}-01`), "MMMM")} theme
         </label>
-        <Textarea
-          id="month-theme"
-          rows={Math.min(6, Math.max(1, themeText.split("\n").length))}
-          value={themeText}
-          maxLength={500}
-          onChange={(e) => setThemeText(e.target.value)}
-          onBlur={() => {
-            if (themeText.trim() === theme.trim()) return;
-            run(
-              () => saveTheme(month, themeText),
-              () => setThemeText(theme),
-            );
-          }}
-          className="min-h-9 max-w-2xl flex-1 resize-y py-1.5"
-        />
+        <div className="flex max-w-2xl flex-1 items-start gap-1">
+          <Textarea
+            id="month-theme"
+            rows={themeLines > 2 && !themeOpen && !themeFocus ? 2 : Math.max(1, themeLines)}
+            value={themeText}
+            maxLength={500}
+            onChange={(e) => setThemeText(e.target.value)}
+            onFocus={() => setThemeFocus(true)}
+            onBlur={() => {
+              setThemeFocus(false);
+              if (themeText.trim() === theme.trim()) return;
+              run(
+                () => saveTheme(month, themeText),
+                () => setThemeText(theme),
+              );
+            }}
+            className="min-h-9 flex-1 resize-none overflow-hidden py-1.5"
+          />
+          {themeLines > 2 && !themeFocus && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={themeOpen}
+              onClick={() => setThemeOpen((o) => !o)}
+              title={themeOpen ? "Show less" : "Show all"}
+            >
+              {themeOpen ? "Less" : "…"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -717,25 +786,11 @@ export function PlannerBoard({
             <p className="text-xs text-muted-foreground">
               Jot ideas here, then drag one onto a day when it&apos;s ready. Drag a post here to unschedule it.
             </p>
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addIdea();
-              }}
-            >
-              <Input
-                value={newIdea}
-                onChange={(e) => setNewIdea(e.target.value)}
-                placeholder="Add an idea…"
-                maxLength={200}
-                className="bg-background"
-                aria-label="New idea"
-              />
-              <Button type="submit" size="icon" variant="outline" disabled={!newIdea.trim()} aria-label="Add idea">
-                <PlusIcon />
-              </Button>
-            </form>
+            {/* Ideas use the full post form (owner, Dec 16), with no date yet. */}
+            <Button variant="outline" className="bg-background" onClick={() => setEditing({ post: null, date: null })}>
+              <PlusIcon />
+              Add an idea
+            </Button>
             <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
               {ideas.map((p) => (
                 <div
@@ -922,5 +977,60 @@ function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]
         )}
       </div>
     </section>
+  );
+}
+
+// A filter button with tick boxes (owner, Dec 16).
+function FilterMenu({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: string; label: string; color?: string }[];
+  value: string[];
+  onChange: (value: string[]) => void;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant={value.length ? "default" : "outline"} size="sm">
+          {label}
+          {value.length > 0 && <span className="rounded-full bg-white/25 px-1.5 text-xs">{value.length}</span>}
+          <ChevronDownIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-60 p-2" align="start">
+        {options.length === 0 ? (
+          <p className="p-2 text-sm text-muted-foreground">No options yet.</p>
+        ) : (
+          <ul className="max-h-72 space-y-0.5 overflow-y-auto">
+            {options.map((o) => {
+              const on = value.includes(o.value);
+              return (
+                <li key={o.value}>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+                    <Checkbox
+                      checked={on}
+                      onCheckedChange={(c) =>
+                        onChange(c === true ? [...value, o.value] : value.filter((x) => x !== o.value))
+                      }
+                    />
+                    {o.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: o.color }} />}
+                    <span className="truncate">{o.label}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {value.length > 0 && (
+          <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => onChange([])}>
+            Clear
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

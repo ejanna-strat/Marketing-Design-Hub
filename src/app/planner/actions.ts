@@ -8,6 +8,7 @@ import {
   isEmptyValue,
   OPTION_COLORS,
   PLANNER_FIELD_COLUMNS,
+  isTileField,
   OTHER_PREFIX,
   optionsFor,
   type PlannerField,
@@ -335,17 +336,27 @@ export async function saveField(input: FieldInput): Promise<Result> {
   if (dependsOn) for (const o of options) if (f.option_parents[o]) parents[o] = f.option_parents[o]!;
 
   const supabase = await createClient();
+  // Tile fields keep their name, response type and visibility (owner, Dec 16).
+  let locked: { label: string; field_type: string; active: boolean } | null = null;
+  if (f.id) {
+    const { data: current } = await supabase
+      .from("social_fields")
+      .select("key, label, field_type, active")
+      .eq("id", f.id)
+      .maybeSingle();
+    if (current && isTileField(current.key)) locked = current;
+  }
   const row = {
-    label,
+    label: locked?.label ?? label,
     help_text: help || null,
-    field_type: f.field_type,
+    field_type: (locked?.field_type ?? f.field_type) as FieldInput["field_type"],
     options,
     option_colors: colors,
     allow_other: choice && f.allow_other,
     depends_on: dependsOn,
     option_parents: parents,
     required: f.required,
-    active: f.active,
+    active: locked ? true : f.active,
   };
   let error;
   if (f.id) {

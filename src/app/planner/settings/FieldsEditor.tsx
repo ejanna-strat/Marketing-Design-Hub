@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { COLOR_FIELD, FIELD_TYPE_LABELS, type PlannerField, type PlannerFieldType } from "@/lib/planner";
+import { COLOR_FIELD, FIELD_TYPE_LABELS, isTileField, type PlannerField, type PlannerFieldType } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { type FieldInput, reorderFields, saveField } from "../actions";
 import { ColorPick } from "./DatesEditor";
@@ -141,8 +141,11 @@ function FieldDialog({
   const [type, setType] = useState<PlannerFieldType>(field?.field_type ?? "text");
   // Options with ids that stay put while you type and drag (owner, Dec 16).
   const nextId = useRef(0);
-  const newOption = (text = "") => ({ id: `o${nextId.current++}`, text });
-  const [options, setOptions] = useState(() => (field?.options.length ? field.options : [""]).map((t) => newOption(t)));
+  // `parent`: for connected fields, the parent option it sits under ("" = any).
+  const newOption = (text = "", parent = "") => ({ id: `o${nextId.current++}`, text, parent });
+  const [options, setOptions] = useState(() =>
+    (field?.options.length ? field.options : [""]).map((t) => newOption(t, field?.option_parents[t] ?? "")),
+  );
   const drag = useDragOrder(
     options,
     (o) => o.id,
@@ -156,11 +159,40 @@ function FieldDialog({
   const [allowOther, setAllowOther] = useState(field?.allow_other ?? false);
   // Connected fields (owner, Dec 16): options follow another dropdown.
   const [dependsOn, setDependsOn] = useState(field?.depends_on ?? "");
-  const [parents, setParents] = useState<Record<string, string>>(field?.option_parents ?? {});
   const parentFields = fields.filter((f) => f.field_type === "select" && f.key !== field?.key && f.active);
   const parentField = parentFields.find((f) => f.key === dependsOn);
   const [active, setActive] = useState(field?.active ?? true);
   const hasOptions = type === "select" || type === "multi_select" || type === "suggest";
+  // Tile fields (owner, Dec 16): name, response type and visibility are fixed.
+  const locked = !!field && isTileField(field.key);
+  const updateOption = (id: string, change: Partial<{ text: string; parent: string }>) =>
+    setOptions((list) => list.map((x) => (x.id === id ? { ...x, ...change } : x)));
+  const removeOption = (id: string) =>
+    setOptions((list) => (list.length === 1 ? [newOption()] : list.filter((x) => x.id !== id)));
+  const sortAZ = () =>
+    setOptions((list) => [...list].sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" })));
+
+  // One option row: colour (dropdowns), the text, remove.
+  const optionRow = (o: (typeof options)[number], i: number) => (
+    <>
+      {type === "select" && (
+        <ColorPick value={colors[o.text] ?? "#cbd5e1"} onChange={(c) => setColors((m) => ({ ...m, [o.text]: c }))} />
+      )}
+      <Input
+        value={o.text}
+        maxLength={80}
+        aria-label={`Option ${i + 1}`}
+        onChange={(e) => {
+          const next = e.target.value;
+          updateOption(o.id, { text: next });
+          if (colors[o.text]) setColors(({ [o.text]: c, ...rest }) => ({ ...rest, [next]: c! }));
+        }}
+      />
+      <Button variant="ghost" size="icon" aria-label="Remove option" onClick={() => removeOption(o.id)}>
+        <XIcon />
+      </Button>
+    </>
+  );
 
   function save() {
     const input: FieldInput = {
@@ -172,7 +204,9 @@ function FieldDialog({
       option_colors: colors,
       allow_other: allowOther,
       depends_on: dependsOn || null,
-      option_parents: parents,
+      option_parents: Object.fromEntries(
+        options.filter((o) => o.parent && parentField?.options.includes(o.parent)).map((o) => [o.text, o.parent]),
+      ),
       required,
       active,
     };
@@ -198,7 +232,19 @@ function FieldDialog({
         <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="field-label">Label</Label>
-            <Input id="field-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
+            <Input
+              id="field-label"
+              value={label}
+              maxLength={120}
+              disabled={locked}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+            {locked && (
+              <p className="text-xs text-muted-foreground">
+                Shown on the calendar tiles, so its name, response type and visibility are fixed. Its options can
+                change.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="field-help">Help text (optional)</Label>
@@ -209,6 +255,7 @@ function FieldDialog({
             <select
               id="field-type"
               value={type}
+              disabled={locked}
               onChange={(e) => setType(e.target.value as PlannerFieldType)}
               className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
             >
@@ -237,8 +284,8 @@ function FieldDialog({
               </select>
               {parentField && (
                 <p className="text-xs text-muted-foreground">
-                  Pick which {parentField.label} each option belongs to. A post then shows only the options under the{" "}
-                  {parentField.label} chosen (&ldquo;Any&rdquo; shows it for every {parentField.label}).
+                  Add each option under the {parentField.label} it belongs to. A post then shows only the options under
+                  the {parentField.label} chosen; &ldquo;Any&rdquo; options show for every {parentField.label}.
                 </p>
               )}
             </div>
@@ -252,92 +299,83 @@ function FieldDialog({
                   by its grip to change the order.
                 </p>
               )}
-              <ol ref={drag.listRef} className="space-y-2">
-                {drag.ordered.map((o, i) => (
-                  <li
-                    key={o.id}
-                    data-id={o.id}
-                    className={cn("flex items-center gap-2 rounded-md", drag.dragging === o.id && "bg-brand-soft")}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`Move ${o.text || "option"}`}
-                      onPointerDown={(e) => drag.startDrag(e, o.id)}
-                      onKeyDown={(e) => drag.nudge(e, i)}
-                      className="cursor-grab touch-none text-muted-foreground"
-                    >
-                      <GripVerticalIcon className="size-4" />
-                    </button>
-                    {type === "select" && (
-                      <ColorPick
-                        value={colors[o.text] ?? "#cbd5e1"}
-                        onChange={(c) => setColors((m) => ({ ...m, [o.text]: c }))}
-                      />
-                    )}
-                    <Input
-                      value={o.text}
-                      maxLength={80}
-                      aria-label={`Option ${i + 1}`}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        setOptions((list) => list.map((x) => (x.id === o.id ? { ...x, text: next } : x)));
-                        if (colors[o.text]) setColors(({ [o.text]: c, ...rest }) => ({ ...rest, [next]: c! }));
-                        if (parents[o.text]) setParents(({ [o.text]: pv, ...rest }) => ({ ...rest, [next]: pv! }));
-                      }}
-                    />
-                    {parentField && (
-                      <select
-                        aria-label={`${parentField.label} for ${o.text || "this option"}`}
-                        value={parents[o.text] ?? ""}
-                        onChange={(e) =>
-                          setParents((m) => {
-                            const next = { ...m };
-                            if (e.target.value) next[o.text] = e.target.value;
-                            else delete next[o.text];
-                            return next;
-                          })
-                        }
-                        className="h-9 w-40 shrink-0 rounded-md border bg-transparent px-2 text-sm"
-                      >
-                        <option value="">Any {parentField.label}</option>
-                        {parentField.options.map((po) => (
-                          <option key={po} value={po}>
-                            {po}
-                          </option>
+              {parentField ? (
+                // Connected field (owner, Dec 16): one list, grouped under each
+                // option of the field it follows.
+                <div className="space-y-3">
+                  {[...parentField.options, ""].map((group) => {
+                    const items = options.filter(
+                      (o) => o.parent === group || (!group && !parentField.options.includes(o.parent)),
+                    );
+                    return (
+                      <div key={group || "any"} className="space-y-2 rounded-lg border p-3">
+                        <p className="flex items-center gap-1.5 text-sm font-medium">
+                          {group && parentField.option_colors[group] && (
+                            <span
+                              className="size-2.5 rounded-full"
+                              style={{ backgroundColor: parentField.option_colors[group] }}
+                            />
+                          )}
+                          {group ? `Under ${group}` : `Any ${parentField.label}`}
+                        </p>
+                        {items.length === 0 && <p className="text-xs text-muted-foreground">No options yet.</p>}
+                        {items.map((o, i) => (
+                          <div key={o.id} className="flex items-center gap-2">
+                            {optionRow(o, i)}
+                          </div>
                         ))}
-                      </select>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Remove option"
-                      onClick={() =>
-                        setOptions((list) => (list.length === 1 ? [newOption()] : list.filter((x) => x.id !== o.id)))
-                      }
-                    >
-                      <XIcon />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setOptions((list) => [...list.filter((x) => x.text.trim()), newOption("", group)])
+                          }
+                        >
+                          <PlusIcon />
+                          Add under {group || `any ${parentField.label}`}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  <Button variant="outline" size="sm" onClick={sortAZ}>
+                    <ArrowDownAZIcon />
+                    Sort A–Z
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <ol ref={drag.listRef} className="space-y-2">
+                    {drag.ordered.map((o, i) => (
+                      <li
+                        key={o.id}
+                        data-id={o.id}
+                        className={cn("flex items-center gap-2 rounded-md", drag.dragging === o.id && "bg-brand-soft")}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Move ${o.text || "option"}`}
+                          onPointerDown={(e) => drag.startDrag(e, o.id)}
+                          onKeyDown={(e) => drag.nudge(e, i)}
+                          className="cursor-grab touch-none text-muted-foreground"
+                        >
+                          <GripVerticalIcon className="size-4" />
+                        </button>
+                        {optionRow(o, i)}
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={sortAZ}>
+                      <ArrowDownAZIcon />
+                      Sort A–Z
                     </Button>
-                  </li>
-                ))}
-              </ol>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setOptions((list) =>
-                      [...list].sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" })),
-                    )
-                  }
-                >
-                  <ArrowDownAZIcon />
-                  Sort A–Z
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setOptions((list) => [...list, newOption()])}>
-                  <PlusIcon />
-                  Add option
-                </Button>
-              </div>
+                    <Button variant="outline" size="sm" onClick={() => setOptions((list) => [...list, newOption()])}>
+                      <PlusIcon />
+                      Add option
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           )}
           {(type === "select" || type === "multi_select") && (
@@ -350,10 +388,12 @@ function FieldDialog({
             <Checkbox checked={required} onCheckedChange={(c) => setRequired(c === true)} />
             Required
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={!active} onCheckedChange={(c) => setActive(c !== true)} />
-            Hide from the form (answers already given are kept)
-          </label>
+          {!locked && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={!active} onCheckedChange={(c) => setActive(c !== true)} />
+              Hide from the form (answers already given are kept)
+            </label>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
