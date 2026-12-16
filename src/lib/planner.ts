@@ -189,9 +189,13 @@ export const STATUS_LABELS: Record<PostStatus, string> = {
 };
 
 // A post that still needs something before it goes out (owner, Dec 16): not
-// yet scheduled, or no design (request or template).
+// yet scheduled, or its artwork isn't ready.
 export const needsScheduling = (p: PlannerPost) => p.status === "planned" || p.status === "placeholder";
-export const hasDesign = (p: PlannerPost) => !!p.design_request_id || p.design_template;
+// The artwork is ready (owner, Dec 16): the linked design request is
+// Completed, or the template design is marked Ready. Filing a request or
+// choosing Use template isn't enough.
+export const artworkReady = (p: PlannerPost) =>
+  p.design_template ? p.template_status === "ready" : p.design?.status === "completed";
 
 // Whether a holiday / awareness day falls on this day ("yyyy-MM-dd").
 export function dateMatches(x: SocialDate, d: string): boolean {
