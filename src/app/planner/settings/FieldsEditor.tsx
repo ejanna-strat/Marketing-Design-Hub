@@ -449,8 +449,15 @@ function FieldDialog({
             Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={required} onCheckedChange={(c) => setRequired(c === true)} />
+            <Checkbox
+              checked={required || field?.key === COLOR_FIELD}
+              disabled={field?.key === COLOR_FIELD}
+              onCheckedChange={(c) => setRequired(c === true)}
+            />
             Required
+            {field?.key === COLOR_FIELD && (
+              <span className="text-xs text-muted-foreground">(always, even for ideas)</span>
+            )}
           </label>
           {!locked && (
             <label className="flex items-center gap-2 text-sm">
