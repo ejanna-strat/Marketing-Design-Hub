@@ -41,7 +41,7 @@ import {
   dateColor,
   datesOn,
   EVENT_TYPE_LABELS,
-  hasDesign,
+  artworkReady,
   needsScheduling,
   type PlannerField,
   type PlannerPost,
@@ -1126,7 +1126,7 @@ function MonthPicker({ anchor, today, href }: { anchor: string; today: string; h
 }
 
 // Reminders (owner, Dec 16): this week's and next week's posts, and posts in
-// the next 5 days that aren't scheduled yet or have no design.
+// the next 5 days that aren't scheduled yet or whose artwork isn't ready.
 function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]; open: (p: PlannerPost) => void }) {
   const fmt = (d: Date) => format(d, "yyyy-MM-dd");
   const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
@@ -1138,7 +1138,7 @@ function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]
     .sort((a, b) =>
       `${a.publish_date}${a.publish_time ?? "99"}`.localeCompare(`${b.publish_date}${b.publish_time ?? "99"}`),
     );
-  const attention = live.filter((p) => p.publish_date! <= soon && (needsScheduling(p) || !hasDesign(p)));
+  const attention = live.filter((p) => p.publish_date! <= soon && (needsScheduling(p) || !artworkReady(p)));
   const thisWeek = live.filter((p) => p.publish_date! <= thisWeekEnd);
   const nextWeek = live.filter((p) => p.publish_date! > thisWeekEnd && p.publish_date! <= nextWeekEnd);
 
@@ -1172,7 +1172,10 @@ function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]
           <p className="px-2 text-xs font-semibold text-red-800 dark:text-red-200">Needs attention (next 5 days)</p>
           <ul>
             {attention.map((p) =>
-              row(p, [...(needsScheduling(p) ? ["not scheduled"] : []), ...(!hasDesign(p) ? ["no design yet"] : [])]),
+              row(p, [
+                ...(needsScheduling(p) ? ["not scheduled"] : []),
+                ...(!artworkReady(p) ? ["no artwork yet"] : []),
+              ]),
             )}
           </ul>
         </div>
