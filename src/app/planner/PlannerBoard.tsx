@@ -2,6 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import {
+  MinusIcon,
   AlarmClockIcon,
   CalendarCheckIcon,
   CalendarClockIcon,
@@ -66,17 +67,20 @@ const EMPTY_FILTERS: Filters = { status: [], campaign: [], platform: [], artwork
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const HOUR_PX = 56;
+// Rows of 30 minutes (owner, Dec 16), so a post's tile has room for two lines.
+const HOUR_PX = 112;
 // How much time a post takes up in the By time view (for side by side).
 const CHIP_MINUTES = 30;
 const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 // The minute under the pointer in a day column, to the nearest 5.
-const minuteIn = (e: React.MouseEvent | React.DragEvent, column: HTMLElement) => {
-  const y = e.clientY - column.getBoundingClientRect().top;
+// `zoom`: the calendar's zoom (owner, Dec 16); positions on screen are scaled.
+const minuteIn = (e: React.MouseEvent | React.DragEvent, column: HTMLElement, zoom = 1) => {
+  const y = (e.clientY - column.getBoundingClientRect().top) / zoom;
   return Math.max(0, Math.min(23 * 60 + 55, Math.round(((y / HOUR_PX) * 60) / 5) * 5));
 };
-const minuteAt = (e: React.MouseEvent | React.DragEvent) => minuteIn(e, e.currentTarget as HTMLElement);
+const minuteAt = (e: React.MouseEvent | React.DragEvent, zoom = 1) => minuteIn(e, e.currentTarget as HTMLElement, zoom);
+const ZOOMS = [0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3];
 // Posts that overlap in time sit side by side.
 function lanes(list: PlannerPost[]) {
   const sorted = [...list].sort((a, b) => minutesOf(a.publish_time!) - minutesOf(b.publish_time!));
@@ -148,6 +152,18 @@ export function PlannerBoard({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [dropMinute, setDropMinute] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Calendar zoom (owner, Dec 16), kept in this browser.
+  const [zoomFactor, setZoomFactor] = useState(1);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem("planner-zoom"));
+    if (ZOOMS.includes(saved)) setZoomFactor(saved);
+  }, []);
+  const changeZoom = (step: -1 | 0 | 1) => {
+    const i = ZOOMS.indexOf(zoomFactor);
+    const next = step === 0 ? 1 : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + step))]!;
+    setZoomFactor(next);
+    localStorage.setItem("planner-zoom", String(next));
+  };
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
@@ -163,8 +179,8 @@ export function PlannerBoard({
 
   // The time view opens at 7 AM.
   useEffect(() => {
-    if (byTime && gridRef.current) gridRef.current.scrollTop = 7 * HOUR_PX;
-  }, [byTime]);
+    if (byTime && gridRef.current) gridRef.current.scrollTop = 7 * HOUR_PX * zoomFactor;
+  }, [byTime, zoomFactor]);
 
   const month = anchor.slice(0, 7);
   const href = (v: PlannerView, date: string, time = byTime) =>
@@ -337,12 +353,12 @@ export function PlannerBoard({
         title={compact ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}` : undefined}
         className={cn(
           "group/chip relative w-full cursor-grab rounded-md border px-1.5 text-left text-xs leading-snug active:cursor-grabbing",
-          compact ? "flex h-full items-center py-0.5" : "py-1",
+          compact ? "h-full overflow-hidden py-1" : "py-1",
           CHIP[p.status],
         )}
       >
         {p.status !== "idea" && (
-          <span className={cn("absolute right-1 flex gap-0.5", compact ? "top-1/2 -translate-y-1/2" : "top-1")}>
+          <span className="absolute top-1 right-1 flex gap-0.5">
             <button
               type="button"
               onClick={(e) => {
@@ -389,15 +405,20 @@ export function PlannerBoard({
             </button>
           </span>
         )}
-        <div className={cn("pr-10", compact && "min-w-0 truncate")}>
+        <div className={cn("pr-10", compact && "min-w-0")}>
           {compact && campaign && (
             <span
               className="mr-1 inline-block size-2 rounded-full align-middle"
               style={{ backgroundColor: color ?? "#94a3b8" }}
             />
           )}
-          {p.publish_time && <span className="font-semibold">{timeText(p.publish_time)} · </span>}
-          <span className={compact ? undefined : detailed ? undefined : "line-clamp-2"}>{p.title}</span>
+          {p.publish_time && (
+            <span className="font-semibold">
+              {timeText(p.publish_time)}
+              {compact ? "" : " · "}
+            </span>
+          )}
+          <span className={compact ? "block truncate" : detailed ? undefined : "line-clamp-2"}>{p.title}</span>
         </div>
         {!compact && campaign && (
           <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -556,6 +577,37 @@ export function PlannerBoard({
               <span className={cn("size-3 rounded border border-slate-300", blockedClass)} /> Greyed out
             </span>
           </div>
+          {/* Zoom the calendar only (owner, Dec 16). */}
+          <div className="inline-flex items-center rounded-lg border" role="group" aria-label="Calendar zoom">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label="Zoom out"
+              disabled={zoomFactor === ZOOMS[0]}
+              onClick={() => changeZoom(-1)}
+            >
+              <MinusIcon />
+            </Button>
+            <button
+              type="button"
+              onClick={() => changeZoom(0)}
+              title="Back to 100%"
+              className="w-12 text-center text-xs tabular-nums text-muted-foreground hover:text-foreground"
+            >
+              {Math.round(zoomFactor * 100)}%
+            </button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label="Zoom in"
+              disabled={zoomFactor === ZOOMS[ZOOMS.length - 1]}
+              onClick={() => changeZoom(1)}
+            >
+              <PlusIcon />
+            </Button>
+          </div>
           <Button onClick={() => setEditing({ post: null, date: today })}>
             <PlusIcon />
             New post
@@ -646,7 +698,7 @@ export function PlannerBoard({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="overflow-x-auto rounded-xl border" style={{ zoom: zoomFactor }}>
           {byTime ? (
             <div className="min-w-[860px]">
               <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b">
@@ -698,13 +750,16 @@ export function PlannerBoard({
               <div ref={gridRef} className="max-h-[70vh] overflow-y-auto">
                 <div className="grid grid-cols-[64px_repeat(7,1fr)]" style={{ height: 24 * HOUR_PX }}>
                   <div className="relative">
-                    {HOURS.map((h) => (
+                    {HOURS.flatMap((h) => [0, 30].map((m) => ({ h, m }))).map(({ h, m }) => (
                       <span
-                        key={h}
-                        className="absolute right-2 text-[11px] text-muted-foreground"
-                        style={{ top: h * HOUR_PX + 2 }}
+                        key={`${h}-${m}`}
+                        className={cn(
+                          "absolute right-2 text-[11px]",
+                          m ? "text-muted-foreground/60" : "text-muted-foreground",
+                        )}
+                        style={{ top: h * HOUR_PX + (m / 60) * HOUR_PX + 2 }}
                       >
-                        {timeText(`${String(h).padStart(2, "0")}:00`)}
+                        {timeText(`${String(h).padStart(2, "0")}:${m ? "30" : "00"}`)}
                       </span>
                     ))}
                   </div>
@@ -717,19 +772,19 @@ export function PlannerBoard({
                           if (!e.dataTransfer.types.includes("text/plain")) return;
                           e.preventDefault();
                           setDropTarget(`${d}-t`);
-                          setDropMinute(minuteAt(e));
+                          setDropMinute(minuteAt(e, zoomFactor));
                         }}
                         onDragLeave={() => setDropTarget((t) => (t === `${d}-t` ? null : t))}
                         onDrop={(e) => {
                           e.preventDefault();
                           const id = e.dataTransfer.getData("text/plain");
-                          const m = minuteAt(e);
+                          const m = minuteAt(e, zoomFactor);
                           setDropMinute(null);
                           if (id) drop(id, d, hhmm(m));
                         }}
                         onClick={(e) => {
                           if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
-                          setBlankMenu({ date: d, time: hhmm(minuteAt(e)), x: e.clientX, y: e.clientY });
+                          setBlankMenu({ date: d, time: hhmm(minuteAt(e, zoomFactor)), x: e.clientX, y: e.clientY });
                         }}
                         className={cn(
                           "relative cursor-pointer border-l",
@@ -737,7 +792,7 @@ export function PlannerBoard({
                           blockedOn(d).length && blockedClass,
                         )}
                         style={{
-                          backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX - 1}px, var(--border) ${HOUR_PX - 1}px ${HOUR_PX}px)`,
+                          backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX / 2 - 1}px, var(--border) ${HOUR_PX / 2 - 1}px ${HOUR_PX / 2}px)`,
                         }}
                       >
                         {dropTarget === `${d}-t` && dropMinute !== null && (
@@ -760,13 +815,13 @@ export function PlannerBoard({
                               e.preventDefault();
                               e.stopPropagation();
                               setDropTarget(`${d}-t`);
-                              setDropMinute(minuteIn(e, e.currentTarget.parentElement!));
+                              setDropMinute(minuteIn(e, e.currentTarget.parentElement!, zoomFactor));
                             }}
                             onDrop={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
                               const id = e.dataTransfer.getData("text/plain");
-                              const m = minuteIn(e, e.currentTarget.parentElement!);
+                              const m = minuteIn(e, e.currentTarget.parentElement!, zoomFactor);
                               setDropMinute(null);
                               if (id) drop(id, d, hhmm(m));
                             }}
