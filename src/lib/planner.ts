@@ -29,7 +29,7 @@ export type PlannerField = {
 
 export type FieldValue = string | string[];
 
-export type PostStatus = "idea" | "placeholder" | "planned" | "published";
+export type PostStatus = "idea" | "placeholder" | "planned" | "scheduled" | "published";
 
 export type PostDesign = {
   code: string;
@@ -49,14 +49,20 @@ export type PlannerPost = {
   content_finalized: boolean;
   published_links: string[];
   created_at: string;
+  design_request_id: string | null;
   design: PostDesign | null;
+  // Made by the team from a template instead of a design request (Dec 16).
+  design_template: boolean;
+  design_links: string[];
 };
 
-// A holiday or awareness day, every year on the same month and day.
+export type DateCategory = { id: string; name: string; color: string };
+
+// A holiday, awareness day, birthday... every year on the same month and day.
 export type SocialDate = {
   id: string;
   title: string;
-  kind: "holiday" | "awareness";
+  category: DateCategory;
   month: number;
   day: number;
   on_calendar: boolean;
@@ -119,8 +125,14 @@ export const STATUS_LABELS: Record<PostStatus, string> = {
   idea: "Idea",
   placeholder: "Placeholder",
   planned: "Planned",
+  scheduled: "Scheduled",
   published: "Published",
 };
+
+// A post that still needs something before it goes out (owner, Dec 16): not
+// yet scheduled, or no design (request or template).
+export const needsScheduling = (p: PlannerPost) => p.status === "planned" || p.status === "placeholder";
+export const hasDesign = (p: PlannerPost) => !!p.design_request_id || p.design_template;
 
 // Which holidays / awareness days fall on these days (every year).
 export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {

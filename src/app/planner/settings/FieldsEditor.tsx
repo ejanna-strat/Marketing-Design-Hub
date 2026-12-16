@@ -1,8 +1,8 @@
 "use client";
 
-import { EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowDownAZIcon, EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useDragOrder } from "@/components/form/useDragOrder";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { COLOR_FIELD, FIELD_TYPE_LABELS, OPTION_COLORS, type PlannerField, type PlannerFieldType } from "@/lib/planner";
+import { COLOR_FIELD, FIELD_TYPE_LABELS, type PlannerField, type PlannerFieldType } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { type FieldInput, reorderFields, saveField } from "../actions";
+import { ColorPick } from "./DatesEditor";
 
 // The post form's fields (owner, Dec 16). Title, date to publish and release
 // time are built in; everything else is listed here. Hidden fields keep their
@@ -127,7 +128,18 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
   const [label, setLabel] = useState(field?.label ?? "");
   const [help, setHelp] = useState(field?.help_text ?? "");
   const [type, setType] = useState<PlannerFieldType>(field?.field_type ?? "text");
-  const [options, setOptions] = useState<string[]>(field?.options.length ? field.options : [""]);
+  // Options with ids that stay put while you type and drag (owner, Dec 16).
+  const nextId = useRef(0);
+  const newOption = (text = "") => ({ id: `o${nextId.current++}`, text });
+  const [options, setOptions] = useState(() => (field?.options.length ? field.options : [""]).map((t) => newOption(t)));
+  const drag = useDragOrder(
+    options,
+    (o) => o.id,
+    async (ids) => {
+      setOptions((list) => ids.map((id) => list.find((o) => o.id === id)!));
+      return true;
+    },
+  );
   const [colors, setColors] = useState<Record<string, string>>(field?.option_colors ?? {});
   const [required, setRequired] = useState(field?.required ?? false);
   const [active, setActive] = useState(field?.active ?? true);
@@ -139,7 +151,7 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
       label,
       help_text: help,
       field_type: type,
-      options,
+      options: options.map((o) => o.text),
       option_colors: colors,
       required,
       active,
@@ -192,60 +204,73 @@ function FieldDialog({ field, onClose }: { field: PlannerField | null; onClose: 
               <Label>{type === "suggest" ? "Suggestions (optional)" : "Options"}</Label>
               {type === "select" && (
                 <p className="text-xs text-muted-foreground">
-                  Pick a colour for each option. For Campaign, it shows as a dot beside the campaign on the calendar.
+                  Click the dot to pick a colour. For Campaign, it shows beside the campaign on the calendar. Drag a row
+                  by its grip to change the order.
                 </p>
               )}
-              {options.map((o, i) => (
-                <div key={i} className="space-y-1.5">
-                  <div className="flex gap-2">
+              <ol ref={drag.listRef} className="space-y-2">
+                {drag.ordered.map((o, i) => (
+                  <li
+                    key={o.id}
+                    data-id={o.id}
+                    className={cn("flex items-center gap-2 rounded-md", drag.dragging === o.id && "bg-brand-soft")}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Move ${o.text || "option"}`}
+                      onPointerDown={(e) => drag.startDrag(e, o.id)}
+                      onKeyDown={(e) => drag.nudge(e, i)}
+                      className="cursor-grab touch-none text-muted-foreground"
+                    >
+                      <GripVerticalIcon className="size-4" />
+                    </button>
+                    {type === "select" && (
+                      <ColorPick
+                        value={colors[o.text] ?? "#cbd5e1"}
+                        onChange={(c) => setColors((m) => ({ ...m, [o.text]: c }))}
+                      />
+                    )}
                     <Input
-                      value={o}
+                      value={o.text}
                       maxLength={80}
                       aria-label={`Option ${i + 1}`}
                       onChange={(e) => {
                         const next = e.target.value;
-                        setOptions((list) => list.map((x, j) => (j === i ? next : x)));
-                        if (colors[o]) setColors(({ [o]: c, ...rest }) => ({ ...rest, [next]: c! }));
+                        setOptions((list) => list.map((x) => (x.id === o.id ? { ...x, text: next } : x)));
+                        if (colors[o.text]) setColors(({ [o.text]: c, ...rest }) => ({ ...rest, [next]: c! }));
                       }}
                     />
                     <Button
                       variant="ghost"
                       size="icon"
                       aria-label="Remove option"
-                      onClick={() => setOptions((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))}
+                      onClick={() =>
+                        setOptions((list) => (list.length === 1 ? [newOption()] : list.filter((x) => x.id !== o.id)))
+                      }
                     >
                       <XIcon />
                     </Button>
-                  </div>
-                  {type === "select" && (
-                    <div
-                      className="flex flex-wrap gap-1.5"
-                      role="radiogroup"
-                      aria-label={`Colour for ${o || "option"}`}
-                    >
-                      {OPTION_COLORS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          role="radio"
-                          aria-checked={colors[o] === c}
-                          aria-label={c}
-                          onClick={() => setColors((m) => ({ ...m, [o]: c }))}
-                          className={cn(
-                            "size-5 rounded-full ring-offset-2 ring-offset-background",
-                            colors[o] === c && "ring-2 ring-foreground",
-                          )}
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-              <Button variant="outline" size="sm" onClick={() => setOptions((list) => [...list, ""])}>
-                <PlusIcon />
-                Add option
-              </Button>
+                  </li>
+                ))}
+              </ol>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setOptions((list) =>
+                      [...list].sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" })),
+                    )
+                  }
+                >
+                  <ArrowDownAZIcon />
+                  Sort A–Z
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setOptions((list) => [...list, newOption()])}>
+                  <PlusIcon />
+                  Add option
+                </Button>
+              </div>
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">

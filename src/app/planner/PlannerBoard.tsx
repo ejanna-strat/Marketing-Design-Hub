@@ -2,8 +2,11 @@
 
 import { format, parseISO } from "date-fns";
 import {
+  AlarmClockIcon,
   BanIcon,
+  CalendarClockIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -27,10 +30,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/dates";
+import { addDays, startOfWeek } from "date-fns";
 import {
   COLOR_FIELD,
   datesOn,
+  hasDesign,
+  needsScheduling,
   type PlannerField,
   type PlannerPost,
   type PlannerView,
@@ -43,12 +50,35 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deletePost, movePost, savePost, setPublished } from "./actions";
+import { deletePost, movePost, saveTheme, savePost, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const HOUR_PX = 56;
+// How much time a post takes up in the By time view (for side by side).
+const CHIP_MINUTES = 50;
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+// The minute under the pointer in a day column, to the nearest 5.
+const minuteAt = (e: React.MouseEvent | React.DragEvent) => {
+  const y = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top;
+  return Math.max(0, Math.min(23 * 60 + 55, Math.round(((y / HOUR_PX) * 60) / 5) * 5));
+};
+// Posts that overlap in time sit side by side.
+function lanes(list: PlannerPost[]) {
+  const sorted = [...list].sort((a, b) => minutesOf(a.publish_time!) - minutesOf(b.publish_time!));
+  const ends: number[] = [];
+  const placed = sorted.map((post) => {
+    const start = minutesOf(post.publish_time!);
+    let lane = ends.findIndex((end) => end <= start);
+    if (lane === -1) lane = ends.length;
+    ends[lane] = start + CHIP_MINUTES;
+    return { post, lane };
+  });
+  const of = Math.max(1, ends.length);
+  return placed.map((x) => ({ ...x, of }));
+}
 
 // Colours by status (owner, Dec 16): placeholder grey dashed (date not final),
 // planned blue, published green, ideas yellow.
@@ -56,6 +86,7 @@ const CHIP: Record<PostStatus, string> = {
   idea: "border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40",
   placeholder: "border-dashed border-slate-400 bg-slate-50 dark:border-slate-500 dark:bg-slate-900/40",
   planned: "border-brand/40 bg-brand-soft dark:bg-brand/15",
+  scheduled: "border-violet-300 bg-violet-50 dark:border-violet-700 dark:bg-violet-950/40",
   published: "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40",
 };
 
@@ -74,6 +105,8 @@ export function PlannerBoard({
   dates,
   suggestions,
   filed,
+  theme,
+  upcoming,
 }: {
   view: PlannerView;
   byTime: boolean;
@@ -87,6 +120,10 @@ export function PlannerBoard({
   suggestions: Record<string, string[]>;
   // A design request just filed from a post (File Design Request).
   filed: string | null;
+  // The month's theme (owner, Dec 16).
+  theme: string;
+  // This week and next week, for the Reminders panel.
+  upcoming: PlannerPost[];
 }) {
   const router = useRouter();
   const [posts, setPosts] = useState(serverPosts);
@@ -95,6 +132,9 @@ export function PlannerBoard({
   useEffect(() => setIdeas(serverIdeas), [serverIdeas]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [dropMinute, setDropMinute] = useState<number | null>(null);
+  const [themeText, setThemeText] = useState(theme);
+  useEffect(() => setThemeText(theme), [theme]);
   const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
   const [deleting, setDeleting] = useState<PlannerPost | null>(null);
   const [newIdea, setNewIdea] = useState("");
@@ -173,10 +213,10 @@ export function PlannerBoard({
     run(() => movePost(id, date, time), restore);
   }
 
-  function togglePublished(p: PlannerPost) {
-    const next = p.status !== "published";
-    setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status: next ? "published" : "planned" } : x)));
-    run(() => setPublished(p.id, next), restore);
+  // Ticks on the calendar (owner, Dec 16): Scheduled first, then Published.
+  function quick(p: PlannerPost, status: "planned" | "scheduled" | "published") {
+    setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
+    run(() => setQuickStatus(p.id, status), restore);
   }
 
   const dropProps = (key: string, date: string | null, time?: string | null) => ({
@@ -219,6 +259,9 @@ export function PlannerBoard({
           publish_time: null,
           content_finalized: false,
           published_links: [],
+          design_request_id: null,
+          design_template: false,
+          design_links: [],
           fields: {},
         }),
       () => setNewIdea(title),
@@ -258,25 +301,54 @@ export function PlannerBoard({
         )}
       >
         {p.status !== "idea" && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              togglePublished(p);
-            }}
-            title={p.status === "published" ? "Published (click to undo)" : "Mark as published"}
-            aria-label={p.status === "published" ? `Mark ${p.title} as not published` : `Mark ${p.title} as published`}
-            className={cn(
-              "absolute top-1 right-1 flex size-4 items-center justify-center rounded border",
-              p.status === "published"
-                ? "border-emerald-600 bg-emerald-600 text-white"
-                : "border-slate-400 bg-background opacity-60 group-hover/chip:opacity-100 hover:border-emerald-600",
-            )}
-          >
-            {p.status === "published" && <CheckIcon className="size-3" />}
-          </button>
+          <span className="absolute top-1 right-1 flex gap-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                quick(p, p.status === "scheduled" || p.status === "published" ? "planned" : "scheduled");
+              }}
+              disabled={p.status === "published"}
+              title={p.status === "scheduled" ? "Scheduled (click to undo)" : "Mark as scheduled"}
+              aria-label={p.status === "scheduled" ? `Unschedule ${p.title}` : `Mark ${p.title} as scheduled`}
+              className={cn(
+                "flex size-4 items-center justify-center rounded border",
+                p.status === "scheduled" || p.status === "published"
+                  ? "border-violet-600 bg-violet-600 text-white"
+                  : "border-slate-400 bg-background opacity-60 group-hover/chip:opacity-100 hover:border-violet-600",
+              )}
+            >
+              <AlarmClockIcon className="size-2.5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                quick(p, p.status === "published" ? "scheduled" : "published");
+              }}
+              disabled={p.status !== "scheduled" && p.status !== "published"}
+              title={
+                p.status === "published"
+                  ? "Published (click to undo)"
+                  : p.status === "scheduled"
+                    ? "Mark as published"
+                    : "Mark as scheduled first"
+              }
+              aria-label={
+                p.status === "published" ? `Mark ${p.title} as not published` : `Mark ${p.title} as published`
+              }
+              className={cn(
+                "flex size-4 items-center justify-center rounded border disabled:cursor-not-allowed disabled:opacity-30",
+                p.status === "published"
+                  ? "border-emerald-600 bg-emerald-600 text-white"
+                  : "border-slate-400 bg-background opacity-60 group-hover/chip:opacity-100 hover:border-emerald-600",
+              )}
+            >
+              {p.status === "published" && <CheckIcon className="size-3" />}
+            </button>
+          </span>
         )}
-        <div className="pr-5">
+        <div className="pr-10">
           {p.publish_time && <span className="font-semibold">{timeText(p.publish_time)} · </span>}
           <span className={detailed ? undefined : "line-clamp-2"}>{p.title}</span>
         </div>
@@ -320,12 +392,8 @@ export function PlannerBoard({
           type="button"
           onClick={() => setEditing({ post: null, date: d, time: x.release_time, title: x.title })}
           title="Add a post for this day"
-          className={cn(
-            "flex w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-[11px] font-medium",
-            x.kind === "holiday"
-              ? "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100"
-              : "bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-100",
-          )}
+          className="flex w-full items-center gap-1 rounded border-l-4 px-1.5 py-0.5 text-left text-[11px] font-medium"
+          style={{ borderLeftColor: x.category.color, backgroundColor: `${x.category.color}1f` }}
         >
           <SparklesIcon className="size-3 shrink-0" />
           <span className="truncate">
@@ -380,7 +448,21 @@ export function PlannerBoard({
         <Button asChild variant="outline" size="sm">
           <Link href={href(view, today)}>Today</Link>
         </Button>
-        <h2 className="ml-1 text-xl font-semibold">{viewTitle(view, anchor)}</h2>
+        {/* Jump to any month and year (owner, Dec 16). */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xl font-semibold hover:bg-muted"
+            >
+              {viewTitle(view, anchor)}
+              <ChevronDownIcon className="size-4 text-muted-foreground" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="w-72" align="start">
+            <MonthPicker anchor={anchor} today={today} href={(month) => href(view, `${month}-01`)} />
+          </PopoverContent>
+        </Popover>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             {(["placeholder", "planned", "published"] as const).map((s) => (
@@ -398,6 +480,30 @@ export function PlannerBoard({
             New post
           </Button>
         </div>
+      </div>
+
+      {/* The month's theme (owner, Dec 16): optional, saved when you leave the box. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="month-theme" className="text-sm font-medium whitespace-nowrap">
+          {format(parseISO(`${month}-01`), "MMMM")} theme
+        </label>
+        <Input
+          id="month-theme"
+          value={themeText}
+          maxLength={500}
+          onChange={(e) => setThemeText(e.target.value)}
+          onBlur={() => {
+            if (themeText.trim() === theme.trim()) return;
+            run(
+              () => saveTheme(month, themeText),
+              () => setThemeText(theme),
+            );
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
+          className="max-w-2xl flex-1"
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -446,40 +552,80 @@ export function PlannerBoard({
                   </div>
                 ))}
               </div>
+              {/* Any minute (owner, Dec 16): a post sits at its exact time;
+                  dropping one sets the time to the nearest 5 minutes. */}
               <div ref={gridRef} className="max-h-[70vh] overflow-y-auto">
-                <div className="grid grid-cols-[64px_repeat(7,1fr)]">
-                  {HOURS.map((h) => (
-                    <div key={h} className="contents">
-                      <div
-                        className="border-b px-2 pt-1 text-right text-[11px] text-muted-foreground"
-                        style={{ minHeight: HOUR_PX }}
+                <div className="grid grid-cols-[64px_repeat(7,1fr)]" style={{ height: 24 * HOUR_PX }}>
+                  <div className="relative">
+                    {HOURS.map((h) => (
+                      <span
+                        key={h}
+                        className="absolute right-2 text-[11px] text-muted-foreground"
+                        style={{ top: h * HOUR_PX + 2 }}
                       >
                         {timeText(`${String(h).padStart(2, "0")}:00`)}
-                      </div>
-                      {days.map((d, i) => {
-                        const key = `${d}-${h}`;
-                        const time = `${String(h).padStart(2, "0")}:00`;
-                        return (
+                      </span>
+                    ))}
+                  </div>
+                  {days.map((d, i) => {
+                    const timed = lanes((byDay.get(d) ?? []).filter((p) => p.publish_time));
+                    return (
+                      <div
+                        key={d}
+                        onDragOver={(e) => {
+                          if (!e.dataTransfer.types.includes("text/plain")) return;
+                          e.preventDefault();
+                          setDropTarget(`${d}-t`);
+                          setDropMinute(minuteAt(e));
+                        }}
+                        onDragLeave={() => setDropTarget((t) => (t === `${d}-t` ? null : t))}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const id = e.dataTransfer.getData("text/plain");
+                          const m = minuteAt(e);
+                          setDropMinute(null);
+                          if (id) drop(id, d, hhmm(m));
+                        }}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
+                          setEditing({ post: null, date: d, time: hhmm(minuteAt(e)) });
+                        }}
+                        className={cn(
+                          "relative cursor-pointer border-l",
+                          i >= 5 && "bg-muted/60",
+                          blockedOn(d).length && blockedClass,
+                        )}
+                        style={{
+                          backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX - 1}px, var(--border) ${HOUR_PX - 1}px ${HOUR_PX}px)`,
+                        }}
+                      >
+                        {dropTarget === `${d}-t` && dropMinute !== null && (
                           <div
-                            key={key}
-                            {...dropProps(key, d, time)}
-                            onClick={openBlank(d, time)}
-                            style={{ minHeight: HOUR_PX }}
-                            className={cn(
-                              "space-y-1 border-b border-l p-1",
-                              i >= 5 && "bg-muted/60",
-                              blockedOn(d).length && blockedClass,
-                              dropTarget === key && "bg-brand-soft ring-2 ring-brand ring-inset",
-                            )}
+                            className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-brand"
+                            style={{ top: (dropMinute / 60) * HOUR_PX }}
                           >
-                            {(byDay.get(d) ?? [])
-                              .filter((p) => p.publish_time && Number(p.publish_time.slice(0, 2)) === h)
-                              .map((p) => chip(p, false))}
+                            <span className="rounded-b bg-brand px-1 text-[10px] font-semibold text-white">
+                              {timeText(hhmm(dropMinute))}
+                            </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  ))}
+                        )}
+                        {timed.map(({ post, lane, of }) => (
+                          <div
+                            key={post.id}
+                            className="absolute overflow-hidden px-0.5"
+                            style={{
+                              top: (minutesOf(post.publish_time!) / 60) * HOUR_PX,
+                              height: CHIP_MINUTES * (HOUR_PX / 60),
+                              left: `${(lane / of) * 100}%`,
+                              width: `${100 / of}%`,
+                            }}
+                          >
+                            {chip(post, false)}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -544,78 +690,81 @@ export function PlannerBoard({
           )}
         </div>
 
-        <aside
-          {...dropProps("ideas", null)}
-          className={cn(
-            "flex flex-col gap-3 self-start rounded-xl border bg-amber-50/50 p-3 dark:bg-amber-950/20 xl:sticky xl:top-20",
-            dropTarget === "ideas" && "ring-2 ring-amber-400",
-          )}
-        >
-          <div className="flex items-center gap-2">
-            <LightbulbIcon className="size-4 text-amber-600" />
-            <h2 className="font-semibold">Ideas</h2>
-            <span className="text-xs text-muted-foreground">{ideas.length}</span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Jot ideas here, then drag one onto a day when it&apos;s ready. Drag a post here to unschedule it.
-          </p>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addIdea();
-            }}
+        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-20">
+          <Reminders today={today} posts={upcoming} open={(p) => setEditing({ post: p, date: p.publish_date })} />
+          <aside
+            {...dropProps("ideas", null)}
+            className={cn(
+              "flex flex-col gap-3 rounded-xl border bg-amber-50/50 p-3 dark:bg-amber-950/20",
+              dropTarget === "ideas" && "ring-2 ring-amber-400",
+            )}
           >
-            <Input
-              value={newIdea}
-              onChange={(e) => setNewIdea(e.target.value)}
-              placeholder="Add an idea…"
-              maxLength={200}
-              className="bg-background"
-              aria-label="New idea"
-            />
-            <Button type="submit" size="icon" variant="outline" disabled={!newIdea.trim()} aria-label="Add idea">
-              <PlusIcon />
-            </Button>
-          </form>
-          <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-            {ideas.map((p) => (
-              <div
-                key={p.id}
-                {...dragProps(p)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.target === e.currentTarget) setEditing({ post: p, date: null });
-                }}
-                onClick={() => setEditing({ post: p, date: null })}
-                className={cn(
-                  "group/idea relative cursor-grab rounded-md border px-2 py-1.5 pr-8 text-left text-sm active:cursor-grabbing",
-                  CHIP.idea,
-                )}
-              >
-                {p.title}
-                {valueText(p.fields[COLOR_FIELD]) && (
-                  <span className="block text-xs text-muted-foreground">{valueText(p.fields[COLOR_FIELD])}</span>
-                )}
-                <span className="block text-[11px] text-muted-foreground">Added {formatDateTime(p.created_at)}</span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDeleting(p);
+            <div className="flex items-center gap-2">
+              <LightbulbIcon className="size-4 text-amber-600" />
+              <h2 className="font-semibold">Ideas</h2>
+              <span className="text-xs text-muted-foreground">{ideas.length}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Jot ideas here, then drag one onto a day when it&apos;s ready. Drag a post here to unschedule it.
+            </p>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addIdea();
+              }}
+            >
+              <Input
+                value={newIdea}
+                onChange={(e) => setNewIdea(e.target.value)}
+                placeholder="Add an idea…"
+                maxLength={200}
+                className="bg-background"
+                aria-label="New idea"
+              />
+              <Button type="submit" size="icon" variant="outline" disabled={!newIdea.trim()} aria-label="Add idea">
+                <PlusIcon />
+              </Button>
+            </form>
+            <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+              {ideas.map((p) => (
+                <div
+                  key={p.id}
+                  {...dragProps(p)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.target === e.currentTarget) setEditing({ post: p, date: null });
                   }}
-                  aria-label={`Delete idea ${p.title}`}
-                  title="Delete idea"
-                  className="absolute top-1.5 right-1.5 rounded p-1 text-muted-foreground opacity-60 group-hover/idea:opacity-100 hover:bg-red-100 hover:text-red-700"
+                  onClick={() => setEditing({ post: p, date: null })}
+                  className={cn(
+                    "group/idea relative cursor-grab rounded-md border px-2 py-1.5 pr-8 text-left text-sm active:cursor-grabbing",
+                    CHIP.idea,
+                  )}
                 >
-                  <Trash2Icon className="size-3.5" />
-                </button>
-              </div>
-            ))}
-            {ideas.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No ideas yet.</p>}
-          </div>
-        </aside>
+                  {p.title}
+                  {valueText(p.fields[COLOR_FIELD]) && (
+                    <span className="block text-xs text-muted-foreground">{valueText(p.fields[COLOR_FIELD])}</span>
+                  )}
+                  <span className="block text-[11px] text-muted-foreground">Added {formatDateTime(p.created_at)}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleting(p);
+                    }}
+                    aria-label={`Delete idea ${p.title}`}
+                    title="Delete idea"
+                    className="absolute top-1.5 right-1.5 rounded p-1 text-muted-foreground opacity-60 group-hover/idea:opacity-100 hover:bg-red-100 hover:text-red-700"
+                  >
+                    <Trash2Icon className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {ideas.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No ideas yet.</p>}
+            </div>
+          </aside>
+        </div>
       </div>
 
       {editing && (
@@ -676,5 +825,117 @@ export function PlannerBoard({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// Month and year picker (owner, Dec 16).
+function MonthPicker({ anchor, today, href }: { anchor: string; today: string; href: (month: string) => string }) {
+  const [year, setYear] = useState(Number(anchor.slice(0, 4)));
+  const current = anchor.slice(0, 7);
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="icon" aria-label="Previous year" onClick={() => setYear((y) => y - 1)}>
+          <ChevronLeftIcon />
+        </Button>
+        <span className="font-semibold">{year}</span>
+        <Button variant="ghost" size="icon" aria-label="Next year" onClick={() => setYear((y) => y + 1)}>
+          <ChevronRightIcon />
+        </Button>
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => {
+          const key = `${year}-${String(i + 1).padStart(2, "0")}`;
+          return (
+            <Link
+              key={m}
+              href={href(key)}
+              className={cn(
+                "rounded-md px-2 py-1.5 text-center text-sm",
+                key === current
+                  ? "bg-brand font-medium text-white"
+                  : key === today.slice(0, 7)
+                    ? "font-medium text-brand ring-1 ring-brand hover:bg-muted"
+                    : "hover:bg-muted",
+              )}
+            >
+              {m}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Reminders (owner, Dec 16): this week's and next week's posts, and posts in
+// the next 5 days that aren't scheduled yet or have no design.
+function Reminders({ today, posts, open }: { today: string; posts: PlannerPost[]; open: (p: PlannerPost) => void }) {
+  const fmt = (d: Date) => format(d, "yyyy-MM-dd");
+  const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
+  const thisWeekEnd = fmt(addDays(weekStart, 6));
+  const nextWeekEnd = fmt(addDays(weekStart, 13));
+  const soon = fmt(addDays(parseISO(today), 5));
+  const live = posts
+    .filter((p) => p.publish_date && p.publish_date >= today && p.status !== "published")
+    .sort((a, b) =>
+      `${a.publish_date}${a.publish_time ?? "99"}`.localeCompare(`${b.publish_date}${b.publish_time ?? "99"}`),
+    );
+  const attention = live.filter((p) => p.publish_date! <= soon && (needsScheduling(p) || !hasDesign(p)));
+  const thisWeek = live.filter((p) => p.publish_date! <= thisWeekEnd);
+  const nextWeek = live.filter((p) => p.publish_date! > thisWeekEnd && p.publish_date! <= nextWeekEnd);
+
+  const row = (p: PlannerPost, issues?: string[]) => (
+    <li key={p.id}>
+      <button
+        type="button"
+        onClick={() => open(p)}
+        className="w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+      >
+        <span className="block truncate">{p.title}</span>
+        <span className="block text-xs text-muted-foreground">
+          {format(parseISO(p.publish_date!), "EEE, MMM d")}
+          {p.publish_time && ` · ${timeText(p.publish_time)}`}
+          {issues && issues.length > 0 && (
+            <span className="text-red-700 dark:text-red-300"> · {issues.join(", ")}</span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+
+  return (
+    <section className="space-y-3 rounded-xl border p-3">
+      <div className="flex items-center gap-2">
+        <CalendarClockIcon className="size-4 text-brand" />
+        <h2 className="font-semibold">Reminders</h2>
+      </div>
+      {attention.length > 0 && (
+        <div className="space-y-1 rounded-lg bg-red-50 p-2 dark:bg-red-500/10">
+          <p className="px-2 text-xs font-semibold text-red-800 dark:text-red-200">Needs attention (next 5 days)</p>
+          <ul>
+            {attention.map((p) =>
+              row(p, [...(needsScheduling(p) ? ["not scheduled"] : []), ...(!hasDesign(p) ? ["no design yet"] : [])]),
+            )}
+          </ul>
+        </div>
+      )}
+      <div className="space-y-1">
+        <p className="px-2 text-xs font-semibold text-muted-foreground uppercase">This week</p>
+        {thisWeek.length ? (
+          <ul>{thisWeek.map((p) => row(p))}</ul>
+        ) : (
+          <p className="px-2 text-xs text-muted-foreground">Nothing left this week.</p>
+        )}
+      </div>
+      <div className="space-y-1">
+        <p className="px-2 text-xs font-semibold text-muted-foreground uppercase">Next week</p>
+        {nextWeek.length ? (
+          <ul>{nextWeek.map((p) => row(p))}</ul>
+        ) : (
+          <p className="px-2 text-xs text-muted-foreground">Nothing yet.</p>
+        )}
+      </div>
+    </section>
   );
 }
