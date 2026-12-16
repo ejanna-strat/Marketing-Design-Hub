@@ -487,7 +487,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
     return { ok: false, error: "Please choose which weekday of the month." };
   }
   if (d.release_time && !TIME.test(d.release_time)) return { ok: false, error: "Please enter a valid time." };
-  if (!d.on_calendar && !d.blocked) return { ok: false, error: "Please tick Grey out the day, the reminder, or both." };
+  // Both tick boxes are optional (owner, Dec 16): the name still shows on the calendar.
   const supabase = await createClient();
   const row = {
     title,
