@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +15,6 @@ export function RemindersEditor({
   team: { id: string; name: string; email: string }[];
   subscribed: string[];
 }) {
-  const router = useRouter();
   const [on, setOn] = useState(new Set(subscribed));
   const [, startTransition] = useTransition();
 
@@ -34,7 +32,6 @@ export function RemindersEditor({
         setOn(new Set(subscribed));
         return;
       }
-      router.refresh();
     });
   }
 

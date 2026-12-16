@@ -18,7 +18,6 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
@@ -145,7 +144,6 @@ export function PlannerBoard({
   // Date categories, for Mark as holiday.
   categories: DateCategory[];
 }) {
-  const router = useRouter();
   const [posts, setPosts] = useState(serverPosts);
   const [ideas, setIdeas] = useState(serverIdeas);
   useEffect(() => setPosts(serverPosts), [serverPosts]);
@@ -268,7 +266,6 @@ export function PlannerBoard({
         undo();
         return;
       }
-      router.refresh();
     });
   }
   const restore = () => {

@@ -1,7 +1,6 @@
 "use client";
 
 import { BanIcon, CalendarPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -109,7 +108,6 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
 // Categories for the dates (owner, Dec 16): Holiday, Awareness day, Birthday
 // and any the team adds, each with a colour on the calendar.
 function CategoriesCard({ categories }: { categories: DateCategory[] }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [color, setColor] = useState(OPTION_COLORS[5]!);
@@ -121,7 +119,6 @@ function CategoriesCard({ categories }: { categories: DateCategory[] }) {
         return;
       }
       done?.();
-      router.refresh();
     });
   }
   return (
@@ -247,7 +244,6 @@ export function DateDialog({
 }) {
   const isEvent = date ? !!date.event_type : kind === "event";
   const [eventType, setEventType] = useState<EventType>(date?.event_type ?? "live");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(date?.title ?? "");
   const [categoryId, setCategoryId] = useState(date?.category?.id ?? categories[0]?.id ?? "");
@@ -274,7 +270,6 @@ export function DateDialog({
       }
       toast.success(success);
       onClose();
-      router.refresh();
     });
   }
   // Events (owner, Dec 16): one date, a time from – to and a location.
