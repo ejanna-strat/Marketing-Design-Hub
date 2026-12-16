@@ -242,6 +242,26 @@ function FieldDialog({
     </button>
   );
 
+  // Like posts (owner, Dec 16): a click outside or Escape asks first; Save
+  // lights up only after a change.
+  const snapshot = () =>
+    JSON.stringify([
+      label,
+      help,
+      type,
+      options.map((o) => [o.text, o.parent, o.help]),
+      colors,
+      required,
+      allowOther,
+      dependsOn,
+      allowNa,
+      active,
+    ]);
+  const [initial] = useState(snapshot);
+  const dirty = snapshot() !== initial;
+  const [leaving, setLeaving] = useState(false);
+  const requestClose = () => (dirty ? setLeaving(true) : onClose());
+
   function save() {
     const input: FieldInput = {
       id: field?.id,
@@ -276,8 +296,18 @@ function FieldDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+    <Dialog open onOpenChange={(o) => !o && requestClose()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+        onPointerDownOutside={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+        onEscapeKeyDown={(e) => {
+          e.preventDefault();
+          setLeaving(true);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{field ? "Edit field" : "Add field"}</DialogTitle>
           <DialogDescription>Required fields apply once a post has a date; ideas can stay rough.</DialogDescription>
@@ -505,15 +535,33 @@ function FieldDialog({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={requestClose}>
               Cancel
             </Button>
-            <Button disabled={pending || !label.trim()} onClick={save}>
+            <Button disabled={pending || !dirty || !label.trim()} onClick={save}>
               Save
             </Button>
           </div>
         </DialogFooter>
       </DialogContent>
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{dirty ? "Leave without saving?" : "Close this?"}</DialogTitle>
+            <DialogDescription>
+              {dirty ? "Your changes to this field haven't been saved." : "You haven't changed anything."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLeaving(false)}>
+              Continue editing
+            </Button>
+            <Button variant="destructive" onClick={onClose}>
+              Leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
