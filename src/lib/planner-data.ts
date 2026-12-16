@@ -6,6 +6,7 @@ import {
   type PlannerField,
   type PlannerPost,
   type DateCategory,
+  designerNames,
   type PostStatus,
   type SocialDate,
   toPlannerField,
@@ -16,7 +17,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Posts with their linked design request (one per post, owner Dec 16).
 export const POST_COLUMNS =
-  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3)";
+  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name)))";
 
 type Row = {
   id: string;
@@ -43,6 +44,7 @@ type Row = {
     link_label_1: string | null;
     link_label_2: string | null;
     link_label_3: string | null;
+    request_designers: { response: string; designer: { display_name: string } | null }[];
   } | null;
 };
 
@@ -57,6 +59,7 @@ export function toPost(r: Row): PlannerPost {
           code: request.request_code,
           title: request.title,
           status: request.status,
+          designers: designerNames(request.request_designers),
           links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
         }
       : null,
