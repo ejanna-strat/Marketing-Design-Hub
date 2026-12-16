@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownAZIcon, EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowDownAZIcon, EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { COLOR_FIELD, FIELD_TYPE_LABELS, isTileField, type PlannerField, type PlannerFieldType } from "@/lib/planner";
 import { cn } from "@/lib/utils";
-import { type FieldInput, reorderFields, saveField } from "../actions";
+import { deleteField, type FieldInput, reorderFields, saveField } from "../actions";
 import { ColorPick } from "./DatesEditor";
 
 // The post form's fields (owner, Dec 16). Title, date to publish and release
@@ -158,6 +158,7 @@ function FieldDialog({
   );
   const [helpOpen, setHelpOpen] = useState<Set<string>>(new Set());
   const [allowNa, setAllowNa] = useState(field?.allow_na ?? false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const drag = useDragOrder(
     options,
     (o) => o.id,
@@ -458,13 +459,52 @@ function FieldDialog({
             </label>
           )}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={pending || !label.trim()} onClick={save}>
-            Save
-          </Button>
+        <DialogFooter className="gap-2 sm:justify-between">
+          {field && !locked ? (
+            confirmDelete ? (
+              <div className="flex items-center gap-2">
+                <span className="text-sm">Delete this field?</span>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await deleteField(field.id);
+                      if (!result.ok) {
+                        toast.error(result.error);
+                        setConfirmDelete(false);
+                        return;
+                      }
+                      toast.success("Field deleted");
+                      onClose();
+                      router.refresh();
+                    })
+                  }
+                >
+                  Delete
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
+                  Keep
+                </Button>
+              </div>
+            ) : (
+              <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+                <Trash2Icon />
+                Delete
+              </Button>
+            )
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button disabled={pending || !label.trim()} onClick={save}>
+              Save
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
