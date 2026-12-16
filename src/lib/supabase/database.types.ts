@@ -1083,6 +1083,8 @@ export type Database = {
           allow_other: boolean;
           depends_on: string | null;
           option_parents: Json;
+          allow_na: boolean;
+          option_help: Json;
           required: boolean;
           sort_order: number;
           active: boolean;
@@ -1099,6 +1101,8 @@ export type Database = {
           allow_other?: boolean;
           depends_on?: string | null;
           option_parents?: Json;
+          allow_na?: boolean;
+          option_help?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -1115,6 +1119,8 @@ export type Database = {
           allow_other?: boolean;
           depends_on?: string | null;
           option_parents?: Json;
+          allow_na?: boolean;
+          option_help?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;

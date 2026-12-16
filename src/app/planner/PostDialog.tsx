@@ -27,13 +27,16 @@ import {
   type PlannerField,
   type PlannerPost,
   type PostDesign,
+  isNA,
   isOther,
+  NOT_APPLICABLE,
   optionsFor,
   OTHER_PREFIX,
   type PostStatus,
   TEMPLATE_STATUS_LABELS,
   type TemplateStatus,
   timeText,
+  valueText,
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
@@ -146,7 +149,7 @@ export function PostDialog({
         const cv = next[child.key];
         if (cv === undefined) continue;
         const allowed = optionsFor(child, value);
-        const keep = (x: string) => isOther(x) || allowed.includes(x);
+        const keep = (x: string) => isOther(x) || x === NOT_APPLICABLE || allowed.includes(x);
         if (Array.isArray(cv)) next[child.key] = cv.filter(keep);
         else if (!keep(cv)) delete next[child.key];
       }
@@ -312,11 +315,42 @@ export function PostDialog({
             // Connected fields (owner, Dec 16): only the options under the parent's answer.
             const options = optionsFor(f, f.depends_on ? values[f.depends_on] : undefined);
             const parentLabel = fields.find((x) => x.key === f.depends_on)?.label ?? "";
+            const parentValue = f.depends_on ? values[f.depends_on] : undefined;
+            const parentChosen = !!parentValue && !isNA(parentValue) && valueText(parentValue).trim() !== "";
+            const na = isNA(value);
+            // Descriptions of the chosen options (owner, Dec 16).
+            const chosenHelp = (Array.isArray(value) ? value : value ? [value] : [])
+              .filter((o) => f.option_help[o])
+              .map((o) => ({ o, help: f.option_help[o]! }));
             return (
               <div key={f.key} className="space-y-2">
-                {label(f.label, id, required)}
+                <div className="flex items-center justify-between gap-3">
+                  {label(f.label, id, required)}
+                  {/* Not applicable (owner, Dec 16), where the field allows it. */}
+                  {f.allow_na && (
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Checkbox
+                        checked={na}
+                        onCheckedChange={(c) =>
+                          c === true
+                            ? set(f.key, NOT_APPLICABLE)
+                            : setValues((v) => {
+                                const next = { ...v };
+                                delete next[f.key];
+                                return next;
+                              })
+                        }
+                      />
+                      Not applicable
+                    </label>
+                  )}
+                </div>
                 {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
-                {f.field_type === "long_text" ? (
+                {na ? (
+                  <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                    Not applicable
+                  </p>
+                ) : f.field_type === "long_text" ? (
                   <Textarea
                     id={id}
                     rows={3}
@@ -327,7 +361,9 @@ export function PostDialog({
                 ) : f.field_type === "multi_select" ? (
                   <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
                     {f.depends_on && options.length === 0 && (
-                      <p className="text-xs text-muted-foreground">Choose {parentLabel} first.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {parentChosen ? `No options under this ${parentLabel}.` : `Choose ${parentLabel} first.`}
+                      </p>
                     )}
                     {options.map((o) => {
                       const list = Array.isArray(value) ? value : [];
@@ -376,9 +412,7 @@ export function PostDialog({
                       disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
                       className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
                     >
-                      <option value="">
-                        {f.depends_on && options.length === 0 ? `Choose ${parentLabel} first` : "—"}
-                      </option>
+                      <option value="">{f.depends_on && !parentChosen ? `Choose ${parentLabel} first` : "—"}</option>
                       {options.map((o) => (
                         <option key={o} value={o}>
                           {o}
@@ -416,6 +450,15 @@ export function PostDialog({
                       </datalist>
                     )}
                   </>
+                )}
+                {!na && chosenHelp.length > 0 && (
+                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                    {chosenHelp.map((h) => (
+                      <li key={h.o}>
+                        <span className="font-medium text-foreground">{h.o}:</span> {h.help}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             );
