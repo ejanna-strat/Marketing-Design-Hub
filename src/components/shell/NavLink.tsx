@@ -11,6 +11,7 @@ export function NavLink({
   className,
   activeClassName,
   title,
+  except: skip = [],
   children,
 }: {
   href: string;
@@ -19,12 +20,20 @@ export function NavLink({
   activeClassName?: string;
   // Shown on hover (e.g. when the menu is shrunk to icons).
   title?: string;
+  // Paths under href that belong to another link (not highlighted here).
+  except?: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+  const active = (exact ? pathname === href : under(href)) && !skip.some(under);
   return (
-    <Link href={href} title={title} aria-current={active ? "page" : undefined} className={cn(className, active && activeClassName)}>
+    <Link
+      href={href}
+      title={title}
+      aria-current={active ? "page" : undefined}
+      className={cn(className, active && activeClassName)}
+    >
       {children}
     </Link>
   );

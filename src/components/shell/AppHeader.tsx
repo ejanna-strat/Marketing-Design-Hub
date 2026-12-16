@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { IdleSignOut } from "./IdleSignOut";
 import { MenuButtonPlaceholder, MobileMenu } from "./MobileMenu";
 import { NavLink } from "./NavLink";
+import { RushNavLink } from "./RushNavLink";
 import { StaffMenu } from "./StaffMenu";
 import { UserMenu } from "./UserMenu";
 
@@ -20,6 +21,7 @@ const activeClass = "bg-brand-soft font-medium text-brand hover:bg-brand-soft ho
 export function roleLabel(user: CurrentUser) {
   const tags = [
     user.isSuperAdmin ? "Super Admin" : user.isAdmin && "Admin",
+    user.isMarketingLead && "Marketing Lead",
     user.isLeadDesigner && "Lead Designer",
     user.roles.includes("designer") && "Designer",
   ].filter(Boolean);
@@ -78,9 +80,25 @@ export function AppHeader({ user }: { user: CurrentUser }) {
             My Requests
           </NavLink>
           {user.isStaff && (
-            <NavLink href="/admin" className={linkClass} activeClassName={activeClass}>
+            <NavLink
+              href="/admin"
+              className={linkClass}
+              activeClassName={activeClass}
+              except={user.isMarketingLead ? ["/admin/rush-approvals"] : []}
+            >
               Design Pipeline
             </NavLink>
+          )}
+          {user.isMarketingLead && (
+            <Suspense
+              fallback={
+                <NavLink href="/admin/rush-approvals" className={linkClass} activeClassName={activeClass}>
+                  Rush Approvals
+                </NavLink>
+              }
+            >
+              <RushNavLink className={linkClass} activeClassName={activeClass} />
+            </Suspense>
           )}
         </nav>
         <span className="flex-1 md:hidden" />
