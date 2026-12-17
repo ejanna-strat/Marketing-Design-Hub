@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
+import { TimeInput } from "@/components/planner/TimeInput";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -378,12 +379,12 @@ export function PostDialog({
                 </div>
                 <div className="min-w-0 space-y-2">
                   {label("Release time", `${uid}-time`)}
-                  <Input
+                  <TimeInput
                     id={`${uid}-time`}
-                    type="time"
+                    label="Release time"
                     disabled={dateLocked}
                     value={publishTime}
-                    onChange={(e) => setPublishTime(e.target.value)}
+                    onChange={setPublishTime}
                   />
                 </div>
               </div>
