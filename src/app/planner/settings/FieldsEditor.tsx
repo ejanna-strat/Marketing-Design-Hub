@@ -392,10 +392,11 @@ function FieldDialog({
             )}
             {socmed && (
               <p className="text-xs text-muted-foreground">
-                New posts start at &ldquo;Not started&rdquo;; from 7 working days before the post, a daily reminder
-                email goes out while it&apos;s still Not started (Planner Settings → Notifications). An entry can be
-                Scheduled or Published only when it&apos;s &ldquo;Approved&rdquo;. Those two options are fixed and the
-                field stays visible; the name, help text and other options can change.
+                New entries start at &ldquo;Not started&rdquo;; from 7 working days before the entry (weekends and
+                greyed-out holidays not counted), a daily reminder email goes out while it&apos;s still Not started
+                (Planner Settings → Notifications). An entry can be Scheduled or Published only when it&apos;s
+                &ldquo;Approved&rdquo;. Those two options are fixed and the field stays visible; the name, help text and
+                other options can change.
               </p>
             )}
             {approval && (
