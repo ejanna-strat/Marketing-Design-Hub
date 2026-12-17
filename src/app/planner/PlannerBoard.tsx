@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
+import { TimeInput } from "@/components/planner/TimeInput";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1272,12 +1273,11 @@ export function PlannerBoard({
                 <label htmlFor="move-time" className="text-sm font-medium">
                   Release time
                 </label>
-                <input
+                <TimeInput
                   id="move-time"
-                  type="time"
+                  label="Release time"
                   value={scheduledMove.time}
-                  onChange={(e) => setScheduledMove({ ...scheduledMove, time: e.target.value })}
-                  className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                  onChange={(time) => setScheduledMove({ ...scheduledMove, time })}
                 />
               </div>
             </div>
