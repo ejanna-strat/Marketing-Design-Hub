@@ -140,6 +140,17 @@
     @apply font-sans;
   }
 }
+/* Date and time boxes (owner, Dec 17): iPhones and iPads give them a fixed
+   width that spills out of narrow pop-ups and centre the value; let them
+   shrink with their column and read from the left like the other boxes. */
+input[type="date"],
+input[type="time"] {
+  min-width: 0;
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+}
 /* Hide Microsoft Edge's own password eye; the app has its own (PasswordInput). */
 input::-ms-reveal,
 input::-ms-clear {
@@ -167,4 +178,3 @@ input::-ms-clear {
 .zebra > tbody > tr.cursor-pointer:hover {
   background-color: var(--brand-soft);
 }
-
