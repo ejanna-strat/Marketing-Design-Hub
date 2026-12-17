@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import {
   CheckIcon,
   ChevronDownIcon,
+  CopyIcon,
   ExternalLinkIcon,
   FilePlus2Icon,
   HistoryIcon,
@@ -234,6 +235,8 @@ export function PostDialog({
   suggestions,
   blockedOn,
   onClose,
+  copyOf = null,
+  onDuplicate,
 }: {
   post: PlannerPost | null;
   date: string | null;
@@ -243,15 +246,26 @@ export function PostDialog({
   suggestions: Record<string, string[]>;
   blockedOn: (date: string) => string[];
   onClose: () => void;
+  // Duplicate (owner, Dec 17): the post this new one copies, and the action
+  // behind the duplicate icon in the post details.
+  copyOf?: PlannerPost | null;
+  onDuplicate?: (post: PlannerPost) => void;
 }) {
   const router = useRouter();
   const uid = useId();
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState(post?.title ?? initialTitle);
-  const [publishDate, setPublishDate] = useState(post?.publish_date ?? date ?? "");
-  const [publishTime, setPublishTime] = useState((post?.publish_time ?? time ?? "").slice(0, 5));
+  const [title, setTitle] = useState(post?.title ?? copyOf?.title ?? initialTitle);
+  const [publishDate, setPublishDate] = useState(post?.publish_date ?? copyOf?.publish_date ?? date ?? "");
+  const [publishTime, setPublishTime] = useState(
+    (post?.publish_time ?? copyOf?.publish_time ?? time ?? "").slice(0, 5),
+  );
+  // A copy of a Scheduled / Published / Cancelled post starts as Planned.
   const [status, setStatus] = useState<Exclude<PostStatus, "idea">>(
-    post && post.status !== "idea" ? post.status : "planned",
+    post && post.status !== "idea"
+      ? post.status
+      : copyOf && (copyOf.status === "placeholder" || copyOf.status === "planned")
+        ? copyOf.status
+        : "planned",
   );
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
@@ -261,7 +275,11 @@ export function PostDialog({
     if (post) return post.fields;
     const copy = fields.find((f) => f.key === COPY_FIELD);
     const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
-    return start ? { [COPY_FIELD]: start } : {};
+    // A duplicate copies the answers except the approvals and the stage.
+    const base: Record<string, FieldValue> = { ...(copyOf?.fields ?? {}) };
+    for (const a of APPROVALS) delete base[a.key];
+    delete base[COPY_FIELD];
+    return start ? { ...base, [COPY_FIELD]: start } : base;
   });
   // Approvals (owner, Dec 17): two fields; their notes are kept here.
   const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
@@ -338,7 +356,13 @@ export function PostDialog({
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
   const [initial, setInitial] = useState(() => JSON.stringify(input()));
-  const dirty = JSON.stringify(input()) !== initial;
+  // A duplicate always counts as unsaved, so closing it asks first (owner, Dec 17).
+  const dirty = !!copyOf || JSON.stringify(input()) !== initial;
+  // Until the title or date changes, the copy is the same post twice.
+  const sameAsCopy =
+    !!copyOf &&
+    title.trim().toLowerCase().replace(/\s+/g, " ") === copyOf.title.trim().toLowerCase().replace(/\s+/g, " ") &&
+    publishDate === (copyOf.publish_date ?? "");
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
   // Missing or wrong answers (owner, Dec 16): scroll to the field and mark it.
@@ -486,17 +510,31 @@ export function PostDialog({
             <PencilIcon />
           </Button>
         )}
+        {!editMode && post && onDuplicate && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-2 right-[5rem]"
+            aria-label="Duplicate post"
+            title="Duplicate"
+            onClick={() => onDuplicate(post)}
+          >
+            <CopyIcon />
+          </Button>
+        )}
         <DialogHeader>
-          <DialogTitle className="pr-16">
+          <DialogTitle className="pr-28">
             {post
               ? editMode
                 ? post.status === "idea"
                   ? "Edit idea"
                   : "Edit post"
                 : post.title
-              : isIdea
-                ? "New idea"
-                : "New post"}
+              : copyOf
+                ? "Duplicate post"
+                : isIdea
+                  ? "New idea"
+                  : "New post"}
           </DialogTitle>
           <DialogDescription>
             {editMode
@@ -508,6 +546,13 @@ export function PostDialog({
         </DialogHeader>
 
         <div className="min-w-0 space-y-4">
+          {sameAsCopy && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+              <span className="font-medium">This is a copy of &ldquo;{copyOf!.title}&rdquo;.</span> Update the details
+              (at least the title or the date) so it isn&apos;t the same post twice, then click Save. Approvals, Artwork
+              Copy Status and the design start fresh.
+            </div>
+          )}
           {!editMode && post ? (
             <PostView
               post={post}
