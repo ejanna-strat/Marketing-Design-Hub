@@ -19,6 +19,10 @@ import {
   type PostDesign,
   toPlannerField,
   linkPlatforms,
+  APPROVALS,
+  type ApprovalKind,
+  approvalOk,
+  type ApprovalValue,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
 import { createClient } from "@/lib/supabase/server";
@@ -48,6 +52,11 @@ const postInput = z.object({
   published_links: z.array(z.string()),
   // A link per platform once published (owner, Dec 17).
   platform_links: z.record(z.string(), z.string()).optional(),
+  // Approvals (owner, Dec 17).
+  bu_approval: z.enum(["approved", "pending", "revisions", "go_without"]).nullable().optional(),
+  bu_approval_note: z.string().nullable().optional(),
+  lead_approval: z.enum(["approved", "pending", "revisions", "go_without"]).nullable().optional(),
+  lead_approval_note: z.string().nullable().optional(),
   // One design request per post, or a template the team uses themselves.
   design_request_id: z.uuid().nullable(),
   design_template: z.boolean(),
@@ -127,10 +136,12 @@ export async function savePost(input: PostInput): Promise<Result> {
 
   // Keep values of fields that were hidden from the form; replace the rest.
   let existing: Record<string, FieldValue> = {};
+  let oldStatus: string | null = null;
   if (p.id) {
-    const { data } = await supabase.from("social_posts").select("fields").eq("id", p.id).maybeSingle();
+    const { data } = await supabase.from("social_posts").select("fields, status").eq("id", p.id).maybeSingle();
     if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
     existing = (data.fields ?? {}) as Record<string, FieldValue>;
+    oldStatus = data.status;
   }
   const values: Record<string, FieldValue> = { ...existing };
   for (const field of fields) {
@@ -171,7 +182,39 @@ export async function savePost(input: PostInput): Promise<Result> {
     platformLinks[platform] = url;
   }
 
+  // Approvals (owner, Dec 17): Go without approval needs a note; Scheduled
+  // and Published need both approvals in.
+  const approvals: Record<string, string | null> = {};
+  for (const a of APPROVALS) {
+    const value = (p[`${a.kind}_approval`] ?? null) as ApprovalValue | null;
+    const note = value === "go_without" ? (p[`${a.kind}_approval_note`] ?? "").trim() : "";
+    if (value === "go_without" && !note)
+      return {
+        ok: false,
+        error: `Please add a note on why ${a.short} is Go without approval.`,
+        field: `approval_${a.kind}`,
+      };
+    if (note.length > 500) return { ok: false, error: "Please keep the approval note under 500 characters." };
+    approvals[`${a.kind}_approval`] = value;
+    approvals[`${a.kind}_approval_note`] = note || null;
+  }
+  // Only when it becomes Scheduled / Published, like the database rule, so
+  // posts scheduled before approvals existed can still be edited.
+  if (
+    (p.status === "scheduled" || p.status === "published") &&
+    p.status !== oldStatus &&
+    APPROVALS.some((a) => !approvalOk(approvals[`${a.kind}_approval`] as ApprovalValue | null))
+  ) {
+    const missing = APPROVALS.find((a) => !approvalOk(approvals[`${a.kind}_approval`] as ApprovalValue | null))!;
+    return {
+      ok: false,
+      error: `${missing.short} must be Approved or Go without approval before the post can be Scheduled or Published.`,
+      field: `approval_${missing.kind}`,
+    };
+  }
+
   const row = {
+    ...approvals,
     ...(p.status === "published" && p.platform_links ? { platform_links: platformLinks } : {}),
     title,
     status: p.status,
@@ -251,6 +294,46 @@ export async function setQuickStatus(
   const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
   if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
   const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
+  if (error?.code === "P0001") return { ok: false, error: error.message };
+  if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// One approval, saved from the post details (owner, Dec 17). Go without
+// approval needs a note; a post already Scheduled or Published keeps it only
+// while approvals stay in, so taking one back asks to change the status first.
+export async function setApproval(
+  id: string,
+  kind: ApprovalKind,
+  value: ApprovalValue | null,
+  note: string,
+): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success || !["bu", "lead"].includes(kind)) return { ok: false, error: "Post not found." };
+  if (value !== null && !["approved", "pending", "revisions", "go_without"].includes(value))
+    return { ok: false, error: "Please pick an approval status." };
+  const clean = value === "go_without" ? note.trim() : "";
+  const label = APPROVALS.find((a) => a.kind === kind)!.short;
+  if (value === "go_without" && !clean)
+    return { ok: false, error: `Please add a note on why ${label} is Go without approval.` };
+  if (clean.length > 500) return { ok: false, error: "Please keep the note under 500 characters." };
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if ((post.status === "scheduled" || post.status === "published") && !approvalOk(value))
+    return {
+      ok: false,
+      error: `This post is already ${post.status === "published" ? "Published" : "Scheduled"}. Set it back to Planned first to change ${label}.`,
+    };
+  const { error } = await supabase
+    .from("social_posts")
+    .update(
+      kind === "bu"
+        ? { bu_approval: value, bu_approval_note: clean || null }
+        : { lead_approval: value, lead_approval_note: clean || null },
+    )
+    .eq("id", id);
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
   refresh();
   return { ok: true };
