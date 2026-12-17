@@ -236,9 +236,20 @@ export async function savePost(input: PostInput): Promise<Result> {
 
 // Drag and drop: onto a day (and, in the week's time view, a time), or back
 // to the ideas list (date null).
-export async function movePost(id: string, date: string | null, time?: string | null): Promise<Result> {
+// A cancelled post can be reopened on the new date (owner, Dec 17): reopenAs.
+export async function movePost(
+  id: string,
+  date: string | null,
+  time?: string | null,
+  reopenAs?: "placeholder" | "planned",
+): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success || (date !== null && !DATE.test(date)) || (time && !TIME.test(time)))
+  if (
+    !z.uuid().safeParse(id).success ||
+    (date !== null && !DATE.test(date)) ||
+    (time && !TIME.test(time)) ||
+    (reopenAs !== undefined && !["placeholder", "planned"].includes(reopenAs))
+  )
     return { ok: false, error: "We couldn't move the post." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
@@ -250,7 +261,12 @@ export async function movePost(id: string, date: string | null, time?: string | 
     date === null
       ? { status: "idea" as const, publish_date: null, position: Date.now() }
       : {
-          status: post.status === "idea" ? ("planned" as const) : post.status,
+          status:
+            post.status === "cancelled" && reopenAs
+              ? reopenAs
+              : post.status === "idea"
+                ? ("planned" as const)
+                : post.status,
           publish_date: date,
           ...(time !== undefined ? { publish_time: time } : {}),
         };
