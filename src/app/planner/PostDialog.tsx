@@ -988,7 +988,12 @@ function PostView({ post, fields, blocked }: { post: PlannerPost; fields: Planne
           post.publish_date ? (
             <>
               {format(parseISO(post.publish_date), "EEE, MMM d, yyyy")}
-              {post.publish_time && ` · ${timeText(post.publish_time)}`}
+              {post.publish_time ? (
+                ` · ${timeText(post.publish_time)}`
+              ) : (
+                // No release time yet (owner, Dec 17).
+                <span className="text-muted-foreground italic"> · (time not set)</span>
+              )}
             </>
           ) : (
             "No date yet (in Ideas)"
