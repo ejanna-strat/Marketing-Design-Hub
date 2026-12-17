@@ -42,7 +42,7 @@ export default async function PlannerSettingsPage({ searchParams }: { searchPara
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap gap-6 border-b">
-        {link("form", "Post form")}
+        {link("form", "Entry form")}
         {link("dates", "Holidays and awareness days")}
         {link("notifications", "Notifications")}
       </div>

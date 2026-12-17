@@ -20,7 +20,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -37,6 +37,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/dates";
 import { addDays, endOfMonth, startOfWeek } from "date-fns";
 import {
@@ -191,6 +198,36 @@ export function PlannerBoard({
   };
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
+  // What can be added to the planner (owner, Dec 17): one list for the "+ Add"
+  // button and the empty-space menu on the calendar, so a new kind of item is
+  // added once. `buttonOnly` items need no date (ideas).
+  const addItems = (date: string, time: string | null = null) => [
+    {
+      key: "entry",
+      label: "New entry",
+      icon: PlusIcon,
+      run: () => setEditing({ post: null, date, time }),
+    },
+    {
+      key: "event",
+      label: "Add event",
+      icon: CalendarCheckIcon,
+      run: () => setMarking({ date, kind: "event" }),
+    },
+    {
+      key: "holiday",
+      label: "Mark as holiday",
+      icon: SparklesIcon,
+      run: () => setMarking({ date, kind: "holiday" }),
+    },
+    {
+      key: "idea",
+      label: "New idea",
+      icon: LightbulbIcon,
+      buttonOnly: true,
+      run: () => setEditing({ post: null, date: null }),
+    },
+  ];
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
   // Duplicate an event (owner, Dec 17).
   const [copyingDate, setCopyingDate] = useState<SocialDate | null>(null);
@@ -340,14 +377,14 @@ export function PlannerBoard({
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
     if (post.status === "published") {
-      toast.error("This post is published, so it can't be moved. Untick Published first.");
+      toast.error("This entry is published, so it can't be moved. Untick Published first.");
       return;
     }
     // A scheduled post is already queued in the scheduling tool (owner, Dec 16):
     // moving it asks first, with the new date and time to check.
     if (post.status === "scheduled" && !confirmed) {
       if (date === null) {
-        toast.error("This post is scheduled, so it can't go back to Ideas. Untick Scheduled first.");
+        toast.error("This entry is scheduled, so it can't go back to Ideas. Untick Scheduled first.");
         return;
       }
       setScheduledMove({
@@ -399,13 +436,13 @@ export function PlannerBoard({
     // Both approvals first (owner, Dec 17).
     if (status !== "planned" && !approvalsOk(p.fields)) {
       toast.error(
-        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
+        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the entry).",
       );
       return;
     }
     // SocMed copy approved too (owner, Dec 17).
     if (status !== "planned" && !socmedOk(p.fields)) {
-      toast.error("Set SocMed Copy Status to Approved first (open the post).");
+      toast.error("Set SocMed Copy Status to Approved first (open the entry).");
       return;
     }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
@@ -503,7 +540,7 @@ export function PlannerBoard({
         onClick={() => setEditing({ post: p, date: p.publish_date })}
         title={
           duplicateIds.has(p.id)
-            ? `Possible duplicate: another post on this day has the same title${compact ? ` (${p.title})` : ""}`
+            ? `Possible duplicate: another entry on this day has the same title${compact ? ` (${p.title})` : ""}`
             : compact
               ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}`
               : undefined
@@ -684,7 +721,7 @@ export function PlannerBoard({
               Placeholder
             </span>
           )}
-          {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
+          {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare an entry</span>}
         </span>
       </div>
     ));
@@ -710,7 +747,7 @@ export function PlannerBoard({
     <div className="space-y-4">
       {filed && (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-          Design request <span className="font-mono font-semibold">{filed}</span> was filed and linked to its post.
+          Design request <span className="font-mono font-semibold">{filed}</span> was filed and linked to its entry.
         </p>
       )}
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
@@ -817,10 +854,28 @@ export function PlannerBoard({
               </Button>
             )}
           </div>
-          <Button onClick={() => setEditing({ post: null, date: today })}>
-            <PlusIcon />
-            New post
-          </Button>
+          {/* "+ Add" (owner, Dec 17): the same choices as clicking an empty
+              space on the calendar, plus New idea; dated ones start today. */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                <PlusIcon />
+                Add
+                <ChevronDownIcon className="size-4 opacity-80" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {addItems(today).map((item, i) => (
+                <Fragment key={item.key}>
+                  {item.buttonOnly && i > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={item.run}>
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </DropdownMenuItem>
+                </Fragment>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -1161,7 +1216,7 @@ export function PlannerBoard({
               <span className="text-xs text-muted-foreground">{ideas.length}</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Jot ideas here, then drag one onto a day when it&apos;s ready. Drag a post here to unschedule it.
+              Jot ideas here, then drag one onto a day when it&apos;s ready. Drag an entry here to unschedule it.
             </p>
             {/* Ideas use the full post form (owner, Dec 16), with no date yet. */}
             <Button variant="outline" className="bg-background" onClick={() => setEditing({ post: null, date: null })}>
@@ -1267,42 +1322,23 @@ export function PlannerBoard({
               {format(parseISO(blankMenu.date), "EEE, MMM d")}
               {blankMenu.time && ` · ${timeText(blankMenu.time)}`}
             </p>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setEditing({ post: null, date: blankMenu.date, time: blankMenu.time });
-                setBlankMenu(null);
-              }}
-            >
-              <PlusIcon className="size-4" />
-              New post
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "event" });
-                setBlankMenu(null);
-              }}
-            >
-              <CalendarCheckIcon className="size-4" />
-              Add event
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "holiday" });
-                setBlankMenu(null);
-              }}
-            >
-              <SparklesIcon className="size-4" />
-              Mark as holiday
-            </button>
+            {addItems(blankMenu.date, blankMenu.time)
+              .filter((item) => !item.buttonOnly)
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+                  onClick={() => {
+                    item.run();
+                    setBlankMenu(null);
+                  }}
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </button>
+              ))}
           </div>
         </>
       )}
@@ -1371,7 +1407,7 @@ export function PlannerBoard({
       <Dialog open={!!scheduledMove} onOpenChange={(o) => !o && setScheduledMove(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Move a scheduled post?</DialogTitle>
+            <DialogTitle>Move a scheduled entry?</DialogTitle>
             <DialogDescription>
               &ldquo;{scheduledMove?.title}&rdquo; is already scheduled. Check the new date and time, and remember to
               change it in the scheduling tool too.
@@ -1424,7 +1460,7 @@ export function PlannerBoard({
       <Dialog open={!!cancelledMove} onOpenChange={(o) => !o && setCancelledMove(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Reopen this cancelled post?</DialogTitle>
+            <DialogTitle>Reopen this cancelled entry?</DialogTitle>
             <DialogDescription>
               &ldquo;{cancelledMove?.title}&rdquo; is cancelled. Reopen it on the new date, or just move it and keep it
               cancelled.
@@ -1872,8 +1908,8 @@ function SearchBox({
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
-        placeholder="Search posts, campaigns, MDR-…"
-        aria-label="Search posts"
+        placeholder="Search entries, campaigns, MDR-…"
+        aria-label="Search entries"
         className="h-8 pr-8 pl-8"
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -1903,9 +1939,9 @@ function SearchBox({
       {open && value.trim().length >= 2 && (
         <div className="absolute top-full left-0 z-40 mt-1 max-h-80 w-full min-w-72 overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-md">
           <p className="px-2 py-1 text-xs text-muted-foreground">
-            {loading ? "Searching all posts…" : `All dates and Ideas · ${results?.length ?? 0} found`}
+            {loading ? "Searching all entries…" : `All dates and Ideas · ${results?.length ?? 0} found`}
           </p>
-          {!loading && results?.length === 0 && <p className="px-2 py-2 text-muted-foreground">No posts match.</p>}
+          {!loading && results?.length === 0 && <p className="px-2 py-2 text-muted-foreground">No entries match.</p>}
           {results?.map((p) => (
             <button
               key={p.id}
