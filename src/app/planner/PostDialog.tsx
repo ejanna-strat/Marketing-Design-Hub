@@ -274,9 +274,19 @@ export function PostDialog({
   // A saved post opens read-only; the pencil switches to editing (owner, Dec 17).
   const [editMode, setEditMode] = useState(!post);
 
+  // Speed (owner, Dec 17): the history loads only when Activity is opened.
+  // Actions on a page run one at a time, so loading it on every open made the
+  // first click wait behind it.
+  const [activityOpen, setActivityOpen] = useState(false);
   useEffect(() => {
-    if (post) loadActivity(post.id).then(setActivity);
-  }, [post]);
+    if (post && activityOpen && activity === null) loadActivity(post.id).then(setActivity);
+  }, [post, activityOpen, activity]);
+  // After a change: reload if open, otherwise load fresh next time it opens.
+  const refreshActivity = () => {
+    if (!post) return;
+    if (activityOpen) loadActivity(post.id).then(setActivity);
+    else setActivity(null);
+  };
 
   const isIdea = !publishDate;
   // A published post keeps its date and time (owner, Dec 16).
@@ -507,7 +517,7 @@ export function PostDialog({
                     lead_approval_note: noteFor("lead", nextV, nextN),
                   }),
                 );
-                loadActivity(post.id).then(setActivity);
+                refreshActivity();
               }}
               onLinkSaved={(platform, url) => {
                 const next = { ...platformLinks };
@@ -515,22 +525,25 @@ export function PostDialog({
                 else delete next[platform];
                 setPlatformLinks(next);
                 setInitial(JSON.stringify({ ...input(), platform_links: next }));
-                loadActivity(post.id).then(setActivity);
+                refreshActivity();
               }}
-              onStatus={(next) =>
+              onStatus={(next) => {
                 // Status chips (owner, Dec 17): one click saves the new status.
+                // It shows straight away and switches back if the save fails.
+                const before = { status, initial };
+                setStatus(next);
+                setInitial(JSON.stringify({ ...input(), status: next }));
                 startTransition(async () => {
                   const result = await setQuickStatus(post.id, next);
                   if (!result.ok) {
+                    setStatus(before.status);
+                    setInitial(before.initial);
                     toast.error(result.error);
                     return;
                   }
-                  setStatus(next);
-                  setInitial(JSON.stringify({ ...input(), status: next }));
-                  loadActivity(post.id).then(setActivity);
-                  toast.success(`Marked ${STATUS_LABELS[next]}`);
-                })
-              }
+                  refreshActivity();
+                });
+              }}
             />
           ) : (
             <>
@@ -1049,7 +1062,7 @@ export function PostDialog({
           )}
 
           {post && (
-            <details className="rounded-lg border p-4">
+            <details className="rounded-lg border p-4" onToggle={(e) => setActivityOpen(e.currentTarget.open)}>
               <summary className="flex cursor-pointer items-center gap-2 font-medium">
                 <HistoryIcon className="size-4" />
                 Activity
@@ -1111,7 +1124,7 @@ export function PostDialog({
               </Button>
               {/* Save lights up only once something changed (owner, Dec 16). */}
               <Button disabled={pending || !title.trim() || !dirty} onClick={() => save()}>
-                Save
+                {pending ? "Saving…" : "Save"}
               </Button>
             </div>
           </DialogFooter>
@@ -1457,18 +1470,26 @@ function PlatformLinkRow({
   const [text, setText] = useState(saved);
   const [pending, startTransition] = useTransition();
   const changed = text.trim() !== saved;
-  const save = () =>
+  // Shows straight away; switches back if the save fails (owner, Dec 17).
+  const save = () => {
+    const url = text.trim();
+    if (url && !/^https?:\/\/\S+$/i.test(url)) {
+      toast.error("The link must start with http:// or https://.");
+      return;
+    }
+    const before = saved;
+    onSaved(url);
+    setEditing(!url);
     startTransition(async () => {
-      const result = await setPlatformLink(postId, platform, text);
+      const result = await setPlatformLink(postId, platform, url);
       if (!result.ok) {
+        onSaved(before);
+        setText(url);
+        setEditing(true);
         toast.error(result.error);
-        return;
       }
-      const url = text.trim();
-      onSaved(url);
-      setEditing(!url);
-      toast.success(url ? `${platform} link saved` : `${platform} link removed`);
     });
+  };
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
       <span className="flex w-36 shrink-0 items-center gap-1.5 text-sm">
@@ -1651,17 +1672,19 @@ function ApprovalRow({
   const [drafting, setDrafting] = useState(false);
   const [text, setText] = useState(note);
   const [pending, startTransition] = useTransition();
-  const save = (v: string | null, n: string) =>
+  // Shows straight away; switches back if the save fails (owner, Dec 17).
+  const save = (v: string | null, n: string) => {
+    const before = { value, note };
+    onSaved(v, v === GO_WITHOUT ? n.trim() : "");
+    setDrafting(false);
     startTransition(async () => {
       const result = await setApproval(postId, kind, v, n);
       if (!result.ok) {
+        onSaved(before.value, before.note);
         toast.error(result.error);
-        return;
       }
-      onSaved(v, v === GO_WITHOUT ? n.trim() : "");
-      setDrafting(false);
-      toast.success(v ? `${field.label}: ${v === NOT_APPLICABLE ? "Not applicable" : v}` : `${field.label} cleared`);
     });
+  };
   return (
     <div className="space-y-2">
       {!value && !drafting && <p className="text-xs text-muted-foreground">Not set yet.</p>}
