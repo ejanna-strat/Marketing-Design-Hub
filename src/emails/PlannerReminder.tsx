@@ -25,7 +25,7 @@ const head: React.CSSProperties = {
 export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
   return (
     <EmailLayout
-      preview="Entries in the next 3 days that still need attention"
+      preview="Entries in the next 3 working days that still need attention"
       label="Planner Reminder"
       hub="Marketing Planner"
       hubIcon="planner.png?v=1"
@@ -33,7 +33,10 @@ export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
       button={{ text: "Open the Planner", href: p.url }}
       footer="You're receiving this because you're ticked for planner reminders in"
     >
-      <Paragraph>These entries go out in the next 3 days and still need your attention.</Paragraph>
+      <Paragraph>
+        These entries go out in the next 3 working days (weekends and greyed-out holidays not counted) and still need
+        your attention.
+      </Paragraph>
       <ReminderTable items={p.items} needsHeading="Still needs" />
     </EmailLayout>
   );
