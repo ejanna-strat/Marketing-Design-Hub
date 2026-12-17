@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.9_
+_Last updated: Dec 17, 2026 · version 0.111.10_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.9_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.10 (owner, Dec 17; planner; staging): the planner reminder email has a calendar icon beside "Marketing Planner" (`public/brand/planner.png`, loads from the live site) and lists posts in three columns: Release · Post · Still needs (Not yet scheduled, Still a placeholder, No artwork yet, Artwork in progress, Template design not ready). Scheduled posts whose artwork isn't ready are now included too.
 - v0.111.9 (owner, Dec 17; planner; staging; migration 0077 on staging): times are typed (e.g. "930", "9:30 a") with AM / PM suggestions instead of dropdowns; post details show the five statuses as chips and one click changes the status; Activity now logs every edit (title and each field, with what was added, removed or changed).
 - v0.111.8 (owner, Dec 17; planner; staging): the planner is now called **Marketing Planner** (hub card, planner header, reminder email subject and header; the address stays `/planner`). Clicking a holiday or event on the calendar opens its details read-only, with a pencil / Edit to change them (Settings still opens straight into editing). Post details show "(time not set)" when there is no release time.
 - v0.111.7 (owner, Dec 17; planner; staging): every planner time box is now a 12-hour picker (Hour, Minute in 5s, AM / PM), the same on every device: post Release time, event From / To, and the move-a-scheduled-post pop-up.

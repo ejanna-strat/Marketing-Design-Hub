@@ -40,9 +40,9 @@ export function RemindersEditor({
       <CardHeader>
         <CardTitle>Email reminders</CardTitle>
         <CardDescription>
-          Every weekday at 8AM, ticked people get one email listing posts going out in the next 3 days that are still
-          Planned (not yet scheduled) or still Placeholders. It repeats daily until each post is scheduled, published,
-          moved to a later date or deleted.
+          Every weekday at 8AM, ticked people get one email listing posts going out in the next 3 days that still need
+          something: not yet scheduled, still a placeholder, or no artwork ready yet. It repeats daily until each post
+          is sorted, moved to a later date, cancelled or deleted.
         </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">

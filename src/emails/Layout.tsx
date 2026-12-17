@@ -50,6 +50,7 @@ export function EmailLayout({
   secondaryButton,
   footer,
   hub,
+  hubIcon,
 }: {
   preview: string;
   label: string;
@@ -65,9 +66,12 @@ export function EmailLayout({
   // Another space in the Marketing Support Hub (e.g. the Social Media Planner,
   // Dec 16) instead of Creative Hub: its name, and no Creative Hub icon.
   hub?: string;
+  // That space's icon in public/brand (e.g. "planner.png?v=1", owner Dec 17).
+  hubIcon?: string;
 }) {
   const tag = status ? statusEmailColors(status) : null;
   const hubName = hub ?? theme.appName;
+  const icon = hub ? (hubIcon ? `${EMAIL_IMAGES}/${hubIcon}` : null) : hubIconUrl();
   return (
     <Html lang="en">
       <Head />
@@ -103,9 +107,9 @@ export function EmailLayout({
             <table cellPadding={0} cellSpacing={0} role="presentation" align="center" style={{ margin: "0 auto" }}>
               <tbody>
                 <tr>
-                  {!hub && (
+                  {icon && (
                     <td style={{ verticalAlign: "middle", paddingRight: 8 }}>
-                      <Img src={hubIconUrl()} width="30" height="30" alt="" style={{ display: "block" }} />
+                      <Img src={icon} width="30" height="30" alt="" style={{ display: "block" }} />
                     </td>
                   )}
                   <td style={{ verticalAlign: "middle" }}>
@@ -152,6 +156,7 @@ export function EmailLayout({
               </Text>
             )}
           </Section>
+          {details.length > 0 && (
           <Section style={{ padding: "8px 32px" }}>
             <table
               cellPadding={0}
@@ -171,6 +176,7 @@ export function EmailLayout({
               </tbody>
             </table>
           </Section>
+          )}
           {closing && <Section style={{ padding: "16px 32px 0", textAlign: "center" }}>{closing}</Section>}
           <Section style={{ padding: "20px 32px 28px", textAlign: "center" }}>
             <Button href={button.href} style={buttonStyle(true)}>
