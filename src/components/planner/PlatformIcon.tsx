@@ -1,3 +1,4 @@
+import { sortPlatforms } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 
 // Small platform badges for the Social Media Planner (owner, Dec 16): the
@@ -108,7 +109,8 @@ export function PlatformIcons({ names, size = 16 }: { names: string[]; size?: nu
   if (names.length === 0) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {names.map((n) => (
+      {/* Same order on every tile (owner, Dec 17). */}
+      {sortPlatforms(names).map((n) => (
         <PlatformIcon key={n} name={n} size={size} />
       ))}
     </span>

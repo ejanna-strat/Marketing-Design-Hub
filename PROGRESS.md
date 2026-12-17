@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.112.0_
+_Last updated: Dec 17, 2026 · version 0.112.1_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.112.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.112.1 (owner, Dec 17; planner; staging): platform icons always in one order on tiles, post details and post links: LinkedIn, Facebook, X, Instagram, TikTok, YouTube, Email, Google Chat (others after).
 - v0.112.0 (owner, Dec 17; planner; staging, migration 0084): SocMed Copy Status (Not started · In progress · For review · For revision · Approved; dropdown like Artwork Copy Status, options editable in Settings with Not started and Approved fixed); new posts start at Not started; Scheduled / Published need it on Approved (existing Scheduled/Published posts set to Approved, the rest Not started); new weekday 8AM email listing posts 7 working days away or sooner still Not started, repeating until it moves; Planner Settings "Email reminders" became "Notifications" listing every planner email with what it covers, how often, and a tick per person (the new one starts with the same people); planner emails never go out on weekends.
 - v0.111.22 (owner, Dec 17; planner; staging): duplicate events: a copy icon beside the pencil on an event's details opens a new event filled in from it (name, type, internal/external, date, time, location, placeholder, Prepare a post, note); a yellow note shows until the name or date changes, and Save is on from the start.
 - v0.111.21 (owner, Dec 17; planner; staging → **live** via PR #31): search box on the calendar: typing filters the calendar and Ideas straight away (title, every field, status, date and time, Request ID, designers, notes); a list under the box also finds matches in other months and Ideas (click to open).

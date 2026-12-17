@@ -55,6 +55,7 @@ import {
   isCopyField,
   isSocmedField,
   scheduleGap,
+  sortPlatforms,
   SOCMED_DONE,
   SOCMED_FIELD,
   startingStages,
@@ -1487,7 +1488,7 @@ function PostView({
                       linkList(list)
                     ) : f.key === "platforms" ? (
                       <span className="flex flex-wrap gap-1.5">
-                        {list.map((o) => (
+                        {sortPlatforms(list).map((o) => (
                           <span key={o} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5">
                             <PlatformIcon name={o} size={14} />
                             {o}
