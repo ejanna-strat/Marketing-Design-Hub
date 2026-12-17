@@ -324,7 +324,10 @@ export const artworkReady = (p: PlannerPost) =>
   p.design_template ? p.template_status === "ready" : p.design?.status === "completed";
 
 // Whether a holiday / awareness day falls on this day ("yyyy-MM-dd").
-export function dateMatches(x: SocialDate, d: string): boolean {
+export function dateMatches(
+  x: Pick<SocialDate, "year" | "month" | "rule" | "day" | "nth" | "weekday">,
+  d: string,
+): boolean {
   const y = Number(d.slice(0, 4));
   const m = Number(d.slice(5, 7));
   const dd = Number(d.slice(8, 10));
@@ -338,6 +341,43 @@ export function dateMatches(x: SocialDate, d: string): boolean {
 }
 
 // Which holidays / awareness days fall on these days.
+// Working days for planner reminders (owner, Dec 17): the days after `today`
+// up to and including `date`, leaving out Saturdays, Sundays and greyed-out
+// (non-working) holidays from Planner Settings.
+export function plannerWorkingDaysUntil(
+  date: string,
+  today: string,
+  greyed: Pick<SocialDate, "year" | "month" | "rule" | "day" | "nth" | "weekday">[],
+): number {
+  let count = 0;
+  const d = new Date(`${today}T00:00:00Z`);
+  for (;;) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const day = d.toISOString().slice(0, 10);
+    if (day > date) return count;
+    const weekday = d.getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && !greyed.some((x) => dateMatches(x, day))) count++;
+  }
+}
+
+// The last day of a window of `n` working days after `today` (owner, Dec 17):
+// e.g. 3 working days from Fri Dec 18, with Dec 24–25 greyed out, end Wed Dec 23.
+export function plannerWorkingDayEnd(
+  today: string,
+  n: number,
+  greyed: Pick<SocialDate, "year" | "month" | "rule" | "day" | "nth" | "weekday">[],
+): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  let count = 0;
+  while (count < n) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const day = d.toISOString().slice(0, 10);
+    const weekday = d.getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && !greyed.some((x) => dateMatches(x, day))) count++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {
   const out = new Map<string, SocialDate[]>();
   for (const d of days) {

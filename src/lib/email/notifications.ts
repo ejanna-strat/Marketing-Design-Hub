@@ -1,4 +1,13 @@
-import { APPROVALS, APPROVED, GO_WITHOUT, SOCMED_DONE, SOCMED_FIELD, SOCMED_START } from "@/lib/planner";
+import {
+  APPROVALS,
+  APPROVED,
+  GO_WITHOUT,
+  plannerWorkingDayEnd,
+  plannerWorkingDaysUntil,
+  SOCMED_DONE,
+  SOCMED_FIELD,
+  SOCMED_START,
+} from "@/lib/planner";
 import { SOCMED_REMINDER_DAYS } from "@/lib/planner-notifications";
 import "server-only";
 import { TZDate } from "@date-fns/tz";
@@ -538,19 +547,19 @@ export async function sendOnHoldReminders(appUrl: string) {
 // Every weekday at 8AM: one email to the people ticked for planner reminders,
 // listing posts going out today to 3 days from now that are still Planned
 // (not yet scheduled) or Placeholders. Once a day (key per date).
-// Working days (Mon–Fri) after `today` up to and including `date`.
-function workingDaysUntil(date: string, today: string): number {
-  let count = 0;
-  for (let d = addDays(parseISO(today), 1); format(d, "yyyy-MM-dd") <= date; d = addDays(d, 1)) {
-    const weekday = d.getDay();
-    if (weekday !== 0 && weekday !== 6) count++;
-  }
-  return count;
-}
-
 // Planner emails never go out on Saturdays or Sundays (owner, Dec 17); the
 // cron already runs Monday to Friday, this is a second guard.
 const isWeekendDay = (day: string) => [0, 6].includes(parseISO(day).getDay());
+
+// Greyed-out (non-working) holidays from Planner Settings (owner, Dec 17).
+async function greyedHolidays(db: ReturnType<typeof createAdminClient>) {
+  const { data, error } = await db
+    .from("social_dates")
+    .select("year, month, rule, day, nth, weekday")
+    .eq("blocked", true);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((g) => ({ ...g, rule: g.rule as "date" | "nth_weekday" }));
+}
 
 // "Mon, Jan 5 · 9:30 AM" for a post's release.
 function releaseText(date: string, time: string | null) {
@@ -563,7 +572,9 @@ export async function sendPlannerReminders(appUrl: string) {
   const db = createAdminClient();
   const today = todayInManila();
   if (isWeekendDay(today)) return { sent: "weekend" };
-  const until = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
+  // The next 3 working days (owner, Dec 17): weekends and greyed-out holidays
+  // don't count, so entries after a long weekend show up in time.
+  const until = plannerWorkingDayEnd(today, 3, await greyedHolidays(db));
   const [{ data: posts, error }, { data: subs }] = await Promise.all([
     db
       .from("social_posts")
@@ -639,9 +650,10 @@ export async function sendSocmedCopyReminders(appUrl: string) {
   const db = createAdminClient();
   const today = todayInManila();
   if (isWeekendDay(today)) return { sent: "weekend" };
-  // 7 working days is at most 11 calendar days ahead.
-  const until = format(addDays(parseISO(today), SOCMED_REMINDER_DAYS + 4), "yyyy-MM-dd");
-  const [{ data: posts, error }, { data: subs }] = await Promise.all([
+  // Greyed-out holidays don't count as working days (owner, Dec 17), so look
+  // a month ahead and count each post's working days.
+  const until = format(addDays(parseISO(today), 31), "yyyy-MM-dd");
+  const [{ data: posts, error }, { data: subs }, { data: greyed, error: datesError }] = await Promise.all([
     db
       .from("social_posts")
       .select("title, publish_date, publish_time, fields")
@@ -654,25 +666,26 @@ export async function sendSocmedCopyReminders(appUrl: string) {
       .from("notification_subscriptions")
       .select("profile:profiles!notification_subscriptions_user_id_fkey(email)")
       .eq("topic", "planner_socmed_copy"),
+    db.from("social_dates").select("year, month, rule, day, nth, weekday").eq("blocked", true),
   ]);
   if (error) throw new Error(error.message);
+  if (datesError) throw new Error(datesError.message);
+  const rules = (greyed ?? []).map((g) => ({ ...g, rule: g.rule as "date" | "nth_weekday" }));
+  const left = (date: string) => plannerWorkingDaysUntil(date, today, rules);
   const to = (subs ?? []).map((s) => s.profile?.email).filter((e): e is string => !!e);
   const due = (posts ?? []).filter((p) => {
     const v = (p.fields as Record<string, unknown> | null)?.[SOCMED_FIELD];
-    return (
-      (v === undefined || v === null || v === SOCMED_START) &&
-      workingDaysUntil(p.publish_date!, today) <= SOCMED_REMINDER_DAYS
-    );
+    return (v === undefined || v === null || v === SOCMED_START) && left(p.publish_date!) <= SOCMED_REMINDER_DAYS;
   });
   if (!due.length || to.length === 0) return { sent: "nothing to send" };
   const items: ReminderItem[] = due.map((p) => {
-    const left = workingDaysUntil(p.publish_date!, today);
+    const n = left(p.publish_date!);
     const campaign = (p.fields as Record<string, unknown> | null)?.campaign;
     return {
       when: releaseText(p.publish_date!, p.publish_time),
       title: p.title,
       campaign: typeof campaign === "string" ? campaign : null,
-      needs: [left === 0 ? "Goes out today" : `${left} working day${left === 1 ? "" : "s"} left`],
+      needs: [n === 0 ? "Goes out today" : `${n} working day${n === 1 ? "" : "s"} left`],
     };
   });
   const result = await sendEmail({

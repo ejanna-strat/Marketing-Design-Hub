@@ -541,8 +541,8 @@ export function PostDialog({
           {sameAsCopy && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
               <span className="font-medium">This is a copy of &ldquo;{copyOf!.title}&rdquo;.</span> Update the details
-              (at least the title or the date) so it isn&apos;t the same post twice, then click Save. Approvals, Artwork
-              Copy Status and the design start fresh.
+              (at least the title or the date) so it isn&apos;t the same entry twice, then click Save. Approvals,
+              Artwork Copy Status and the design start fresh.
             </div>
           )}
           {!editMode && post ? (
