@@ -155,12 +155,32 @@ export function startingStages(fields: PlannerField[]): Record<string, FieldValu
   return out;
 }
 
+// One platform order everywhere (owner, Dec 17): LinkedIn, Facebook, X,
+// Instagram, TikTok, YouTube, Email, Google Chat; anything else after, as ticked.
+export function platformRank(name: string): number {
+  const n = name.toLowerCase();
+  if (n.includes("linkedin")) return 0;
+  if (n.includes("facebook")) return 1;
+  if (n.includes("twitter") || n === "x" || n.startsWith("x ") || n.startsWith("x/")) return 2;
+  if (n.includes("instagram")) return 3;
+  if (n.includes("tiktok")) return 4;
+  if (n.includes("youtube")) return 5;
+  if (n.startsWith("email") || n.startsWith("e-mail")) return 6;
+  if (n.startsWith("google") || n.startsWith("gchat")) return 7;
+  return 8;
+}
+export const sortPlatforms = (names: string[]) =>
+  names
+    .map((n, i) => ({ n, i }))
+    .sort((a, b) => platformRank(a.n) - platformRank(b.n) || a.i - b.i)
+    .map((x) => x.n);
+
 // The ticked platforms that get a post link once published (owner, Dec 17):
 // every one except Google Chat.
 export function linkPlatforms(fields: Record<string, FieldValue>): string[] {
   const v = fields.platforms;
   const list = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
-  return list.filter(
+  return sortPlatforms(list).filter(
     (x) =>
       x !== "N/A" &&
       !x
