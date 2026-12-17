@@ -302,7 +302,7 @@ export function DateDialog({
     blocked,
     note,
   });
-  const select = "h-9 w-full rounded-md border bg-transparent px-3 text-sm";
+  const select = "h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm";
   // Like posts (owner, Dec 16): a click outside or Escape asks first; Save
   // lights up only after a change.
   const [initial] = useState(() => JSON.stringify(input()));
@@ -398,29 +398,22 @@ export function DateDialog({
                 <Input
                   id="event-date"
                   type="date"
-                  className="w-44"
+                  className="w-full sm:w-44"
                   value={eventDate}
                   onChange={(e) => setEventDate(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
                 <Label>Time (optional)</Label>
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:w-fit sm:grid-cols-[9rem_auto_9rem]">
                   <Input
                     type="time"
                     aria-label="From"
-                    className="w-36"
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                   />
                   <span className="text-sm text-muted-foreground">to</span>
-                  <Input
-                    type="time"
-                    aria-label="To"
-                    className="w-36"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                  />
+                  <Input type="time" aria-label="To" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
                 </div>
               </div>
               <div className="space-y-2">

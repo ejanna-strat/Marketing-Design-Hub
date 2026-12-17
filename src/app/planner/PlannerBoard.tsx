@@ -377,7 +377,7 @@ export function PlannerBoard({
     },
   });
 
-  // A click on a day's empty space offers + New post or Mark as holiday
+  // A click on a day's empty space offers New post, Add event, Mark as holiday (order: owner, Dec 17)
   // (owner, Dec 16: some special holidays move every year).
   const openBlank = (date: string, time?: string) => (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
@@ -1181,24 +1181,24 @@ export function PlannerBoard({
               role="menuitem"
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
               onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "holiday" });
-                setBlankMenu(null);
-              }}
-            >
-              <SparklesIcon className="size-4" />
-              Mark as holiday
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
                 setMarking({ date: blankMenu.date, kind: "event" });
                 setBlankMenu(null);
               }}
             >
               <CalendarCheckIcon className="size-4" />
               Add event
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+              onClick={() => {
+                setMarking({ date: blankMenu.date, kind: "holiday" });
+                setBlankMenu(null);
+              }}
+            >
+              <SparklesIcon className="size-4" />
+              Mark as holiday
             </button>
           </div>
         </>
@@ -1256,7 +1256,7 @@ export function PlannerBoard({
           </DialogHeader>
           {scheduledMove && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label htmlFor="move-date" className="text-sm font-medium">
                   Date to publish
                 </label>
@@ -1268,7 +1268,7 @@ export function PlannerBoard({
                   className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label htmlFor="move-time" className="text-sm font-medium">
                   Release time
                 </label>
