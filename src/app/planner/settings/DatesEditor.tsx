@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { BanIcon, CalendarPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { BanIcon, CalendarPlusIcon, CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { TimeInput } from "@/components/planner/TimeInput";
 import { toast } from "sonner";
@@ -238,6 +238,8 @@ export function DateDialog({
   preset,
   kind = "holiday",
   viewFirst = false,
+  copyOf = null,
+  onDuplicate,
   onClose,
 }: {
   date: SocialDate | null;
@@ -250,25 +252,30 @@ export function DateDialog({
   // From the calendar a saved holiday or event opens read-only first; the
   // pencil switches to editing (owner, Dec 17).
   viewFirst?: boolean;
+  // Duplicate an event (owner, Dec 17): a new event filled in from this one.
+  copyOf?: SocialDate | null;
+  onDuplicate?: (date: SocialDate) => void;
   onClose: () => void;
 }) {
   const [editMode, setEditMode] = useState(!date || !viewFirst);
-  const isEvent = date ? !!date.event_type : kind === "event";
-  const [eventType, setEventType] = useState<EventType>(date?.event_type ?? "live");
+  // Where the form's values come from: the saved row, or the event being copied.
+  const src = date ?? copyOf;
+  const isEvent = src ? !!src.event_type : kind === "event";
+  const [eventType, setEventType] = useState<EventType>(src?.event_type ?? "live");
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState(date?.title ?? "");
-  const [categoryId, setCategoryId] = useState(date?.category?.id ?? categories[0]?.id ?? "");
-  const [rule, setRule] = useState<SocialDate["rule"]>(date?.rule ?? "date");
-  const [month, setMonth] = useState(date?.month ?? (preset ? Number(preset.slice(5, 7)) : 1));
-  const [day, setDay] = useState(date?.day ?? (preset ? Number(preset.slice(8, 10)) : 1));
-  const [nth, setNth] = useState(date?.nth ?? 1);
-  const [weekday, setWeekday] = useState(date?.weekday ?? 0);
-  const [yearly, setYearly] = useState(date ? date.year === null : !preset);
-  const [year, setYear] = useState(date?.year ?? (preset ? Number(preset.slice(0, 4)) : new Date().getFullYear()));
+  const [title, setTitle] = useState(src?.title ?? "");
+  const [categoryId, setCategoryId] = useState(src?.category?.id ?? categories[0]?.id ?? "");
+  const [rule, setRule] = useState<SocialDate["rule"]>(src?.rule ?? "date");
+  const [month, setMonth] = useState(src?.month ?? (preset ? Number(preset.slice(5, 7)) : 1));
+  const [day, setDay] = useState(src?.day ?? (preset ? Number(preset.slice(8, 10)) : 1));
+  const [nth, setNth] = useState(src?.nth ?? 1);
+  const [weekday, setWeekday] = useState(src?.weekday ?? 0);
+  const [yearly, setYearly] = useState(src ? src.year === null : !preset);
+  const [year, setYear] = useState(src?.year ?? (preset ? Number(preset.slice(0, 4)) : new Date().getFullYear()));
   // From the calendar, "Prepare a post" starts unticked (owner, Dec 16).
-  const [onCalendar, setOnCalendar] = useState(date?.on_calendar ?? (isEvent || !preset));
-  const [blocked, setBlocked] = useState(date?.blocked ?? true);
-  const [note, setNote] = useState(date?.note ?? "");
+  const [onCalendar, setOnCalendar] = useState(src?.on_calendar ?? (isEvent || !preset));
+  const [blocked, setBlocked] = useState(src?.blocked ?? true);
+  const [note, setNote] = useState(src?.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const daysIn = new Date(Date.UTC(yearly ? 2024 : year, month, 0)).getUTCDate();
 
@@ -285,16 +292,16 @@ export function DateDialog({
   }
   // Events (owner, Dec 16): one date, a time from – to and a location.
   const [eventDate, setEventDate] = useState(() => {
-    if (date?.event_type && date.year && date.day)
-      return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+    if (src?.event_type && src.year && src.day)
+      return `${src.year}-${String(src.month).padStart(2, "0")}-${String(src.day).padStart(2, "0")}`;
     return preset ?? "";
   });
-  const [startTime, setStartTime] = useState(date?.start_time?.slice(0, 5) ?? "");
-  const [endTime, setEndTime] = useState(date?.end_time?.slice(0, 5) ?? "");
-  const [location, setLocation] = useState(date?.location ?? "");
-  const [tentative, setTentative] = useState(date?.tentative ?? false);
+  const [startTime, setStartTime] = useState(src?.start_time?.slice(0, 5) ?? "");
+  const [endTime, setEndTime] = useState(src?.end_time?.slice(0, 5) ?? "");
+  const [location, setLocation] = useState(src?.location ?? "");
+  const [tentative, setTentative] = useState(src?.tentative ?? false);
   // Internal or External (owner, Dec 17); new events start on External.
-  const [audience, setAudience] = useState<EventAudience | null>(date ? date.audience : "external");
+  const [audience, setAudience] = useState<EventAudience | null>(src ? src.audience : "external");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -320,7 +327,13 @@ export function DateDialog({
   // Like posts (owner, Dec 16): a click outside or Escape asks first; Save
   // lights up only after a change.
   const [initial] = useState(() => JSON.stringify(input()));
-  const dirty = JSON.stringify(input()) !== initial;
+  // A copy is always new, so Save is on from the start.
+  const dirty = !!copyOf || JSON.stringify(input()) !== initial;
+  const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+  const copyDate = copyOf?.year
+    ? `${copyOf.year}-${String(copyOf.month).padStart(2, "0")}-${String(copyOf.day).padStart(2, "0")}`
+    : "";
+  const sameAsCopy = !!copyOf && norm(title) === norm(copyOf.title) && eventDate === copyDate;
   const [leaving, setLeaving] = useState(false);
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
@@ -352,14 +365,28 @@ export function DateDialog({
             <PencilIcon />
           </Button>
         )}
+        {!editMode && date?.event_type && onDuplicate && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-2 right-[4.5rem]"
+            aria-label="Duplicate event"
+            title="Duplicate"
+            onClick={() => onDuplicate(date)}
+          >
+            <CopyIcon />
+          </Button>
+        )}
         <DialogHeader>
-          <DialogTitle className="pr-16">
+          <DialogTitle className="pr-24">
             {!editMode && date
               ? date.title
               : isEvent
                 ? date
                   ? "Edit event"
-                  : "Add event"
+                  : copyOf
+                    ? "Duplicate event"
+                    : "Add event"
                 : date
                   ? "Edit holiday or day"
                   : preset
@@ -380,6 +407,12 @@ export function DateDialog({
           <DateView date={date} />
         ) : (
           <div className={cn("min-w-0", isEvent ? "space-y-3" : "space-y-4")}>
+            {sameAsCopy && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                <span className="font-medium">This is a copy of &ldquo;{copyOf!.title}&rdquo;.</span> Change the name or
+                the date (e.g. the next day) so it isn&apos;t the same event twice, then click Save.
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="date-title">Name</Label>
               <Input

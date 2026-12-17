@@ -46,6 +46,7 @@ import {
   dateMatches,
   datesOn,
   approvalsOk,
+  socmedOk,
   matchesSearch,
   searchWords,
   AUDIENCE_LABELS,
@@ -191,6 +192,8 @@ export function PlannerBoard({
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
+  // Duplicate an event (owner, Dec 17).
+  const [copyingDate, setCopyingDate] = useState<SocialDate | null>(null);
   const [eventMove, setEventMove] = useState<{ id: string; title: string; date: string } | null>(null);
   const [scheduledMove, setScheduledMove] = useState<{ id: string; title: string; date: string; time: string } | null>(
     null,
@@ -398,6 +401,11 @@ export function PlannerBoard({
       toast.error(
         "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
       );
+      return;
+    }
+    // SocMed copy approved too (owner, Dec 17).
+    if (status !== "planned" && !socmedOk(p.fields)) {
+      toast.error("Set SocMed Copy Status to Approved first (open the post).");
       return;
     }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
@@ -1300,7 +1308,25 @@ export function PlannerBoard({
       )}
 
       {editingDate && (
-        <DateDialog date={editingDate} categories={categories} viewFirst onClose={() => setEditingDate(null)} />
+        <DateDialog
+          date={editingDate}
+          categories={categories}
+          viewFirst
+          onDuplicate={(d) => {
+            setEditingDate(null);
+            setCopyingDate(d);
+          }}
+          onClose={() => setEditingDate(null)}
+        />
+      )}
+      {copyingDate && (
+        <DateDialog
+          key={`copy-${copyingDate.id}`}
+          date={null}
+          copyOf={copyingDate}
+          categories={categories}
+          onClose={() => setCopyingDate(null)}
+        />
       )}
       {marking && (
         <DateDialog

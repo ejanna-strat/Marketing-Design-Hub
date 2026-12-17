@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.21_
+_Last updated: Dec 17, 2026 · version 0.112.1_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.21_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.112.1 (owner, Dec 17, **live**, planner only; migration 0084): duplicate events; SocMed Copy Status (Scheduled / Published need it on Approved; existing Scheduled/Published posts set to Approved, the rest Not started) with a weekday 8AM reminder for posts 7 working days away or sooner still Not started; Planner Settings → Notifications (every planner email, how often, tick per person); no planner emails on weekends; platform icons in one order (LinkedIn, Facebook, X, Instagram, TikTok, YouTube, Email, Google Chat).
 - v0.111.21 (owner, Dec 17, **live**, planner only): search box on the calendar (filters the calendar and Ideas as you type; the list underneath finds posts on any date and in Ideas). No migrations.
 - v0.111.20 (owner, Dec 17, **live**, planner only; v0.111.18–0.111.20): Artwork Copy Status replaces Content finalized (dropdown with green dots on stages that allow design requests, ticked per option in Settings; new posts start at Not started; File Design Request / Use template also in the post details); duplicate a post from its details; same-day, same-title posts get a red outline. Migration 0083 applied to production (posts that had Content finalized became Approved; For revision stage copied from staging).
 - v0.111.17 (owner, Dec 17, **live**, planner only; v0.111.16–0.111.17): dragging a Cancelled post to a new date asks to reopen it as Placeholder or Planned (or keep it cancelled); speed: status chips, approval chips and post links change instantly, Activity loads only when opened, saving reads less in a row, Save shows "Saving…". No migrations.

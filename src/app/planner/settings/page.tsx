@@ -2,7 +2,7 @@ import { loadCategories, loadDates, loadFields } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { DatesEditor } from "./DatesEditor";
 import { FieldsEditor } from "./FieldsEditor";
-import { RemindersEditor } from "./RemindersEditor";
+import { NotificationsEditor } from "./NotificationsEditor";
 
 const STAFF_ROLES = ["super_admin", "admin", "lead_designer", "designer"] as const;
 
@@ -26,7 +26,7 @@ export default async function PlannerSettingsPage({ searchParams }: { searchPara
     if (r.profile) people.set(r.user_id, { id: r.user_id, name: r.profile.full_name, email: r.profile.email });
   const team = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 
-  const current = tab === "dates" ? "dates" : tab === "reminders" ? "reminders" : "form";
+  const current = tab === "dates" ? "dates" : tab === "notifications" || tab === "reminders" ? "notifications" : "form";
   const link = (key: string, text: string) => (
     <a
       href={`/planner/settings${key === "form" ? "" : `?tab=${key}`}`}
@@ -44,15 +44,12 @@ export default async function PlannerSettingsPage({ searchParams }: { searchPara
       <div className="flex flex-wrap gap-6 border-b">
         {link("form", "Post form")}
         {link("dates", "Holidays and awareness days")}
-        {link("reminders", "Email reminders")}
+        {link("notifications", "Notifications")}
       </div>
       {current === "dates" ? (
         <DatesEditor dates={dates} categories={categories} />
-      ) : current === "reminders" ? (
-        <RemindersEditor
-          team={team}
-          subscribed={(subs ?? []).filter((s) => s.topic === "planner_reminders").map((s) => s.user_id)}
-        />
+      ) : current === "notifications" ? (
+        <NotificationsEditor team={team} subscribed={(subs ?? []).map((s) => `${s.topic}:${s.user_id}`)} />
       ) : (
         <FieldsEditor fields={fields} />
       )}
