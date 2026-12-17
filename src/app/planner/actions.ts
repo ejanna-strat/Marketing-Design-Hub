@@ -132,13 +132,17 @@ export async function savePost(input: PostInput): Promise<Result> {
     return { ok: false, error: "Each design link must start with http:// or https://." };
 
   const supabase = await createClient();
-  const fields = await activeFields(supabase);
+  // The fields and the saved post load together (speed, owner Dec 17).
+  const [fields, current] = await Promise.all([
+    activeFields(supabase),
+    p.id ? supabase.from("social_posts").select("fields, status").eq("id", p.id).maybeSingle() : null,
+  ]);
 
   // Keep values of fields that were hidden from the form; replace the rest.
   let existing: Record<string, FieldValue> = {};
   let oldStatus: string | null = null;
   if (p.id) {
-    const { data } = await supabase.from("social_posts").select("fields, status").eq("id", p.id).maybeSingle();
+    const data = current?.data;
     if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
     existing = (data.fields ?? {}) as Record<string, FieldValue>;
     oldStatus = data.status;
@@ -236,9 +240,20 @@ export async function savePost(input: PostInput): Promise<Result> {
 
 // Drag and drop: onto a day (and, in the week's time view, a time), or back
 // to the ideas list (date null).
-export async function movePost(id: string, date: string | null, time?: string | null): Promise<Result> {
+// A cancelled post can be reopened on the new date (owner, Dec 17): reopenAs.
+export async function movePost(
+  id: string,
+  date: string | null,
+  time?: string | null,
+  reopenAs?: "placeholder" | "planned",
+): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success || (date !== null && !DATE.test(date)) || (time && !TIME.test(time)))
+  if (
+    !z.uuid().safeParse(id).success ||
+    (date !== null && !DATE.test(date)) ||
+    (time && !TIME.test(time)) ||
+    (reopenAs !== undefined && !["placeholder", "planned"].includes(reopenAs))
+  )
     return { ok: false, error: "We couldn't move the post." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
@@ -250,7 +265,12 @@ export async function movePost(id: string, date: string | null, time?: string | 
     date === null
       ? { status: "idea" as const, publish_date: null, position: Date.now() }
       : {
-          status: post.status === "idea" ? ("planned" as const) : post.status,
+          status:
+            post.status === "cancelled" && reopenAs
+              ? reopenAs
+              : post.status === "idea"
+                ? ("planned" as const)
+                : post.status,
           publish_date: date,
           ...(time !== undefined ? { publish_time: time } : {}),
         };
