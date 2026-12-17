@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.20_
+_Last updated: Dec 17, 2026 · version 0.111.21_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.20_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.21 (owner, Dec 17, **live**, planner only): search box on the calendar (filters the calendar and Ideas as you type; the list underneath finds posts on any date and in Ideas). No migrations.
 - v0.111.20 (owner, Dec 17, **live**, planner only; v0.111.18–0.111.20): Artwork Copy Status replaces Content finalized (dropdown with green dots on stages that allow design requests, ticked per option in Settings; new posts start at Not started; File Design Request / Use template also in the post details); duplicate a post from its details; same-day, same-title posts get a red outline. Migration 0083 applied to production (posts that had Content finalized became Approved; For revision stage copied from staging).
 - v0.111.17 (owner, Dec 17, **live**, planner only; v0.111.16–0.111.17): dragging a Cancelled post to a new date asks to reopen it as Placeholder or Planned (or keep it cancelled); speed: status chips, approval chips and post links change instantly, Activity loads only when opened, saving reads less in a row, Save shows "Saving…". No migrations.
 - v0.111.15 (owner, Dec 17, **live**, planner only; v0.111.6–0.111.15): renamed **Marketing Planner**; posts, holidays and events open read-only with a pencil to edit; typed 12-hour times with AM / PM suggestions; status chips in post details; every edit in Activity; reminder email with a calendar icon and Release · Post · Still needs columns; per-platform post links after publishing; Internal / External events and a compact event form; "Non-working holiday" wording; two approval fields (BU and Marketing Lead, editable in Settings with fixed Approved / Go without approval, optional Not applicable) that gate Scheduled / Published; phone / tablet fixes; File Design Request still opens the live request form in a new tab. Migrations 0077–0082 applied to production (BU approval allows Not applicable, as on staging).
