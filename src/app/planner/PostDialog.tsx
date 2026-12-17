@@ -46,13 +46,18 @@ import {
   type ApprovalKind,
   approvalOf,
   approvalOk,
-  approvalsOk,
   APPROVED,
   GO_WITHOUT,
   isApprovalField,
   COPY_FIELD,
   designAllowed,
   isCopyField,
+  isSocmedField,
+  scheduleGap,
+  sortPlatforms,
+  SOCMED_DONE,
+  SOCMED_FIELD,
+  startingStages,
   isNA,
   isOther,
   linkPlatforms,
@@ -211,7 +216,8 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
-const GATE_HINT = "Scheduled and Published need both approvals on Approved, Go without approval or Not applicable.";
+const GATE_HINT =
+  "Scheduled and Published need both approvals on Approved, Go without approval or Not applicable, and SocMed Copy Status on Approved.";
 
 // The statuses a post on the calendar can have, with a short hint.
 const STATUS_CHOICES = [
@@ -271,20 +277,19 @@ export function PostDialog({
   // Status (owner, Dec 17).
   const [values, setValues] = useState<Record<string, FieldValue>>(() => {
     if (post) return post.fields;
-    const copy = fields.find((f) => f.key === COPY_FIELD);
-    const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
-    // A duplicate copies the answers except the approvals and the stage.
+    // A duplicate copies the answers except the approvals and the stages
+    // (Artwork and SocMed Copy Status start again, owner Dec 17).
     const base: Record<string, FieldValue> = { ...(copyOf?.fields ?? {}) };
     for (const a of APPROVALS) delete base[a.key];
-    delete base[COPY_FIELD];
-    return start ? { ...base, [COPY_FIELD]: start } : base;
+    return { ...base, ...startingStages(fields) };
   });
   // Approvals (owner, Dec 17): two fields; their notes are kept here.
   const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
     bu: post?.bu_approval_note ?? "",
     lead: post?.lead_approval_note ?? "",
   });
-  const approvalsIn = approvalsOk(values);
+  // Everything Scheduled / Published needs: approvals + SocMed copy (Dec 17).
+  const approvalsIn = scheduleGap(values) === null;
   const noteFor = (kind: ApprovalKind, v: Record<string, FieldValue>, notes: Record<ApprovalKind, string>) =>
     v[APPROVALS.find((a) => a.kind === kind)!.key] === GO_WITHOUT ? notes[kind] : null;
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -389,7 +394,12 @@ export function PostDialog({
         return { field: a.key, message: `Please add a note on why ${a.short} is Go without approval.` };
     }
     if ((status === "scheduled" || status === "published") && status !== post?.status && !isIdea && !approvalsIn) {
-      const a = APPROVALS.find((x) => !approvalOk(values[x.key]))!;
+      const a = APPROVALS.find((x) => !approvalOk(values[x.key]));
+      if (!a)
+        return {
+          field: SOCMED_FIELD,
+          message: "SocMed Copy Status must be Approved before the post can be Scheduled or Published.",
+        };
       return {
         field: a.key,
         message: `${a.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
@@ -548,10 +558,10 @@ export function PostDialog({
                 setTemplateStatus("not_started");
                 setEditMode(true);
               }}
-              onCopySaved={(v) => {
+              onCopySaved={(v, key = COPY_FIELD) => {
                 const nextV = { ...values };
-                if (v === null) delete nextV[COPY_FIELD];
-                else nextV[COPY_FIELD] = v;
+                if (v === null) delete nextV[key];
+                else nextV[key] = v;
                 setValues(nextV);
                 setInitial(JSON.stringify({ ...input(), fields: nextV }));
                 refreshActivity();
@@ -682,6 +692,31 @@ export function PostDialog({
               {fields.map((f) => {
                 // Artwork Copy Status sits in the Design box (owner, Dec 17).
                 if (isCopyField(f.key)) return null;
+                // SocMed Copy Status (owner, Dec 17): the same dropdown.
+                if (isSocmedField(f.key))
+                  return (
+                    <div key={f.key} data-field={f.key} className={cn("space-y-2", errorField === f.key && errorRing)}>
+                      <Label>{f.label}</Label>
+                      {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
+                      <OptionSelect
+                        label={f.label}
+                        options={f.options}
+                        highlight={[SOCMED_DONE]}
+                        highlightNote="Needed before Scheduled or Published"
+                        value={typeof values[f.key] === "string" ? (values[f.key] as string) : null}
+                        onPick={(v) => {
+                          if (v === null)
+                            setValues((m) => {
+                              const copy = { ...m };
+                              delete copy[f.key];
+                              return copy;
+                            });
+                          else set(f.key, v);
+                          if (errorField === f.key) setErrorField(null);
+                        }}
+                      />
+                    </div>
+                  );
                 // Approval fields (owner, Dec 17): chips, and a note for Go without approval.
                 if (isApprovalField(f.key)) {
                   const a = approvalOf(f.key)!;
@@ -1305,7 +1340,7 @@ function PostView({
   canFile: boolean;
   onFileRequest: () => void;
   onUseTemplate: () => void;
-  onCopySaved: (value: string | null) => void;
+  onCopySaved: (value: string | null, key?: string) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1386,6 +1421,22 @@ function PostView({
           <Fragment key={f.key}>
             {(() => {
               if (isCopyField(f.key)) return null;
+              // SocMed Copy Status (owner, Dec 17): one click saves, like Artwork Copy Status.
+              if (isSocmedField(f.key))
+                return (
+                  <div>
+                    {row(
+                      f.label,
+                      <CopyStatusRow
+                        postId={post.id}
+                        field={f}
+                        fieldKey={SOCMED_FIELD}
+                        value={typeof current[f.key] === "string" ? (current[f.key] as string) : null}
+                        onSaved={(v) => onCopySaved(v, SOCMED_FIELD)}
+                      />,
+                    )}
+                  </div>
+                );
               // Approvals (owner, Dec 17): one click saves; current answers, not the saved snapshot.
               if (isApprovalField(f.key)) {
                 const a = approvalOf(f.key)!;
@@ -1419,7 +1470,7 @@ function PostView({
                       linkList(list)
                     ) : f.key === "platforms" ? (
                       <span className="flex flex-wrap gap-1.5">
-                        {list.map((o) => (
+                        {sortPlatforms(list).map((o) => (
                           <span key={o} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5">
                             <PlatformIcon name={o} size={14} />
                             {o}
@@ -1969,32 +2020,36 @@ function OptionSelect({
 
 // Artwork Copy Status in the post details (owner, Dec 17): one click saves it;
 // it shows straight away and switches back if the save fails.
+// Also SocMed Copy Status (owner, Dec 17), highlighting Approved.
 function CopyStatusRow({
   postId,
   field,
+  fieldKey = COPY_FIELD,
   value,
   onSaved,
 }: {
   postId: string;
   field: PlannerField;
+  fieldKey?: typeof COPY_FIELD | typeof SOCMED_FIELD;
   value: string | null;
   onSaved: (value: string | null) => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const socmed = fieldKey === SOCMED_FIELD;
   return (
     <div className="space-y-1.5">
       <OptionSelect
         label={field.label}
         options={field.options}
-        highlight={field.design_options}
-        highlightNote="Design requests can be filed at this stage"
+        highlight={socmed ? [SOCMED_DONE] : field.design_options}
+        highlightNote={socmed ? "Needed before Scheduled or Published" : "Design requests can be filed at this stage"}
         value={value}
         disabled={pending}
         onPick={(v) => {
           const before = value;
           onSaved(v);
           startTransition(async () => {
-            const result = await setCopyStatus(postId, v);
+            const result = await setCopyStatus(postId, v, fieldKey);
             if (!result.ok) {
               onSaved(before);
               toast.error(result.error);
