@@ -1193,6 +1193,10 @@ export type Database = {
           content_finalized: boolean;
           published_links: string[];
           platform_links: Json;
+          bu_approval: string | null;
+          bu_approval_note: string | null;
+          lead_approval: string | null;
+          lead_approval_note: string | null;
           design_template: boolean;
           design_links: string[];
           template_status: string | null;
@@ -1213,6 +1217,10 @@ export type Database = {
           content_finalized?: boolean;
           published_links?: string[];
           platform_links?: Json;
+          bu_approval?: string | null;
+          bu_approval_note?: string | null;
+          lead_approval?: string | null;
+          lead_approval_note?: string | null;
           design_template?: boolean;
           design_links?: string[];
           template_status?: string | null;
@@ -1233,6 +1241,10 @@ export type Database = {
           content_finalized?: boolean;
           published_links?: string[];
           platform_links?: Json;
+          bu_approval?: string | null;
+          bu_approval_note?: string | null;
+          lead_approval?: string | null;
+          lead_approval_note?: string | null;
           design_template?: boolean;
           design_links?: string[];
           template_status?: string | null;

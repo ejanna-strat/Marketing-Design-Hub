@@ -74,6 +74,11 @@ export type PlannerPost = {
   published_links: string[];
   // A link per platform once published (owner, Dec 17): Platforms answer → URL.
   platform_links: Record<string, string>;
+  // Approvals (owner, Dec 17); null = not set yet.
+  bu_approval: ApprovalValue | null;
+  bu_approval_note: string | null;
+  lead_approval: ApprovalValue | null;
+  lead_approval_note: string | null;
   created_at: string;
   design_request_id: string | null;
   design: PostDesign | null;
@@ -92,6 +97,33 @@ export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
 
 // "Other: ___" answers are saved with this prefix.
 export const OTHER_PREFIX = "Other: ";
+
+// Approvals on every post and idea (owner, Dec 17). Scheduled and Published
+// need both Approved or Go without approval (which needs a note).
+export type ApprovalValue = "approved" | "pending" | "revisions" | "go_without";
+export type ApprovalKind = "bu" | "lead";
+export const APPROVAL_VALUES: ApprovalValue[] = ["approved", "pending", "revisions", "go_without"];
+export const APPROVAL_LABELS: Record<ApprovalValue, string> = {
+  approved: "Approved",
+  pending: "Pending approval",
+  revisions: "Asked for revisions",
+  go_without: "Go without approval",
+};
+export const APPROVALS: { kind: ApprovalKind; label: string; short: string; help: string }[] = [
+  {
+    kind: "bu",
+    label: "Final Content Approval (Business Unit)",
+    short: "BU approval",
+    help: "Is the content to be promoted already approved by the BU?",
+  },
+  {
+    kind: "lead",
+    label: "Marketing Lead's Final GO",
+    short: "Marketing Lead's GO",
+    help: "Has the Marketing Lead already given final approval to post this?",
+  },
+];
+export const approvalOk = (v: ApprovalValue | null | undefined) => v === "approved" || v === "go_without";
 
 // The ticked platforms that get a post link once published (owner, Dec 17):
 // every one except Google Chat.
