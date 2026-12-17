@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.19_
+_Last updated: Dec 17, 2026 · version 0.111.20_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.19_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.20 (owner, Dec 17; planner; staging): duplicate a post from its details (icon beside the pencil): opens an unsaved copy (title, date, time, status — Scheduled / Published / Cancelled become Planned — and fields; approvals, Artwork Copy Status, design and links start fresh) with a yellow note until the title or date changes; closing it asks first. Posts on the same day with the same title get a red outline ("Possible duplicate").
 - v0.111.19 (owner, Dec 17; planner; staging): Artwork Copy Status is a compact dropdown instead of chips (green dot on stages that allow design requests, in the list and on the button; Clear inside the list); new posts start at "Not started".
 - v0.111.18 (owner, Dec 17; planner; staging; migration 0083 on staging): "Content finalized" is now **Artwork Copy Status** (Not started / In progress / For review / Approved) in the post's Design box, changed with one click; its options are edited in Planner Settings → Fields, each with an "Allows design request" tick (For review and Approved to start). File Design Request and Use template light up only at those stages (also in the post details). Posts that had Content finalized became Approved.
 - v0.111.17 (owner, Dec 17; planner; staging → **live** via PR #29): speed: status chips, approval chips and post links change the moment they're clicked (switch back with a message if the save fails); a post's Activity loads only when opened (actions run one at a time, so the first click no longer waits behind it); saving reads the fields and the post together; Save shows "Saving…".
