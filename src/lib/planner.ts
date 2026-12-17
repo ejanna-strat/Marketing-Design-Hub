@@ -110,7 +110,8 @@ export const APPROVALS: { kind: ApprovalKind; key: "bu_approval" | "lead_approva
 ];
 export const isApprovalField = (key: string) => key === "bu_approval" || key === "lead_approval";
 export const approvalOf = (key: string) => APPROVALS.find((a) => a.key === key);
-export const approvalOk = (v: FieldValue | undefined) => v === APPROVED || v === GO_WITHOUT;
+// Not applicable (where the field allows it, owner Dec 17) counts like Approved.
+export const approvalOk = (v: FieldValue | undefined) => v === APPROVED || v === GO_WITHOUT || v === NOT_APPLICABLE;
 export const approvalsOk = (fields: Record<string, FieldValue>) => APPROVALS.every((a) => approvalOk(fields[a.key]));
 
 // The ticked platforms that get a post link once published (owner, Dec 17):
