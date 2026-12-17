@@ -7,7 +7,7 @@ import { EmailLayout, Paragraph } from "./Layout";
 // still a placeholder, or no artwork ready yet. Repeats until each is sorted,
 // moved later, cancelled or deleted.
 export const plannerReminderSubject = (count: number) =>
-  `Marketing Planner: ${count} post${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} attention`;
+  `Marketing Planner: ${count} ${count === 1 ? "entry needs" : "entries need"} attention`;
 
 export type ReminderItem = { when: string; title: string; campaign: string | null; needs: string[] };
 
@@ -25,7 +25,7 @@ const head: React.CSSProperties = {
 export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
   return (
     <EmailLayout
-      preview="Posts in the next 3 days that still need attention"
+      preview="Entries in the next 3 days that still need attention"
       label="Planner Reminder"
       hub="Marketing Planner"
       hubIcon="planner.png?v=1"
@@ -33,7 +33,7 @@ export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
       button={{ text: "Open the Planner", href: p.url }}
       footer="You're receiving this because you're ticked for planner reminders in"
     >
-      <Paragraph>These posts go out in the next 3 days and still need your attention.</Paragraph>
+      <Paragraph>These entries go out in the next 3 days and still need your attention.</Paragraph>
       <ReminderTable items={p.items} needsHeading="Still needs" />
     </EmailLayout>
   );
@@ -43,12 +43,12 @@ export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
 // ticked for it, listing posts 7 working days away or sooner whose SocMed
 // Copy Status is still Not started. Repeats until the copy is started.
 export const socmedCopySubject = (count: number) =>
-  `Marketing Planner: SocMed copy not started for ${count} post${count === 1 ? "" : "s"}`;
+  `Marketing Planner: SocMed copy not started for ${count} ${count === 1 ? "entry" : "entries"}`;
 
 export function SocmedCopyReminder(p: { items: ReminderItem[]; url: string; days: number }) {
   return (
     <EmailLayout
-      preview={`SocMed copy still not started for posts in the next ${p.days} working days`}
+      preview={`SocMed copy still not started for entries in the next ${p.days} working days`}
       label="SocMed Copy Reminder"
       hub="Marketing Planner"
       hubIcon="planner.png?v=1"
@@ -57,7 +57,7 @@ export function SocmedCopyReminder(p: { items: ReminderItem[]; url: string; days
       footer="You're receiving this because you're ticked for SocMed copy reminders in"
     >
       <Paragraph>
-        These posts go out within {p.days} working days and their SocMed copy hasn&apos;t been started yet. Once you
+        These entries go out within {p.days} working days and their SocMed copy hasn&apos;t been started yet. Once you
         start, set SocMed Copy Status to In progress so this reminder stops.
       </Paragraph>
       <ReminderTable items={p.items} needsHeading="Time left" />
@@ -85,7 +85,7 @@ function ReminderTable({ items, needsHeading }: { items: ReminderItem[]; needsHe
         <thead>
           <tr>
             <th style={head}>Release</th>
-            <th style={head}>Post</th>
+            <th style={head}>Entry</th>
             <th style={head}>{needsHeading}</th>
           </tr>
         </thead>

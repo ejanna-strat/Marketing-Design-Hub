@@ -101,9 +101,9 @@ function editText(a: ActivityEntry, fields: PlannerField[]): string {
   try {
     d = JSON.parse(a.detail ?? "{}");
   } catch {
-    return "edited the post";
+    return "edited the entry";
   }
-  if (a.action === "title") return `renamed the post from "${d.from ?? ""}" to "${d.to ?? ""}"`;
+  if (a.action === "title") return `renamed the entry from "${d.from ?? ""}" to "${d.to ?? ""}"`;
   const field = fields.find((f) => f.key === d.key);
   const label = field?.label ?? d.key ?? "a field";
   const from = answerText(d.from);
@@ -186,7 +186,7 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
       return `unscheduled it (now ${STATUS_LABELS[a.detail as PostStatus] ?? a.detail})`;
     case "status":
       return a.detail === "cancelled"
-        ? "cancelled the post"
+        ? "cancelled the entry"
         : `marked it ${STATUS_LABELS[a.detail as PostStatus] ?? a.detail}`;
     case "content_done":
       return "marked the content finalized";
@@ -389,7 +389,7 @@ export function PostDialog({
   };
   // The same checks as the server, so the form can point at the first gap.
   function firstGap(): { field: string; message: string } | null {
-    if (!title.trim()) return { field: "title", message: "Please give the post a title." };
+    if (!title.trim()) return { field: "title", message: "Please give the entry a title." };
     for (const f of fields) {
       const needed = f.key === COLOR_FIELD || (f.required && !isIdea);
       if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
@@ -403,11 +403,11 @@ export function PostDialog({
       if (!a)
         return {
           field: SOCMED_FIELD,
-          message: "SocMed Copy Status must be Approved before the post can be Scheduled or Published.",
+          message: "SocMed Copy Status must be Approved before the entry can be Scheduled or Published.",
         };
       return {
         field: a.key,
-        message: `${a.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
+        message: `${a.short} must be Approved, Go without approval or Not applicable before the entry can be Scheduled or Published.`,
       };
     }
     return null;
@@ -429,7 +429,7 @@ export function PostDialog({
         then(result.id!);
         return;
       }
-      toast.success(post ? "Post saved" : isIdea ? "Idea added" : "Post added");
+      toast.success(post ? "Entry saved" : isIdea ? "Idea added" : "Entry added");
       onClose();
     });
   }
@@ -516,7 +516,7 @@ export function PostDialog({
             variant="ghost"
             size="icon"
             className="absolute top-2 right-10"
-            aria-label="Edit post"
+            aria-label="Edit entry"
             title="Edit"
             onClick={() => setEditMode(true)}
           >
@@ -528,7 +528,7 @@ export function PostDialog({
             variant="ghost"
             size="icon"
             className="absolute top-2 right-[5rem]"
-            aria-label="Duplicate post"
+            aria-label="Duplicate entry"
             title="Duplicate"
             onClick={() => onDuplicate(post)}
           >
@@ -541,13 +541,13 @@ export function PostDialog({
               ? editMode
                 ? post.status === "idea"
                   ? "Edit idea"
-                  : "Edit post"
+                  : "Edit entry"
                 : post.title
               : copyOf
-                ? "Duplicate post"
+                ? "Duplicate entry"
                 : isIdea
                   ? "New idea"
-                  : "New post"}
+                  : "New entry"}
           </DialogTitle>
           <DialogDescription>
             {editMode
@@ -556,7 +556,7 @@ export function PostDialog({
                 ? "Idea · click the pencil to edit."
                 : frozen
                   ? `${status === "scheduled" ? "Scheduled" : status === "published" ? "Published" : "Cancelled"} · read-only. To edit, set the status back to Planned or Placeholder.`
-                  : "Post details · click the pencil to edit."}
+                  : "Entry details · click the pencil to edit."}
           </DialogDescription>
         </DialogHeader>
 
@@ -645,7 +645,7 @@ export function PostDialog({
           ) : (
             <>
               <div data-field="title" className={cn("space-y-2", errorField === "title" && errorRing)}>
-                {label("Title of the post", `${uid}-title`, true)}
+                {label("Title of the entry", `${uid}-title`, true)}
                 <Input
                   id={`${uid}-title`}
                   value={title}
@@ -655,7 +655,7 @@ export function PostDialog({
                     setTitle(e.target.value);
                     if (errorField === "title") setErrorField(null);
                   }}
-                  placeholder="e.g. Happy New Year post"
+                  placeholder="e.g. Happy New Year greeting"
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1100,7 +1100,7 @@ export function PostDialog({
                       </Button>
                       {!canFile && (
                         <span className="text-xs text-muted-foreground">
-                          {!designOk ? designHint : isIdea ? "To file a request, give the post a date first." : ""}
+                          {!designOk ? designHint : isIdea ? "To file a request, give the entry a date first." : ""}
                         </span>
                       )}
                     </div>
@@ -1231,12 +1231,12 @@ export function PostDialog({
             {post ? (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm">Delete this post?</span>
+                  <span className="text-sm">Delete this entry?</span>
                   <Button
                     variant="destructive"
                     size="sm"
                     disabled={pending}
-                    onClick={() => act(() => deletePost(post.id), "Post deleted")}
+                    onClick={() => act(() => deletePost(post.id), "Entry deleted")}
                   >
                     Delete
                   </Button>
@@ -1268,9 +1268,9 @@ export function PostDialog({
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>{dirty ? "Leave without saving?" : "Close this post?"}</DialogTitle>
+            <DialogTitle>{dirty ? "Leave without saving?" : "Close this entry?"}</DialogTitle>
             <DialogDescription>
-              {dirty ? "Your changes to this post haven't been saved." : "You haven't changed anything."}
+              {dirty ? "Your changes to this entry haven't been saved." : "You haven't changed anything."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1640,7 +1640,7 @@ function PostView({
                 )}
                 {!frozen && !designOk && <p className="text-xs text-muted-foreground">{designHint}</p>}
                 {!frozen && designOk && !canFile && (
-                  <p className="text-xs text-muted-foreground">To file a request, give the post a date first.</p>
+                  <p className="text-xs text-muted-foreground">To file a request, give the entry a date first.</p>
                 )}
               </div>,
             )
