@@ -20,9 +20,9 @@ export default async function PlannerLayout({ children }: { children: React.Reac
         {/* Stays in view while scrolling (owner, Dec 16), under the top bar. */}
         <nav
           className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 2xl:-mx-10 2xl:px-10"
-          aria-label="Social Media Planner"
+          aria-label="Marketing Planner"
         >
-          <span className="mr-3 font-brand text-lg font-bold text-brand">Social Media Planner</span>
+          <span className="mr-3 font-brand text-lg font-bold text-brand">Marketing Planner</span>
           <NavLink href="/planner" exact className={tab} activeClassName={active}>
             Calendar
           </NavLink>
