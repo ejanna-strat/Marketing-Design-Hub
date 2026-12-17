@@ -160,6 +160,13 @@ export async function savePost(input: PostInput): Promise<Result> {
     if ((field.key === COLOR_FIELD || (!isIdea && field.required)) && isEmptyValue(values[field.key]))
       return { ok: false, error: `Please fill in ${field.label}.`, field: field.key };
   }
+  // A new post starts at "Not started" (or the first stage) for Artwork Copy
+  // Status (owner, Dec 17).
+  if (!p.id && values[COPY_FIELD] === undefined) {
+    const copy = fields.find((f) => f.key === COPY_FIELD);
+    const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
+    if (start) values[COPY_FIELD] = start;
+  }
   // Connected fields: an answer must sit under the parent's answer.
   for (const field of fields.filter((f) => f.depends_on)) {
     const v = values[field.key];
