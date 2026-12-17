@@ -183,6 +183,15 @@ export function PlannerBoard({
   const [scheduledMove, setScheduledMove] = useState<{ id: string; title: string; date: string; time: string } | null>(
     null,
   );
+  // Moving a cancelled post (owner, Dec 17): reopen it as Placeholder or
+  // Planned on the new date, or keep it cancelled.
+  const [cancelledMove, setCancelledMove] = useState<{
+    id: string;
+    title: string;
+    date: string;
+    time: string;
+    status: "placeholder" | "planned";
+  } | null>(null);
   const [themeText, setThemeText] = useState(theme);
   const [themeOpen, setThemeOpen] = useState(false);
   const [themeFocus, setThemeFocus] = useState(false);
@@ -295,7 +304,13 @@ export function PlannerBoard({
   // Drag and drop (owner, Dec 16): ideas onto a day, posts to another day or
   // back to the ideas list. Greyed-out holidays don't stop it (owner, Dec 16).
   // The screen moves first.
-  function drop(id: string, date: string | null, time?: string | null, confirmed = false) {
+  function drop(
+    id: string,
+    date: string | null,
+    time?: string | null,
+    confirmed = false,
+    reopenAs?: "placeholder" | "planned",
+  ) {
     setDropTarget(null);
     // Events move to another day after a confirm (owner, Dec 17).
     if (id.startsWith("event:")) {
@@ -324,26 +339,40 @@ export function PlannerBoard({
       });
       return;
     }
+    if (post.status === "cancelled" && date !== null && !confirmed) {
+      setCancelledMove({
+        id,
+        title: post.title,
+        date,
+        time: (time !== undefined ? time : post.publish_time)?.slice(0, 5) ?? "",
+        status: "planned",
+      });
+      return;
+    }
     // Every post needs a Campaign (owner, Dec 16): open the form to add it.
     if (date && isEmptyValue(post.fields[COLOR_FIELD])) {
       toast.error(`Please choose a ${colorField?.label ?? "Campaign"} first.`);
       setEditing({ post, date: post.publish_date });
       return;
     }
-    if (post.publish_date === date && (time === undefined || post.publish_time?.slice(0, 5) === time?.slice(0, 5)))
+    if (
+      !reopenAs &&
+      post.publish_date === date &&
+      (time === undefined || post.publish_time?.slice(0, 5) === time?.slice(0, 5))
+    )
       return;
     const moved: PlannerPost =
       date === null
         ? { ...post, status: "idea", publish_date: null }
         : {
             ...post,
-            status: post.status === "idea" ? "planned" : post.status,
+            status: reopenAs ?? (post.status === "idea" ? "planned" : post.status),
             publish_date: date,
             ...(time !== undefined ? { publish_time: time } : {}),
           };
     setPosts((list) => [...list.filter((p) => p.id !== id), ...(date && days.includes(date) ? [moved] : [])]);
     setIdeas((list) => [...(date === null ? [moved] : []), ...list.filter((p) => p.id !== id)]);
-    run(() => movePost(id, date, time), restore);
+    run(() => movePost(id, date, time, reopenAs), restore);
   }
 
   // Ticks on the calendar (owner, Dec 16): Scheduled first, then Published.
@@ -1318,6 +1347,100 @@ export function PlannerBoard({
             >
               Move
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!cancelledMove} onOpenChange={(o) => !o && setCancelledMove(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reopen this cancelled post?</DialogTitle>
+            <DialogDescription>
+              &ldquo;{cancelledMove?.title}&rdquo; is cancelled. Reopen it on the new date, or just move it and keep it
+              cancelled.
+            </DialogDescription>
+          </DialogHeader>
+          {cancelledMove && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Reopen as</p>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reopen as">
+                  {(
+                    [
+                      ["placeholder", "Placeholder", "Date or time not final yet"],
+                      ["planned", "Planned", "Set to publish on this date"],
+                    ] as const
+                  ).map(([value, text, hint]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={cancelledMove.status === value}
+                      onClick={() => setCancelledMove({ ...cancelledMove, status: value })}
+                      className={cn(
+                        "rounded-lg border px-3 py-1.5 text-left text-sm",
+                        cancelledMove.status === value ? "border-brand bg-brand-soft text-brand" : "hover:bg-muted",
+                      )}
+                    >
+                      <span className="block font-medium">{text}</span>
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor="reopen-date" className="text-sm font-medium">
+                    Date to publish
+                  </label>
+                  <input
+                    id="reopen-date"
+                    type="date"
+                    value={cancelledMove.date}
+                    onChange={(e) => setCancelledMove({ ...cancelledMove, date: e.target.value })}
+                    className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                  />
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor="reopen-time" className="text-sm font-medium">
+                    Release time
+                  </label>
+                  <TimeInput
+                    id="reopen-time"
+                    label="Release time"
+                    value={cancelledMove.time}
+                    onChange={(time) => setCancelledMove({ ...cancelledMove, time })}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button
+              variant="ghost"
+              disabled={!cancelledMove?.date}
+              onClick={() => {
+                if (cancelledMove) drop(cancelledMove.id, cancelledMove.date, cancelledMove.time || null, true);
+                setCancelledMove(null);
+              }}
+            >
+              Keep cancelled, just move
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setCancelledMove(null)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!cancelledMove?.date}
+                onClick={() => {
+                  if (cancelledMove)
+                    drop(cancelledMove.id, cancelledMove.date, cancelledMove.time || null, true, cancelledMove.status);
+                  setCancelledMove(null);
+                }}
+              >
+                Reopen
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
