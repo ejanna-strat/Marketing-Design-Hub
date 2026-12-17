@@ -1,6 +1,6 @@
 {
   "name": "marketing-design-hub",
-  "version": "0.111.13",
+  "version": "0.111.14",
   "private": true,
   "scripts": {
     "dev": "next dev",

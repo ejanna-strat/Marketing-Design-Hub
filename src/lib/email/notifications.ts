@@ -1,3 +1,4 @@
+import { APPROVALS, APPROVED, GO_WITHOUT } from "@/lib/planner";
 import "server-only";
 import { TZDate } from "@date-fns/tz";
 import { theme } from "@/config/theme";
@@ -931,7 +932,7 @@ export async function sendPlannerReminders(appUrl: string) {
     db
       .from("social_posts")
       .select(
-        "title, status, publish_date, publish_time, fields, design_template, template_status, bu_approval, lead_approval, request:requests!social_posts_design_request_id_fkey(status)",
+        "title, status, publish_date, publish_time, fields, design_template, template_status, request:requests!social_posts_design_request_id_fkey(status)",
       )
       .in("status", ["planned", "placeholder", "scheduled"])
       .gte("publish_date", today)
@@ -951,12 +952,14 @@ export async function sendPlannerReminders(appUrl: string) {
     if (p.status === "placeholder") list.push("Still a placeholder");
     if (p.status === "planned") list.push("Not yet scheduled");
     // Approvals (owner, Dec 17); a Scheduled post already has both.
+    // Their wording comes from the field (e.g. "BU approval: Asked for revisions").
     if (p.status !== "scheduled") {
-      if (p.bu_approval === "revisions") list.push("BU asked for revisions");
-      else if (p.bu_approval !== "approved" && p.bu_approval !== "go_without") list.push("BU approval pending");
-      if (p.lead_approval === "revisions") list.push("Marketing Lead asked for revisions");
-      else if (p.lead_approval !== "approved" && p.lead_approval !== "go_without")
-        list.push("Marketing Lead's GO pending");
+      const fields = (p.fields ?? {}) as Record<string, unknown>;
+      for (const a of APPROVALS) {
+        const v = fields[a.key];
+        if (v === APPROVED || v === GO_WITHOUT) continue;
+        list.push(`${a.short}: ${typeof v === "string" && v ? v : "not set"}`);
+      }
     }
     if (p.design_template) {
       if (p.template_status !== "ready") list.push("Template design not ready");
