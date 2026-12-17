@@ -3,6 +3,8 @@
 import { format, parseISO } from "date-fns";
 import {
   CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
   ExternalLinkIcon,
   FilePlus2Icon,
   HistoryIcon,
@@ -28,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,6 +50,9 @@ import {
   APPROVED,
   GO_WITHOUT,
   isApprovalField,
+  COPY_FIELD,
+  designAllowed,
+  isCopyField,
   isNA,
   isOther,
   linkPlatforms,
@@ -70,6 +76,7 @@ import {
   type PostInput,
   savePost,
   setApproval,
+  setCopyStatus,
   setPlatformLink,
   setQuickStatus,
 } from "./actions";
@@ -227,6 +234,8 @@ export function PostDialog({
   suggestions,
   blockedOn,
   onClose,
+  copyOf = null,
+  onDuplicate,
 }: {
   post: PlannerPost | null;
   date: string | null;
@@ -236,19 +245,40 @@ export function PostDialog({
   suggestions: Record<string, string[]>;
   blockedOn: (date: string) => string[];
   onClose: () => void;
+  // Duplicate (owner, Dec 17): the post this new one copies, and the action
+  // behind the duplicate icon in the post details.
+  copyOf?: PlannerPost | null;
+  onDuplicate?: (post: PlannerPost) => void;
 }) {
   const uid = useId();
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState(post?.title ?? initialTitle);
-  const [publishDate, setPublishDate] = useState(post?.publish_date ?? date ?? "");
-  const [publishTime, setPublishTime] = useState((post?.publish_time ?? time ?? "").slice(0, 5));
-  const [status, setStatus] = useState<Exclude<PostStatus, "idea">>(
-    post && post.status !== "idea" ? post.status : "planned",
+  const [title, setTitle] = useState(post?.title ?? copyOf?.title ?? initialTitle);
+  const [publishDate, setPublishDate] = useState(post?.publish_date ?? copyOf?.publish_date ?? date ?? "");
+  const [publishTime, setPublishTime] = useState(
+    (post?.publish_time ?? copyOf?.publish_time ?? time ?? "").slice(0, 5),
   );
-  const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
+  // A copy of a Scheduled / Published / Cancelled post starts as Planned.
+  const [status, setStatus] = useState<Exclude<PostStatus, "idea">>(
+    post && post.status !== "idea"
+      ? post.status
+      : copyOf && (copyOf.status === "placeholder" || copyOf.status === "planned")
+        ? copyOf.status
+        : "planned",
+  );
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
-  const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
+  // A new post starts at "Not started" (or the first stage) for Artwork Copy
+  // Status (owner, Dec 17).
+  const [values, setValues] = useState<Record<string, FieldValue>>(() => {
+    if (post) return post.fields;
+    const copy = fields.find((f) => f.key === COPY_FIELD);
+    const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
+    // A duplicate copies the answers except the approvals and the stage.
+    const base: Record<string, FieldValue> = { ...(copyOf?.fields ?? {}) };
+    for (const a of APPROVALS) delete base[a.key];
+    delete base[COPY_FIELD];
+    return start ? { ...base, [COPY_FIELD]: start } : base;
+  });
   // Approvals (owner, Dec 17): two fields; their notes are kept here.
   const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
     bu: post?.bu_approval_note ?? "",
@@ -312,7 +342,6 @@ export function PostDialog({
     status: isIdea ? "idea" : status,
     publish_date: publishDate || null,
     publish_time: publishTime || null,
-    content_finalized: contentDone || !!designId,
     published_links: links,
     platform_links: platformLinks,
     bu_approval_note: noteFor("bu", values, approvalNote),
@@ -325,7 +354,13 @@ export function PostDialog({
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
   const [initial, setInitial] = useState(() => JSON.stringify(input()));
-  const dirty = JSON.stringify(input()) !== initial;
+  // A duplicate always counts as unsaved, so closing it asks first (owner, Dec 17).
+  const dirty = !!copyOf || JSON.stringify(input()) !== initial;
+  // Until the title or date changes, the copy is the same post twice.
+  const sameAsCopy =
+    !!copyOf &&
+    title.trim().toLowerCase().replace(/\s+/g, " ") === copyOf.title.trim().toLowerCase().replace(/\s+/g, " ") &&
+    publishDate === (copyOf.publish_date ?? "");
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
   // Missing or wrong answers (owner, Dec 16): scroll to the field and mark it.
@@ -386,7 +421,14 @@ export function PostDialog({
 
   // File Design Request (owner, Dec 16): saves the post, then opens the New
   // Design Request form filled in from it; the request links back on submit.
-  const canFile = contentDone && !isIdea && !designId;
+  // Artwork Copy Status (owner, Dec 17): File Design Request and Use template
+  // open up at the stages ticked in Settings.
+  const copyField = fields.find((f) => f.key === COPY_FIELD);
+  const designOk = designAllowed(copyField, values[COPY_FIELD]);
+  const designHint = copyField?.design_options.length
+    ? `Set ${copyField.label} to ${copyField.design_options.join(" or ")} first.`
+    : `No ${copyField?.label ?? "Artwork Copy Status"} stage allows design requests yet (Planner Settings → Fields).`;
+  const canFile = designOk && !isIdea && !designId;
   // Live release (owner, Dec 17): the Creative Hub form on live is the current
   // one, so File Design Request opens it in a new tab as it is; once filed,
   // the request is linked here with "Link existing request".
@@ -445,17 +487,31 @@ export function PostDialog({
             <PencilIcon />
           </Button>
         )}
+        {!editMode && post && onDuplicate && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-2 right-[5rem]"
+            aria-label="Duplicate post"
+            title="Duplicate"
+            onClick={() => onDuplicate(post)}
+          >
+            <CopyIcon />
+          </Button>
+        )}
         <DialogHeader>
-          <DialogTitle className="pr-16">
+          <DialogTitle className="pr-28">
             {post
               ? editMode
                 ? post.status === "idea"
                   ? "Edit idea"
                   : "Edit post"
                 : post.title
-              : isIdea
-                ? "New idea"
-                : "New post"}
+              : copyOf
+                ? "Duplicate post"
+                : isIdea
+                  ? "New idea"
+                  : "New post"}
           </DialogTitle>
           <DialogDescription>
             {editMode
@@ -467,6 +523,13 @@ export function PostDialog({
         </DialogHeader>
 
         <div className="min-w-0 space-y-4">
+          {sameAsCopy && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+              <span className="font-medium">This is a copy of &ldquo;{copyOf!.title}&rdquo;.</span> Update the details
+              (at least the title or the date) so it isn&apos;t the same post twice, then click Save. Approvals, Artwork
+              Copy Status and the design start fresh.
+            </div>
+          )}
           {!editMode && post ? (
             <PostView
               post={post}
@@ -475,6 +538,24 @@ export function PostDialog({
               status={status}
               pending={pending}
               platformLinks={platformLinks}
+              copyField={copyField}
+              designOk={designOk}
+              designHint={designHint}
+              canFile={canFile}
+              onFileRequest={fileRequest}
+              onUseTemplate={() => {
+                setTemplate(true);
+                setTemplateStatus("not_started");
+                setEditMode(true);
+              }}
+              onCopySaved={(v) => {
+                const nextV = { ...values };
+                if (v === null) delete nextV[COPY_FIELD];
+                else nextV[COPY_FIELD] = v;
+                setValues(nextV);
+                setInitial(JSON.stringify({ ...input(), fields: nextV }));
+                refreshActivity();
+              }}
               current={values}
               approvalNote={approvalNote}
               approvalsIn={approvalsIn}
@@ -599,6 +680,8 @@ export function PostDialog({
               )}
 
               {fields.map((f) => {
+                // Artwork Copy Status sits in the Design box (owner, Dec 17).
+                if (isCopyField(f.key)) return null;
                 // Approval fields (owner, Dec 17): chips, and a note for Go without approval.
                 if (isApprovalField(f.key)) {
                   const a = approvalOf(f.key)!;
@@ -792,15 +875,28 @@ export function PostDialog({
               template the team uses themselves. */}
               <div className="space-y-3 rounded-lg border p-4">
                 <p className="font-medium">Design</p>
-                <label className={cn("flex items-center gap-2 text-sm", designId && "text-muted-foreground")}>
-                  <Checkbox
-                    checked={contentDone || !!designId}
-                    disabled={!!designId}
-                    onCheckedChange={(c) => setContentDone(c === true)}
-                  />
-                  Content finalized
-                  {designId && <span className="text-xs">(a design request is linked)</span>}
-                </label>
+                {copyField && (
+                  <div className="space-y-2">
+                    <Label>{copyField.label}</Label>
+                    {copyField.help_text && <p className="text-xs text-muted-foreground">{copyField.help_text}</p>}
+                    <OptionSelect
+                      label={copyField.label}
+                      options={copyField.options}
+                      highlight={copyField.design_options}
+                      highlightNote="Design requests can be filed at this stage"
+                      value={typeof values[COPY_FIELD] === "string" ? (values[COPY_FIELD] as string) : null}
+                      onPick={(v) =>
+                        v === null
+                          ? setValues((m) => {
+                              const copy = { ...m };
+                              delete copy[COPY_FIELD];
+                              return copy;
+                            })
+                          : set(COPY_FIELD, v)
+                      }
+                    />
+                  </div>
+                )}
                 {template ? (
                   <div className="space-y-2">
                     <p className="text-sm">
@@ -927,10 +1023,10 @@ export function PostDialog({
                         <FilePlus2Icon />
                         File Design Request
                       </Button>
-                      {/* Also needs Content finalized (owner, Dec 16). */}
+                      {/* Also waits for Artwork Copy Status (owner, Dec 17). */}
                       <Button
                         variant="outline"
-                        disabled={!contentDone}
+                        disabled={!designOk}
                         onClick={() => {
                           setTemplate(true);
                           setTemplateStatus("not_started");
@@ -945,11 +1041,7 @@ export function PostDialog({
                       )}
                       {!canFile && (
                         <span className="text-xs text-muted-foreground">
-                          {isIdea
-                            ? "To file a request, give the post a date and tick Content finalized."
-                            : contentDone
-                              ? ""
-                              : "Tick Content finalized first."}
+                          {!designOk ? designHint : isIdea ? "To file a request, give the post a date first." : ""}
                         </span>
                       )}
                     </div>
@@ -1187,6 +1279,13 @@ function PostView({
   approvalNote,
   approvalsIn,
   onApprovalSaved,
+  copyField,
+  designOk,
+  designHint,
+  canFile,
+  onFileRequest,
+  onUseTemplate,
+  onCopySaved,
 }: {
   post: PlannerPost;
   fields: PlannerField[];
@@ -1200,6 +1299,13 @@ function PostView({
   approvalNote: Record<ApprovalKind, string>;
   approvalsIn: boolean;
   onApprovalSaved: (kind: ApprovalKind, value: string | null, note: string) => void;
+  copyField: PlannerField | undefined;
+  designOk: boolean;
+  designHint: string;
+  canFile: boolean;
+  onFileRequest: () => void;
+  onUseTemplate: () => void;
+  onCopySaved: (value: string | null) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1279,6 +1385,7 @@ function PostView({
         {fields.map((f) => (
           <Fragment key={f.key}>
             {(() => {
+              if (isCopyField(f.key)) return null;
               // Approvals (owner, Dec 17): one click saves; current answers, not the saved snapshot.
               if (isApprovalField(f.key)) {
                 const a = approvalOf(f.key)!;
@@ -1348,7 +1455,16 @@ function PostView({
       <div className="space-y-3 rounded-lg border p-4">
         <p className="font-medium">Design</p>
         <dl className="space-y-3">
-          {row("Content finalized", post.content_finalized ? "Yes" : "Not yet")}
+          {copyField &&
+            row(
+              copyField.label,
+              <CopyStatusRow
+                postId={post.id}
+                field={copyField}
+                value={typeof current[COPY_FIELD] === "string" ? (current[COPY_FIELD] as string) : null}
+                onSaved={onCopySaved}
+              />,
+            )}
           {post.design_template ? (
             <>
               {row("Design", "Using a template")}
@@ -1398,7 +1514,26 @@ function PostView({
               )}
             </>
           ) : (
-            row("Design", <span className="text-muted-foreground">No design request or template yet</span>)
+            row(
+              "Design",
+              // The two buttons open up at the stages ticked in Settings (owner, Dec 17).
+              <div className="space-y-2">
+                <span className="text-muted-foreground">No design request or template yet</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" disabled={!canFile} onClick={onFileRequest}>
+                    <FilePlus2Icon />
+                    File Design Request
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={!designOk} onClick={onUseTemplate}>
+                    Use template
+                  </Button>
+                </div>
+                {!designOk && <p className="text-xs text-muted-foreground">{designHint}</p>}
+                {designOk && !canFile && (
+                  <p className="text-xs text-muted-foreground">To file a request, give the post a date first.</p>
+                )}
+              </div>,
+            )
           )}
         </dl>
       </div>
@@ -1737,6 +1872,136 @@ function ApprovalRow({
           </p>
         )
       )}
+    </div>
+  );
+}
+
+// A compact dropdown for a field (owner, Dec 17: chips looked cluttered).
+// Options in `highlight` (stages that allow a design request) keep a green dot,
+// in the list and on the button; "Clear" empties it.
+function OptionSelect({
+  options,
+  highlight = [],
+  highlightNote,
+  value,
+  onPick,
+  disabled,
+  label,
+}: {
+  options: string[];
+  highlight?: string[];
+  highlightNote?: string;
+  value: string | null;
+  onPick: (v: string | null) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const list = value && !options.includes(value) ? [...options, value] : options;
+  const dot = (v: string) =>
+    highlight.includes(v) ? (
+      <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-label="Design requests allowed" />
+    ) : (
+      <span className="size-2 shrink-0" aria-hidden />
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={label}
+          className="inline-flex h-9 w-full max-w-xs min-w-0 items-center gap-2 rounded-md border bg-transparent px-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {value ? dot(value) : null}
+          <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>
+            {value ?? "Not set yet"}
+          </span>
+          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        <div role="listbox" aria-label={label}>
+          {list.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="option"
+              aria-selected={value === v}
+              onClick={() => {
+                setOpen(false);
+                if (v !== value) onPick(v);
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
+                value === v && "bg-brand-soft font-medium text-brand",
+              )}
+            >
+              {dot(v)}
+              <span className="flex-1">{v}</span>
+              {value === v && <CheckIcon className="size-4" />}
+            </button>
+          ))}
+          {value && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onPick(null);
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded border-t px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+            >
+              <span className="size-2 shrink-0" aria-hidden />
+              Clear
+            </button>
+          )}
+          {highlightNote && (
+            <p className="flex items-center gap-2 border-t px-2 pt-2 pb-1 text-xs text-muted-foreground">
+              <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+              {highlightNote}
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// Artwork Copy Status in the post details (owner, Dec 17): one click saves it;
+// it shows straight away and switches back if the save fails.
+function CopyStatusRow({
+  postId,
+  field,
+  value,
+  onSaved,
+}: {
+  postId: string;
+  field: PlannerField;
+  value: string | null;
+  onSaved: (value: string | null) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className="space-y-1.5">
+      <OptionSelect
+        label={field.label}
+        options={field.options}
+        highlight={field.design_options}
+        highlightNote="Design requests can be filed at this stage"
+        value={value}
+        disabled={pending}
+        onPick={(v) => {
+          const before = value;
+          onSaved(v);
+          startTransition(async () => {
+            const result = await setCopyStatus(postId, v);
+            if (!result.ok) {
+              onSaved(before);
+              toast.error(result.error);
+            }
+          });
+        }}
+      />
     </div>
   );
 }
