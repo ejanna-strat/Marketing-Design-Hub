@@ -1711,7 +1711,7 @@ function Reminders({
         </div>
       )}
       <div className="space-y-1">
-        <p className="px-2 text-xs font-semibold text-muted-foreground uppercase">This week</p>
+        <p className="px-2 text-xs font-semibold tracking-wide text-brand uppercase">This week</p>
         {thisWeek.length ? (
           <ul>{thisWeek.map((p) => row(p))}</ul>
         ) : (
@@ -1719,7 +1719,7 @@ function Reminders({
         )}
       </div>
       <div className="space-y-1">
-        <p className="px-2 text-xs font-semibold text-muted-foreground uppercase">Next week</p>
+        <p className="px-2 text-xs font-semibold tracking-wide text-brand uppercase">Next week</p>
         {nextWeek.length ? (
           <ul>{nextWeek.map((p) => row(p))}</ul>
         ) : (
