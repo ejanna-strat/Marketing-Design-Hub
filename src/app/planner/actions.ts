@@ -198,7 +198,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   if ((p.status === "scheduled" || p.status === "published") && p.status !== oldStatus && missing)
     return {
       ok: false,
-      error: `${missing.short} must be Approved or Go without approval before the post can be Scheduled or Published.`,
+      error: `${missing.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
       field: missing.key,
     };
 
@@ -299,10 +299,14 @@ export async function setApproval(id: string, kind: ApprovalKind, value: string 
   const supabase = await createClient();
   const [{ data: post }, { data: field }] = await Promise.all([
     supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle(),
-    supabase.from("social_fields").select("options").eq("key", a.key).maybeSingle(),
+    supabase.from("social_fields").select("options, allow_na").eq("key", a.key).maybeSingle(),
   ]);
   if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
-  if (value !== null && !((field?.options ?? []) as string[]).includes(value))
+  if (
+    value !== null &&
+    !((field?.options ?? []) as string[]).includes(value) &&
+    !(value === NOT_APPLICABLE && field?.allow_na)
+  )
     return { ok: false, error: "That option is no longer available. Please refresh the page." };
   const clean = value === GO_WITHOUT ? note.trim() : "";
   if (value === GO_WITHOUT && !clean)

@@ -957,7 +957,7 @@ export async function sendPlannerReminders(appUrl: string) {
       const fields = (p.fields ?? {}) as Record<string, unknown>;
       for (const a of APPROVALS) {
         const v = fields[a.key];
-        if (v === APPROVED || v === GO_WITHOUT) continue;
+        if (v === APPROVED || v === GO_WITHOUT || v === "N/A") continue;
         list.push(`${a.short}: ${typeof v === "string" && v ? v : "not set"}`);
       }
     }
