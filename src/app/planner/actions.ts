@@ -158,6 +158,8 @@ export async function savePost(input: PostInput): Promise<Result> {
     if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
     existing = (data.fields ?? {}) as Record<string, FieldValue>;
     oldStatus = data.status;
+    // Scheduled / Published / Cancelled posts are read-only (owner, Dec 17).
+    if (isFrozen(oldStatus) && p.status === oldStatus) return { ok: false, error: FROZEN_ERROR };
   }
   const values: Record<string, FieldValue> = { ...existing };
   for (const field of fields) {
@@ -312,6 +314,12 @@ export async function movePost(
   return { ok: true };
 }
 
+// Scheduled, Published and Cancelled posts are read-only (owner, Dec 17): only
+// their status (and post links once published) can change.
+const isFrozen = (status: string | null | undefined) =>
+  status === "scheduled" || status === "published" || status === "cancelled";
+const FROZEN_ERROR = "This post is read-only. Set its status back to Planned or Placeholder to edit it.";
+
 // The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
 // scheduling tool), then Published; unticking steps back.
 // Also the status chips on a post's details (owner, Dec 17): any status but Idea.
@@ -358,11 +366,7 @@ export async function setApproval(id: string, kind: ApprovalKind, value: string 
   if (value === GO_WITHOUT && !clean)
     return { ok: false, error: `Please add a note on why ${a.short} is Go without approval.` };
   if (clean.length > 500) return { ok: false, error: "Please keep the note under 500 characters." };
-  if ((post.status === "scheduled" || post.status === "published") && !approvalOk(value ?? undefined))
-    return {
-      ok: false,
-      error: `This post is already ${post.status === "published" ? "Published" : "Scheduled"}. Set it back to Planned first to change ${a.short}.`,
-    };
+  if (isFrozen(post.status)) return { ok: false, error: FROZEN_ERROR };
   const fields = { ...((post.fields ?? {}) as Record<string, FieldValue>) };
   if (value === null) delete fields[a.key];
   else fields[a.key] = value;
@@ -394,11 +398,7 @@ export async function setCopyStatus(
   if (value !== null && !((field?.options ?? []) as string[]).includes(value))
     return { ok: false, error: "That option is no longer available. Please refresh the page." };
   // Like the approvals: a Scheduled / Published post keeps its approved copy.
-  if (key === SOCMED_FIELD && value !== SOCMED_DONE && (post.status === "scheduled" || post.status === "published"))
-    return {
-      ok: false,
-      error: `This post is already ${post.status === "published" ? "Published" : "Scheduled"}. Set it back to Planned first to change SocMed Copy Status.`,
-    };
+  if (isFrozen(post.status)) return { ok: false, error: FROZEN_ERROR };
   const fields = { ...((post.fields ?? {}) as Record<string, FieldValue>) };
   if (value === null) delete fields[key];
   else fields[key] = value;
