@@ -76,7 +76,7 @@ export default async function HubsPage() {
             </span>
           </Link>
 
-          {/* Social Media Planner (owner, Dec 16): Marketing team only. */}
+          {/* Marketing Planner (was Social Media Planner; renamed by the owner Dec 17): Marketing team only. */}
           {user.isStaff && (
             <Link
               href="/planner"
@@ -86,14 +86,14 @@ export default async function HubsPage() {
                 <CalendarDaysIcon className="size-6" aria-hidden />
               </span>
               <span className="flex items-center gap-2">
-                <span className="font-brand text-xl font-bold text-brand">Social Media Planner</span>
+                <span className="font-brand text-xl font-bold text-brand">Marketing Planner</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
                   Team only
                 </span>
               </span>
               <span className="flex-1 text-sm text-muted-foreground">
-                Plan the team&apos;s social media posts by month or week, keep ideas in one place and follow each
-                post&apos;s design request.
+                Plan the team&apos;s social media posts, events and holidays by month or week, keep ideas in one place
+                and follow each post&apos;s design request.
               </span>
               <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
                 Open the planner

@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
+import { TimeInput } from "@/components/planner/TimeInput";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,6 +42,9 @@ import {
   dateColor,
   dateMatches,
   datesOn,
+  approvalsOk,
+  AUDIENCE_LABELS,
+  AUDIENCE_STYLES,
   EVENT_TYPE_LABELS,
   artworkReady,
   needsScheduling,
@@ -344,6 +348,13 @@ export function PlannerBoard({
 
   // Ticks on the calendar (owner, Dec 16): Scheduled first, then Published.
   function quick(p: PlannerPost, status: "planned" | "scheduled" | "published") {
+    // Both approvals first (owner, Dec 17).
+    if (status !== "planned" && !approvalsOk(p.fields)) {
+      toast.error(
+        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
+      );
+      return;
+    }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
     run(() => setQuickStatus(p.id, status), restore);
   }
@@ -377,7 +388,7 @@ export function PlannerBoard({
     },
   });
 
-  // A click on a day's empty space offers + New post or Mark as holiday
+  // A click on a day's empty space offers New post, Add event, Mark as holiday (order: owner, Dec 17)
   // (owner, Dec 16: some special holidays move every year).
   const openBlank = (date: string, time?: string) => (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button, a, [data-chip]")) return;
@@ -583,6 +594,17 @@ export function PlannerBoard({
               ]
                 .filter(Boolean)
                 .join(" · ")}
+            </span>
+          )}
+          {/* Internal / External tag (owner, Dec 17). */}
+          {x.audience && (
+            <span
+              className={cn(
+                "mt-0.5 mr-1 inline-block rounded px-1 text-[10px] font-medium",
+                AUDIENCE_STYLES[x.audience],
+              )}
+            >
+              {AUDIENCE_LABELS[x.audience]}
             </span>
           )}
           {x.tentative && (
@@ -1181,18 +1203,6 @@ export function PlannerBoard({
               role="menuitem"
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
               onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "holiday" });
-                setBlankMenu(null);
-              }}
-            >
-              <SparklesIcon className="size-4" />
-              Mark as holiday
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
                 setMarking({ date: blankMenu.date, kind: "event" });
                 setBlankMenu(null);
               }}
@@ -1200,11 +1210,25 @@ export function PlannerBoard({
               <CalendarCheckIcon className="size-4" />
               Add event
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+              onClick={() => {
+                setMarking({ date: blankMenu.date, kind: "holiday" });
+                setBlankMenu(null);
+              }}
+            >
+              <SparklesIcon className="size-4" />
+              Mark as holiday
+            </button>
           </div>
         </>
       )}
 
-      {editingDate && <DateDialog date={editingDate} categories={categories} onClose={() => setEditingDate(null)} />}
+      {editingDate && (
+        <DateDialog date={editingDate} categories={categories} viewFirst onClose={() => setEditingDate(null)} />
+      )}
       {marking && (
         <DateDialog
           date={null}
@@ -1256,7 +1280,7 @@ export function PlannerBoard({
           </DialogHeader>
           {scheduledMove && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label htmlFor="move-date" className="text-sm font-medium">
                   Date to publish
                 </label>
@@ -1268,16 +1292,15 @@ export function PlannerBoard({
                   className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label htmlFor="move-time" className="text-sm font-medium">
                   Release time
                 </label>
-                <input
+                <TimeInput
                   id="move-time"
-                  type="time"
+                  label="Release time"
                   value={scheduledMove.time}
-                  onChange={(e) => setScheduledMove({ ...scheduledMove, time: e.target.value })}
-                  className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                  onChange={(time) => setScheduledMove({ ...scheduledMove, time })}
                 />
               </div>
             </div>

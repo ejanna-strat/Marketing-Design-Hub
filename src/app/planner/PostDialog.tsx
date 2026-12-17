@@ -1,11 +1,22 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { ExternalLinkIcon, FilePlus2Icon, HistoryIcon, LinkIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  FilePlus2Icon,
+  HistoryIcon,
+  LinkIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState, useTransition } from "react";
+import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
+import { TimeInput } from "@/components/planner/TimeInput";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,8 +39,17 @@ import {
   type PlannerField,
   type PlannerPost,
   type PostDesign,
+  APPROVALS,
+  type ApprovalKind,
+  approvalOf,
+  approvalOk,
+  approvalsOk,
+  APPROVED,
+  GO_WITHOUT,
+  isApprovalField,
   isNA,
   isOther,
+  linkPlatforms,
   NOT_APPLICABLE,
   optionsFor,
   OTHER_PREFIX,
@@ -42,16 +62,101 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { type ActivityEntry, deletePost, loadActivity, lookupRequest, type PostInput, savePost } from "./actions";
+import {
+  type ActivityEntry,
+  deletePost,
+  loadActivity,
+  lookupRequest,
+  type PostInput,
+  savePost,
+  setApproval,
+  setPlatformLink,
+  setQuickStatus,
+} from "./actions";
 
 // History wording (owner, Dec 16).
-function activityText(a: ActivityEntry): string {
+// A field answer as text, for the history.
+function answerText(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "";
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+
+// Edits to the title and each field (owner, Dec 17), from the JSON detail.
+function editText(a: ActivityEntry, fields: PlannerField[]): string {
+  let d: { key?: string; from?: unknown; to?: unknown };
+  try {
+    d = JSON.parse(a.detail ?? "{}");
+  } catch {
+    return "edited the post";
+  }
+  if (a.action === "title") return `renamed the post from "${d.from ?? ""}" to "${d.to ?? ""}"`;
+  const field = fields.find((f) => f.key === d.key);
+  const label = field?.label ?? d.key ?? "a field";
+  const from = answerText(d.from);
+  const to = answerText(d.to);
+  if (field?.field_type === "long_text") return to ? `updated ${label}` : `cleared ${label}`;
+  // Lists (e.g. Platforms): what was added and removed.
+  if (Array.isArray(d.from) || Array.isArray(d.to)) {
+    const before = (Array.isArray(d.from) ? d.from : []) as string[];
+    const after = (Array.isArray(d.to) ? d.to : []) as string[];
+    const added = after.filter((x) => !before.includes(x));
+    const removed = before.filter((x) => !after.includes(x));
+    const parts = [
+      added.length ? `added ${added.join(", ")} to ${label}` : "",
+      removed.length ? `removed ${removed.join(", ")} from ${label}` : "",
+    ].filter(Boolean);
+    if (parts.length) return parts.join("; ");
+  }
+  if (!from) return `set ${label} to ${to}`;
+  if (!to) return `cleared ${label} (was ${from})`;
+  return `changed ${label} from ${from} to ${to}`;
+}
+
+function activityText(a: ActivityEntry, fields: PlannerField[]): string {
   const when = (d: string | null) => {
     if (!d) return "";
     const [date, time] = d.split(" ");
     return `${format(parseISO(date!), "MMM d, yyyy")}${time ? ` ${timeText(time)}` : ""}`;
   };
   switch (a.action) {
+    case "title":
+    case "field":
+      return editText(a, fields);
+    // Before the approvals became fields (staging only, Dec 17).
+    case "approval": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as { kind?: ApprovalKind; to?: string | null };
+        const which = APPROVALS.find((x) => x.kind === d.kind)?.short ?? "an approval";
+        const names: Record<string, string> = {
+          approved: APPROVED,
+          pending: "Pending approval",
+          revisions: "Asked for revisions",
+          go_without: GO_WITHOUT,
+        };
+        return d.to ? `set ${which} to ${names[d.to] ?? d.to}` : `cleared ${which}`;
+      } catch {
+        return "updated an approval";
+      }
+    }
+    case "approval_note": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as { key?: string; note?: string };
+        const label = fields.find((f) => f.key === d.key)?.label ?? approvalOf(d.key ?? "")?.short ?? "an approval";
+        return `noted why ${label} is ${GO_WITHOUT}: ${d.note ?? ""}`;
+      } catch {
+        return "added an approval note";
+      }
+    }
+    case "platform_link": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as { platform?: string; from?: string | null; to?: string | null };
+        const what = `the ${d.platform ?? ""} post link`;
+        return !d.to ? `removed ${what}` : d.from ? `changed ${what}` : `added ${what}`;
+      } catch {
+        return "updated a post link";
+      }
+    }
     case "added_idea":
       return "added it to Ideas";
     case "added":
@@ -99,6 +204,17 @@ function activityText(a: ActivityEntry): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
+const GATE_HINT = "Scheduled and Published need both approvals on Approved, Go without approval or Not applicable.";
+
+// The statuses a post on the calendar can have, with a short hint.
+const STATUS_CHOICES = [
+  ["placeholder", "Placeholder", "Date or time not final yet"],
+  ["planned", "Planned", "Set to publish on this date"],
+  ["scheduled", "Scheduled", "Queued in the scheduling tool"],
+  ["published", "Published", "Already posted"],
+  ["cancelled", "Cancelled", "Not posting for now; kept here"],
+] as const;
+
 // The red outline on a field that needs attention.
 const errorRing = "rounded-md ring-2 ring-destructive ring-offset-4 ring-offset-background";
 
@@ -131,7 +247,16 @@ export function PostDialog({
   );
   const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
+  const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
   const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
+  // Approvals (owner, Dec 17): two fields; their notes are kept here.
+  const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
+    bu: post?.bu_approval_note ?? "",
+    lead: post?.lead_approval_note ?? "",
+  });
+  const approvalsIn = approvalsOk(values);
+  const noteFor = (kind: ApprovalKind, v: Record<string, FieldValue>, notes: Record<ApprovalKind, string>) =>
+    v[APPROVALS.find((a) => a.kind === kind)!.key] === GO_WITHOUT ? notes[kind] : null;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkCode, setLinkCode] = useState("");
   const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
@@ -144,6 +269,8 @@ export function PostDialog({
   // Template designs: Not started (when Use template is clicked), For review, Ready (owner, Dec 16).
   const [templateStatus, setTemplateStatus] = useState<TemplateStatus>(post?.template_status ?? "not_started");
   const [leaving, setLeaving] = useState(false);
+  // A saved post opens read-only; the pencil switches to editing (owner, Dec 17).
+  const [editMode, setEditMode] = useState(!post);
 
   useEffect(() => {
     if (post) loadActivity(post.id).then(setActivity);
@@ -177,6 +304,9 @@ export function PostDialog({
     publish_time: publishTime || null,
     content_finalized: contentDone || !!designId,
     published_links: links,
+    platform_links: platformLinks,
+    bu_approval_note: noteFor("bu", values, approvalNote),
+    lead_approval_note: noteFor("lead", values, approvalNote),
     design_request_id: template ? null : designId,
     design_template: template,
     design_links: template ? designLinks : [],
@@ -184,7 +314,7 @@ export function PostDialog({
     fields: values,
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
-  const [initial] = useState(() => JSON.stringify(input()));
+  const [initial, setInitial] = useState(() => JSON.stringify(input()));
   const dirty = JSON.stringify(input()) !== initial;
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
@@ -208,6 +338,17 @@ export function PostDialog({
     for (const f of fields) {
       const needed = f.key === COLOR_FIELD || (f.required && !isIdea);
       if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
+    }
+    for (const a of APPROVALS) {
+      if (values[a.key] === GO_WITHOUT && !approvalNote[a.kind].trim())
+        return { field: a.key, message: `Please add a note on why ${a.short} is Go without approval.` };
+    }
+    if ((status === "scheduled" || status === "published") && status !== post?.status && !isIdea && !approvalsIn) {
+      const a = APPROVALS.find((x) => !approvalOk(values[x.key]))!;
+      return {
+        field: a.key,
+        message: `${a.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
+      };
     }
     return null;
   }
@@ -255,6 +396,9 @@ export function PostDialog({
     });
   }
 
+  // Scheduled and Published wait for both approvals (owner, Dec 17).
+  const gated = (value: string) => (value === "scheduled" || value === "published") && !approvalsIn;
+
   const label = (text: string, htmlFor: string, required?: boolean) => (
     <Label htmlFor={htmlFor}>
       {text}
@@ -266,494 +410,624 @@ export function PostDialog({
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
-        // A click outside or Escape always asks first, edits or not (owner, Dec 16).
+        // While editing, a click outside or Escape always asks first, edits or
+        // not (owner, Dec 16); viewing closes straight away (owner, Dec 17).
         onPointerDownOutside={(e) => {
           e.preventDefault();
-          setLeaving(true);
+          if (editMode) setLeaving(true);
+          else onClose();
         }}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          setLeaving(true);
+          if (editMode) setLeaving(true);
+          else onClose();
         }}
       >
+        {!editMode && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-2 right-10"
+            aria-label="Edit post"
+            title="Edit"
+            onClick={() => setEditMode(true)}
+          >
+            <PencilIcon />
+          </Button>
+        )}
         <DialogHeader>
-          <DialogTitle>
-            {post ? (post.status === "idea" ? "Idea" : "Post") : isIdea ? "New idea" : "New post"}
+          <DialogTitle className="pr-16">
+            {post
+              ? editMode
+                ? post.status === "idea"
+                  ? "Edit idea"
+                  : "Edit post"
+                : post.title
+              : isIdea
+                ? "New idea"
+                : "New post"}
           </DialogTitle>
           <DialogDescription>
-            Leave the date empty to keep it as an idea. Required fields apply once it has a date.
+            {editMode
+              ? "Leave the date empty to keep it as an idea. Required fields apply once it has a date."
+              : post?.status === "idea"
+                ? "Idea · click the pencil to edit."
+                : "Post details · click the pencil to edit."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div data-field="title" className={cn("space-y-2", errorField === "title" && errorRing)}>
-            {label("Title of the post", `${uid}-title`, true)}
-            <Input
-              id={`${uid}-title`}
-              value={title}
-              maxLength={200}
-              aria-invalid={errorField === "title" || undefined}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (errorField === "title") setErrorField(null);
+        <div className="min-w-0 space-y-4">
+          {!editMode && post ? (
+            <PostView
+              post={post}
+              fields={fields}
+              blocked={blocked}
+              status={status}
+              pending={pending}
+              platformLinks={platformLinks}
+              current={values}
+              approvalNote={approvalNote}
+              approvalsIn={approvalsIn}
+              onApprovalSaved={(kind, value, note) => {
+                const key = APPROVALS.find((a) => a.kind === kind)!.key;
+                const nextV = { ...values };
+                if (value === null) delete nextV[key];
+                else nextV[key] = value;
+                const nextN = { ...approvalNote, [kind]: note };
+                setValues(nextV);
+                setApprovalNote(nextN);
+                setInitial(
+                  JSON.stringify({
+                    ...input(),
+                    fields: nextV,
+                    bu_approval_note: noteFor("bu", nextV, nextN),
+                    lead_approval_note: noteFor("lead", nextV, nextN),
+                  }),
+                );
+                loadActivity(post.id).then(setActivity);
               }}
-              placeholder="e.g. Happy New Year post"
+              onLinkSaved={(platform, url) => {
+                const next = { ...platformLinks };
+                if (url) next[platform] = url;
+                else delete next[platform];
+                setPlatformLinks(next);
+                setInitial(JSON.stringify({ ...input(), platform_links: next }));
+                loadActivity(post.id).then(setActivity);
+              }}
+              onStatus={(next) =>
+                // Status chips (owner, Dec 17): one click saves the new status.
+                startTransition(async () => {
+                  const result = await setQuickStatus(post.id, next);
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  setStatus(next);
+                  setInitial(JSON.stringify({ ...input(), status: next }));
+                  loadActivity(post.id).then(setActivity);
+                  toast.success(`Marked ${STATUS_LABELS[next]}`);
+                })
+              }
             />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div data-field="date" className={cn("space-y-2", errorField === "date" && errorRing)}>
-              {label("Date to publish", `${uid}-date`)}
-              <Input
-                id={`${uid}-date`}
-                type="date"
-                disabled={dateLocked}
-                value={publishDate}
-                onChange={(e) => setPublishDate(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              {label("Release time", `${uid}-time`)}
-              <Input
-                id={`${uid}-time`}
-                type="time"
-                disabled={dateLocked}
-                value={publishTime}
-                onChange={(e) => setPublishTime(e.target.value)}
-              />
-            </div>
-          </div>
-          {dateLocked && (
-            <p className="text-xs text-muted-foreground">
-              Published, so the date and time are fixed. Choose Scheduled or Planned below to change them.
-            </p>
-          )}
-          {blocked.length > 0 && (
-            <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-              This date is greyed out on the calendar ({blocked.join(", ")}).
-            </p>
-          )}
-          {!isIdea && (
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
-                {(
-                  [
-                    ["placeholder", "Placeholder", "Date or time not final yet"],
-                    ["planned", "Planned", "Set to publish on this date"],
-                    ["scheduled", "Scheduled", "Queued in the scheduling tool"],
-                    ["published", "Published", "Already posted"],
-                    ["cancelled", "Cancelled", "Not posting for now; kept here"],
-                  ] as const
-                ).map(([value, text, hint]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={status === value}
-                    onClick={() => setStatus(value)}
-                    className={cn(
-                      "rounded-lg border px-3 py-1.5 text-left text-sm",
-                      status === value ? "border-brand bg-brand-soft text-brand" : "hover:bg-muted",
-                    )}
-                  >
-                    <span className="block font-medium">{text}</span>
-                    <span className="block text-xs text-muted-foreground">{hint}</span>
-                  </button>
-                ))}
+          ) : (
+            <>
+              <div data-field="title" className={cn("space-y-2", errorField === "title" && errorRing)}>
+                {label("Title of the post", `${uid}-title`, true)}
+                <Input
+                  id={`${uid}-title`}
+                  value={title}
+                  maxLength={200}
+                  aria-invalid={errorField === "title" || undefined}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (errorField === "title") setErrorField(null);
+                  }}
+                  placeholder="e.g. Happy New Year post"
+                />
               </div>
-            </div>
-          )}
-
-          {fields.map((f) => {
-            const id = `${uid}-${f.key}`;
-            const value = values[f.key];
-            // Campaign is needed even for ideas (owner, Dec 16).
-            const required = f.key === COLOR_FIELD || (f.required && !isIdea);
-            // Connected fields (owner, Dec 16): only the options under the parent's answer.
-            const options = optionsFor(f, f.depends_on ? values[f.depends_on] : undefined);
-            const parentLabel = fields.find((x) => x.key === f.depends_on)?.label ?? "";
-            const parentValue = f.depends_on ? values[f.depends_on] : undefined;
-            const parentChosen = !!parentValue && !isNA(parentValue) && valueText(parentValue).trim() !== "";
-            const na = isNA(value);
-            // Descriptions of the chosen options (owner, Dec 16).
-            const chosenHelp = (Array.isArray(value) ? value : value ? [value] : [])
-              .filter((o) => f.option_help[o])
-              .map((o) => ({ o, help: f.option_help[o]! }));
-            return (
-              <div
-                key={f.key}
-                data-field={f.key}
-                aria-invalid={errorField === f.key || undefined}
-                className={cn("space-y-2", errorField === f.key && errorRing)}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  {label(f.label, id, required)}
-                  {/* Not applicable (owner, Dec 16), where the field allows it. */}
-                  {f.allow_na && (
-                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Checkbox
-                        checked={na}
-                        onCheckedChange={(c) =>
-                          c === true
-                            ? set(f.key, NOT_APPLICABLE)
-                            : setValues((v) => {
-                                const next = { ...v };
-                                delete next[f.key];
-                                return next;
-                              })
-                        }
-                      />
-                      Not applicable
-                    </label>
-                  )}
-                </div>
-                {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
-                {na ? (
-                  <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                    Not applicable
-                  </p>
-                ) : f.field_type === "long_text" ? (
-                  <Textarea
-                    id={id}
-                    rows={3}
-                    maxLength={5000}
-                    value={typeof value === "string" ? value : ""}
-                    onChange={(e) => set(f.key, e.target.value)}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div data-field="date" className={cn("min-w-0 space-y-2", errorField === "date" && errorRing)}>
+                  {label("Date to publish", `${uid}-date`)}
+                  <Input
+                    id={`${uid}-date`}
+                    type="date"
+                    disabled={dateLocked}
+                    value={publishDate}
+                    onChange={(e) => setPublishDate(e.target.value)}
                   />
-                ) : f.field_type === "multi_select" ? (
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
-                    {f.depends_on && options.length === 0 && (
-                      <p className="text-xs text-muted-foreground">
-                        {parentChosen ? `No options under this ${parentLabel}.` : `Choose ${parentLabel} first.`}
-                      </p>
-                    )}
-                    {options.map((o) => {
-                      const list = Array.isArray(value) ? value : [];
-                      const on = list.includes(o);
-                      return (
+                </div>
+                <div className="min-w-0 space-y-2">
+                  {label("Release time", `${uid}-time`)}
+                  <TimeInput
+                    id={`${uid}-time`}
+                    label="Release time"
+                    disabled={dateLocked}
+                    value={publishTime}
+                    onChange={setPublishTime}
+                  />
+                </div>
+              </div>
+              {dateLocked && (
+                <p className="text-xs text-muted-foreground">
+                  Published, so the date and time are fixed. Choose Scheduled or Planned below to change them.
+                </p>
+              )}
+              {blocked.length > 0 && (
+                <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+                  This date is greyed out on the calendar ({blocked.join(", ")}).
+                </p>
+              )}
+              {!isIdea && (
+                <div className="space-y-2">
+                  <Label>Status</Label>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
+                    {STATUS_CHOICES.map(([value, text, hint]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={status === value}
+                        disabled={gated(value) && status !== value}
+                        title={gated(value) ? GATE_HINT : undefined}
+                        onClick={() => setStatus(value)}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-left text-sm",
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                          status === value ? "border-brand bg-brand-soft text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        <span className="block font-medium">{text}</span>
+                        <span className="block text-xs text-muted-foreground">{hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {!approvalsIn && <p className="text-xs text-muted-foreground">{GATE_HINT}</p>}
+                </div>
+              )}
+
+              {fields.map((f) => {
+                // Approval fields (owner, Dec 17): chips, and a note for Go without approval.
+                if (isApprovalField(f.key)) {
+                  const a = approvalOf(f.key)!;
+                  const v = values[f.key];
+                  return (
+                    <ApprovalPicker
+                      key={f.key}
+                      field={f}
+                      value={typeof v === "string" ? v : null}
+                      note={approvalNote[a.kind]}
+                      invalid={errorField === f.key}
+                      onValue={(next) => {
+                        if (next === null)
+                          setValues((m) => {
+                            const copy = { ...m };
+                            delete copy[f.key];
+                            return copy;
+                          });
+                        else set(f.key, next);
+                        if (errorField === f.key) setErrorField(null);
+                      }}
+                      onNote={(n) => setApprovalNote((m) => ({ ...m, [a.kind]: n }))}
+                    />
+                  );
+                }
+                const id = `${uid}-${f.key}`;
+                const value = values[f.key];
+                // Campaign is needed even for ideas (owner, Dec 16).
+                const required = f.key === COLOR_FIELD || (f.required && !isIdea);
+                // Connected fields (owner, Dec 16): only the options under the parent's answer.
+                const options = optionsFor(f, f.depends_on ? values[f.depends_on] : undefined);
+                const parentLabel = fields.find((x) => x.key === f.depends_on)?.label ?? "";
+                const parentValue = f.depends_on ? values[f.depends_on] : undefined;
+                const parentChosen = !!parentValue && !isNA(parentValue) && valueText(parentValue).trim() !== "";
+                const na = isNA(value);
+                // Descriptions of the chosen options (owner, Dec 16).
+                const chosenHelp = (Array.isArray(value) ? value : value ? [value] : [])
+                  .filter((o) => f.option_help[o])
+                  .map((o) => ({ o, help: f.option_help[o]! }));
+                return (
+                  <Fragment key={f.key}>
+                    <div
+                      data-field={f.key}
+                      aria-invalid={errorField === f.key || undefined}
+                      className={cn("space-y-2", errorField === f.key && errorRing)}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        {label(f.label, id, required)}
+                        {/* Not applicable (owner, Dec 16), where the field allows it. */}
+                        {f.allow_na && (
+                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Checkbox
+                              checked={na}
+                              onCheckedChange={(c) =>
+                                c === true
+                                  ? set(f.key, NOT_APPLICABLE)
+                                  : setValues((v) => {
+                                      const next = { ...v };
+                                      delete next[f.key];
+                                      return next;
+                                    })
+                              }
+                            />
+                            Not applicable
+                          </label>
+                        )}
+                      </div>
+                      {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
+                      {na ? (
+                        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                          Not applicable
+                        </p>
+                      ) : f.field_type === "long_text" ? (
+                        <Textarea
+                          id={id}
+                          rows={3}
+                          maxLength={5000}
+                          value={typeof value === "string" ? value : ""}
+                          onChange={(e) => set(f.key, e.target.value)}
+                        />
+                      ) : f.field_type === "multi_select" ? (
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
+                          {f.depends_on && options.length === 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {parentChosen ? `No options under this ${parentLabel}.` : `Choose ${parentLabel} first.`}
+                            </p>
+                          )}
+                          {options.map((o) => {
+                            const list = Array.isArray(value) ? value : [];
+                            const on = list.includes(o);
+                            return (
+                              <button
+                                key={o}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => set(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
+                                  on
+                                    ? "border-brand bg-brand-soft font-medium text-brand"
+                                    : "text-muted-foreground hover:bg-muted",
+                                )}
+                              >
+                                {f.key === "platforms" && <PlatformIcon name={o} size={14} />}
+                                {o}
+                              </button>
+                            );
+                          })}
+                          {f.allow_other && (
+                            <OtherInput
+                              value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
+                              onChange={(other) => {
+                                const rest = (Array.isArray(value) ? value : []).filter((x) => !isOther(x));
+                                set(f.key, other === null ? rest : [...rest, other]);
+                              }}
+                              label={f.label}
+                            />
+                          )}
+                        </div>
+                      ) : f.field_type === "select" ? (
+                        <div className="flex items-center gap-2">
+                          {typeof value === "string" && f.option_colors[value] && (
+                            <span
+                              className="size-3 shrink-0 rounded-full"
+                              style={{ backgroundColor: f.option_colors[value] }}
+                            />
+                          )}
+                          <select
+                            id={id}
+                            value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
+                            onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
+                            disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
+                            className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm"
+                          >
+                            <option value="">
+                              {f.depends_on && !parentChosen ? `Choose ${parentLabel} first` : "—"}
+                            </option>
+                            {options.map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))}
+                            {f.allow_other && <option value="__other__">Other…</option>}
+                          </select>
+                          {typeof value === "string" && isOther(value) && (
+                            <Input
+                              autoFocus
+                              aria-label={`${f.label}: other`}
+                              placeholder="Type your answer"
+                              maxLength={150}
+                              value={value.slice(OTHER_PREFIX.length)}
+                              onChange={(e) => set(f.key, OTHER_PREFIX + e.target.value)}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <Input
+                            id={id}
+                            type={f.field_type === "url" ? "url" : "text"}
+                            maxLength={500}
+                            list={f.field_type === "suggest" ? `${id}-list` : undefined}
+                            placeholder={f.field_type === "url" ? "https://" : undefined}
+                            value={typeof value === "string" ? value : ""}
+                            onChange={(e) => set(f.key, e.target.value)}
+                          />
+                          {f.field_type === "suggest" && (
+                            <datalist id={`${id}-list`}>
+                              {(suggestions[f.key] ?? []).map((o) => (
+                                <option key={o} value={o} />
+                              ))}
+                            </datalist>
+                          )}
+                        </>
+                      )}
+                      {!na && chosenHelp.length > 0 && (
+                        <ul className="space-y-0.5 text-xs text-muted-foreground">
+                          {chosenHelp.map((h) => (
+                            <li key={h.o}>
+                              <span className="font-medium text-foreground">{h.o}:</span> {h.help}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </Fragment>
+                );
+              })}
+
+              {/* Design (owner, Dec 16): one design request per post, or a
+              template the team uses themselves. */}
+              <div className="space-y-3 rounded-lg border p-4">
+                <p className="font-medium">Design</p>
+                <label className={cn("flex items-center gap-2 text-sm", designId && "text-muted-foreground")}>
+                  <Checkbox
+                    checked={contentDone || !!designId}
+                    disabled={!!designId}
+                    onCheckedChange={(c) => setContentDone(c === true)}
+                  />
+                  Content finalized
+                  {designId && <span className="text-xs">(a design request is linked)</span>}
+                </label>
+                {template ? (
+                  <div className="space-y-2">
+                    <p className="text-sm">
+                      <span className="font-medium">Using a template.</span>{" "}
+                      <span className="text-muted-foreground">Add the link to the design you made.</span>
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Template design status">
+                      {(Object.keys(TEMPLATE_STATUS_LABELS) as TemplateStatus[]).map((st) => (
                         <button
-                          key={o}
+                          key={st}
                           type="button"
-                          aria-pressed={on}
-                          onClick={() => set(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
+                          role="radio"
+                          aria-checked={templateStatus === st}
+                          onClick={() => setTemplateStatus(st)}
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
-                            on
+                            "rounded-full border px-3 py-1 text-sm",
+                            templateStatus === st
                               ? "border-brand bg-brand-soft font-medium text-brand"
                               : "text-muted-foreground hover:bg-muted",
                           )}
                         >
-                          {f.key === "platforms" && <PlatformIcon name={o} size={14} />}
-                          {o}
+                          {TEMPLATE_STATUS_LABELS[st]}
                         </button>
-                      );
-                    })}
-                    {f.allow_other && (
-                      <OtherInput
-                        value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
-                        onChange={(other) => {
-                          const rest = (Array.isArray(value) ? value : []).filter((x) => !isOther(x));
-                          set(f.key, other === null ? rest : [...rest, other]);
-                        }}
-                        label={f.label}
-                      />
-                    )}
-                  </div>
-                ) : f.field_type === "select" ? (
-                  <div className="flex items-center gap-2">
-                    {typeof value === "string" && f.option_colors[value] && (
-                      <span
-                        className="size-3 shrink-0 rounded-full"
-                        style={{ backgroundColor: f.option_colors[value] }}
-                      />
-                    )}
-                    <select
-                      id={id}
-                      value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
-                      onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
-                      disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
-                      className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-                    >
-                      <option value="">{f.depends_on && !parentChosen ? `Choose ${parentLabel} first` : "—"}</option>
-                      {options.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
                       ))}
-                      {f.allow_other && <option value="__other__">Other…</option>}
-                    </select>
-                    {typeof value === "string" && isOther(value) && (
-                      <Input
-                        autoFocus
-                        aria-label={`${f.label}: other`}
-                        placeholder="Type your answer"
-                        maxLength={150}
-                        value={value.slice(OTHER_PREFIX.length)}
-                        onChange={(e) => set(f.key, OTHER_PREFIX + e.target.value)}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <Input
-                      id={id}
-                      type={f.field_type === "url" ? "url" : "text"}
-                      maxLength={500}
-                      list={f.field_type === "suggest" ? `${id}-list` : undefined}
-                      placeholder={f.field_type === "url" ? "https://" : undefined}
-                      value={typeof value === "string" ? value : ""}
-                      onChange={(e) => set(f.key, e.target.value)}
-                    />
-                    {f.field_type === "suggest" && (
-                      <datalist id={`${id}-list`}>
-                        {(suggestions[f.key] ?? []).map((o) => (
-                          <option key={o} value={o} />
-                        ))}
-                      </datalist>
-                    )}
-                  </>
-                )}
-                {!na && chosenHelp.length > 0 && (
-                  <ul className="space-y-0.5 text-xs text-muted-foreground">
-                    {chosenHelp.map((h) => (
-                      <li key={h.o}>
-                        <span className="font-medium text-foreground">{h.o}:</span> {h.help}
-                      </li>
+                    </div>
+                    {designLinks.map((l, i) => (
+                      <div key={i} className="flex gap-2">
+                        <Input
+                          value={l}
+                          type="url"
+                          placeholder="https://"
+                          aria-label={`Design link ${i + 1}`}
+                          onChange={(e) => setDesignLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove link"
+                          onClick={() =>
+                            setDesignLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))
+                          }
+                        >
+                          <XIcon />
+                        </Button>
+                      </div>
                     ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Design (owner, Dec 16): one design request per post, or a
-              template the team uses themselves. */}
-          <div className="space-y-3 rounded-lg border p-4">
-            <p className="font-medium">Design</p>
-            <label className={cn("flex items-center gap-2 text-sm", designId && "text-muted-foreground")}>
-              <Checkbox
-                checked={contentDone || !!designId}
-                disabled={!!designId}
-                onCheckedChange={(c) => setContentDone(c === true)}
-              />
-              Content finalized
-              {designId && <span className="text-xs">(a design request is linked)</span>}
-            </label>
-            {template ? (
-              <div className="space-y-2">
-                <p className="text-sm">
-                  <span className="font-medium">Using a template.</span>{" "}
-                  <span className="text-muted-foreground">Add the link to the design you made.</span>
-                </p>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Template design status">
-                  {(Object.keys(TEMPLATE_STATUS_LABELS) as TemplateStatus[]).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      role="radio"
-                      aria-checked={templateStatus === st}
-                      onClick={() => setTemplateStatus(st)}
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-sm",
-                        templateStatus === st
-                          ? "border-brand bg-brand-soft font-medium text-brand"
-                          : "text-muted-foreground hover:bg-muted",
+                    <div className="flex flex-wrap gap-2">
+                      {designLinks.length < 5 && (
+                        <Button variant="outline" size="sm" onClick={() => setDesignLinks((list) => [...list, ""])}>
+                          <PlusIcon />
+                          Add link
+                        </Button>
                       )}
-                    >
-                      {TEMPLATE_STATUS_LABELS[st]}
-                    </button>
-                  ))}
-                </div>
-                {designLinks.map((l, i) => (
-                  <div key={i} className="flex gap-2">
-                    <Input
-                      value={l}
-                      type="url"
-                      placeholder="https://"
-                      aria-label={`Design link ${i + 1}`}
-                      onChange={(e) => setDesignLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
-                    />
+                      <Button variant="ghost" size="sm" onClick={() => setTemplate(false)}>
+                        Don&apos;t use a template
+                      </Button>
+                    </div>
+                  </div>
+                ) : designId && design ? (
+                  <div className="space-y-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/admin/requests/${design.code}`}
+                        className="font-mono font-medium text-brand hover:underline"
+                        target="_blank"
+                      >
+                        {design.code}
+                      </Link>
+                      <StatusBadge status={design.status} />
+                      <span className="text-muted-foreground">{design.title}</span>
+                    </div>
+                    {/* Who's on it (owner, Dec 17). */}
+                    <div>
+                      <span className="text-muted-foreground">
+                        Assigned designer{design.designers.length > 1 ? "s" : ""}:{" "}
+                      </span>
+                      {design.designers.length ? design.designers.join(", ") : "Not assigned yet"}
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Output link/s: </span>
+                      {design.links.length === 0 ? (
+                        "Not yet available"
+                      ) : (
+                        <span className="inline-flex flex-wrap gap-x-3">
+                          {design.links.map((l) => (
+                            <a
+                              key={l.url}
+                              href={l.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-brand hover:underline"
+                            >
+                              {l.label}
+                              <ExternalLinkIcon className="size-3" />
+                            </a>
+                          ))}
+                        </span>
+                      )}
+                    </div>
+                    {designId !== post?.design_request_id && (
+                      <p className="text-xs text-muted-foreground">Linked here; click Save to keep it.</p>
+                    )}
                     <Button
                       variant="ghost"
-                      size="icon"
-                      aria-label="Remove link"
-                      onClick={() =>
-                        setDesignLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))
-                      }
+                      size="sm"
+                      onClick={() => {
+                        setDesignId(null);
+                        setDesign(null);
+                      }}
                     >
                       <XIcon />
+                      Unlink request
                     </Button>
                   </div>
-                ))}
-                <div className="flex flex-wrap gap-2">
-                  {designLinks.length < 5 && (
-                    <Button variant="outline" size="sm" onClick={() => setDesignLinks((list) => [...list, ""])}>
-                      <PlusIcon />
-                      Add link
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="sm" onClick={() => setTemplate(false)}>
-                    Don&apos;t use a template
-                  </Button>
-                </div>
-              </div>
-            ) : designId && design ? (
-              <div className="space-y-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/admin/requests/${design.code}`}
-                    className="font-mono font-medium text-brand hover:underline"
-                    target="_blank"
-                  >
-                    {design.code}
-                  </Link>
-                  <StatusBadge status={design.status} />
-                  <span className="text-muted-foreground">{design.title}</span>
-                </div>
-                {/* Who's on it (owner, Dec 17). */}
-                <div>
-                  <span className="text-muted-foreground">
-                    Assigned designer{design.designers.length > 1 ? "s" : ""}:{" "}
-                  </span>
-                  {design.designers.length ? design.designers.join(", ") : "Not assigned yet"}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Output link/s: </span>
-                  {design.links.length === 0 ? (
-                    "Not yet available"
-                  ) : (
-                    <span className="inline-flex flex-wrap gap-x-3">
-                      {design.links.map((l) => (
-                        <a
-                          key={l.url}
-                          href={l.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-brand hover:underline"
-                        >
-                          {l.label}
-                          <ExternalLinkIcon className="size-3" />
-                        </a>
-                      ))}
-                    </span>
-                  )}
-                </div>
-                {designId !== post?.design_request_id && (
-                  <p className="text-xs text-muted-foreground">Linked here; click Save to keep it.</p>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setDesignId(null);
-                    setDesign(null);
-                  }}
-                >
-                  <XIcon />
-                  Unlink request
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {post?.design_request_id && !designId && (
-                  <p className="text-xs text-muted-foreground">
-                    The request was unlinked; click Save to keep it that way.
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button disabled={!canFile || pending} onClick={fileRequest}>
-                    <FilePlus2Icon />
-                    File Design Request
-                  </Button>
-                  {/* Also needs Content finalized (owner, Dec 16). */}
-                  <Button
-                    variant="outline"
-                    disabled={!contentDone}
-                    onClick={() => {
-                      setTemplate(true);
-                      setTemplateStatus("not_started");
-                    }}
-                  >
-                    Use template
-                  </Button>
-                  {canFile && (
-                    <span className="text-xs text-muted-foreground">
-                      Opens the request form in a new tab. Once filed, link it below with its Request ID.
-                    </span>
-                  )}
-                  {!canFile && (
-                    <span className="text-xs text-muted-foreground">
-                      {isIdea
-                        ? "To file a request, give the post a date and tick Content finalized."
-                        : contentDone
-                          ? ""
-                          : "Tick Content finalized first."}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    value={linkCode}
-                    onChange={(e) => setLinkCode(e.target.value)}
-                    placeholder="MDR-26-0001"
-                    className="w-40 font-mono"
-                    aria-label="Request ID to link"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!linkCode.trim() || pending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        const result = await lookupRequest(linkCode, post?.id ?? null);
-                        if (!result.ok) {
-                          toast.error(result.error);
-                          return;
+                ) : (
+                  <div className="space-y-3">
+                    {post?.design_request_id && !designId && (
+                      <p className="text-xs text-muted-foreground">
+                        The request was unlinked; click Save to keep it that way.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button disabled={!canFile || pending} onClick={fileRequest}>
+                        <FilePlus2Icon />
+                        File Design Request
+                      </Button>
+                      {/* Also needs Content finalized (owner, Dec 16). */}
+                      <Button
+                        variant="outline"
+                        disabled={!contentDone}
+                        onClick={() => {
+                          setTemplate(true);
+                          setTemplateStatus("not_started");
+                        }}
+                      >
+                        Use template
+                      </Button>
+                      {canFile && (
+                        <span className="text-xs text-muted-foreground">
+                          Opens the request form in a new tab. Once filed, link it below with its Request ID.
+                        </span>
+                      )}
+                      {!canFile && (
+                        <span className="text-xs text-muted-foreground">
+                          {isIdea
+                            ? "To file a request, give the post a date and tick Content finalized."
+                            : contentDone
+                              ? ""
+                              : "Tick Content finalized first."}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        value={linkCode}
+                        onChange={(e) => setLinkCode(e.target.value)}
+                        placeholder="MDR-26-0001"
+                        className="w-40 font-mono"
+                        aria-label="Request ID to link"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!linkCode.trim() || pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const result = await lookupRequest(linkCode, post?.id ?? null);
+                            if (!result.ok) {
+                              toast.error(result.error);
+                              return;
+                            }
+                            setDesignId(result.id);
+                            setDesign(result.design);
+                            setLinkCode("");
+                          })
                         }
-                        setDesignId(result.id);
-                        setDesign(result.design);
-                        setLinkCode("");
-                      })
-                    }
-                  >
-                    <LinkIcon />
-                    Link existing request
-                  </Button>
-                </div>
+                      >
+                        <LinkIcon />
+                        Link existing request
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Links to the live post, after publishing (owner, Dec 16). */}
-          {!isIdea && status === "published" && (
-            <div className="space-y-2 rounded-lg border p-4">
-              <p className="font-medium">Post links (optional)</p>
-              {links.map((l, i) => (
-                <div key={i} className="flex gap-2">
-                  <Input
-                    value={l}
-                    placeholder="https://"
-                    type="url"
-                    aria-label={`Post link ${i + 1}`}
-                    onChange={(e) => setLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remove link"
-                    onClick={() => setLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))}
-                  >
-                    <XIcon />
-                  </Button>
+              {/* Links to the live post, one per ticked platform except Google
+                  Chat, after publishing (owner, Dec 17). */}
+              {!isIdea && status === "published" && (
+                <div className="space-y-3 rounded-lg border p-4">
+                  <p className="font-medium">Post links (optional)</p>
+                  {linkPlatforms(values).length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      Tick a platform under Platforms to add the link to its post.
+                    </p>
+                  )}
+                  {linkPlatforms(values).map((pl) => (
+                    <div key={pl} className="flex min-w-0 items-center gap-2">
+                      <span className="flex w-36 shrink-0 items-center gap-1.5 text-sm">
+                        <PlatformIcon name={pl} size={14} />
+                        <span className="truncate">{pl}</span>
+                      </span>
+                      <Input
+                        value={platformLinks[pl] ?? ""}
+                        placeholder="Paste the post link"
+                        type="url"
+                        aria-label={`${pl} post link`}
+                        onChange={(e) => setPlatformLinks((m) => ({ ...m, [pl]: e.target.value }))}
+                      />
+                    </div>
+                  ))}
+                  {/* Links added before per-platform links (Dec 16). */}
+                  {!!post?.published_links.length && (
+                    <div className="space-y-2 border-t pt-3">
+                      <p className="text-sm text-muted-foreground">Other links</p>
+                      {links.map((l, i) => (
+                        <div key={i} className="flex gap-2">
+                          <Input
+                            value={l}
+                            placeholder="https://"
+                            type="url"
+                            aria-label={`Other link ${i + 1}`}
+                            onChange={(e) => setLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                          />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Remove link"
+                            onClick={() =>
+                              setLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))
+                            }
+                          >
+                            <XIcon />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ))}
-              {links.length < 10 && (
-                <Button variant="outline" size="sm" onClick={() => setLinks((list) => [...list, ""])}>
-                  <PlusIcon />
-                  Add link
-                </Button>
               )}
-            </div>
+            </>
           )}
 
           {post && (
@@ -767,7 +1041,7 @@ export function PostDialog({
                 {activity?.length === 0 && <li className="text-muted-foreground">No activity recorded yet.</li>}
                 {activity?.map((a) => (
                   <li key={a.id}>
-                    <span className="font-medium">{a.actor ?? "System"}</span> {activityText(a)}
+                    <span className="font-medium">{a.actor ?? "System"}</span> {activityText(a, fields)}
                     <span className="block text-xs text-muted-foreground">{formatDateTime(a.at)}</span>
                   </li>
                 ))}
@@ -776,42 +1050,54 @@ export function PostDialog({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
-          {post ? (
-            confirmDelete ? (
-              <div className="flex items-center gap-2">
-                <span className="text-sm">Delete this post?</span>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => act(() => deletePost(post.id), "Post deleted")}
-                >
+        {!editMode ? (
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+            <Button onClick={() => setEditMode(true)}>
+              <PencilIcon />
+              Edit
+            </Button>
+          </DialogFooter>
+        ) : (
+          <DialogFooter className="gap-2 sm:justify-between">
+            {post ? (
+              confirmDelete ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">Delete this post?</span>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => act(() => deletePost(post.id), "Post deleted")}
+                  >
+                    Delete
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
+                    Keep
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+                  <Trash2Icon />
                   Delete
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Keep
-                </Button>
-              </div>
+              )
             ) : (
-              <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2Icon />
-                Delete
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={requestClose}>
+                Cancel
               </Button>
-            )
-          ) : (
-            <span />
-          )}
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={requestClose}>
-              Cancel
-            </Button>
-            {/* Save lights up only once something changed (owner, Dec 16). */}
-            <Button disabled={pending || !title.trim() || !dirty} onClick={() => save()}>
-              Save
-            </Button>
-          </div>
-        </DialogFooter>
+              {/* Save lights up only once something changed (owner, Dec 16). */}
+              <Button disabled={pending || !title.trim() || !dirty} onClick={() => save()}>
+                Save
+              </Button>
+            </div>
+          </DialogFooter>
+        )}
       </DialogContent>
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent className="sm:max-w-sm">
@@ -871,5 +1157,563 @@ function OtherInput({
         />
       )}
     </span>
+  );
+}
+
+// The read-only post details (owner, Dec 17): what the form holds, without inputs.
+function PostView({
+  post,
+  fields,
+  blocked,
+  status,
+  pending,
+  onStatus,
+  platformLinks,
+  onLinkSaved,
+  current,
+  approvalNote,
+  approvalsIn,
+  onApprovalSaved,
+}: {
+  post: PlannerPost;
+  fields: PlannerField[];
+  blocked: string[];
+  status: Exclude<PostStatus, "idea">;
+  pending: boolean;
+  onStatus: (status: Exclude<PostStatus, "idea">) => void;
+  platformLinks: Record<string, string>;
+  onLinkSaved: (platform: string, url: string) => void;
+  current: Record<string, FieldValue>;
+  approvalNote: Record<ApprovalKind, string>;
+  approvalsIn: boolean;
+  onApprovalSaved: (kind: ApprovalKind, value: string | null, note: string) => void;
+}) {
+  const row = (label: string, body: React.ReactNode) => (
+    <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm break-words">{body}</dd>
+    </div>
+  );
+  const none = <span className="text-muted-foreground">—</span>;
+  const linkList = (list: string[]) =>
+    list.length === 0 ? (
+      "Not yet available"
+    ) : (
+      <span className="flex flex-wrap gap-x-3 gap-y-1">
+        {list.map((l, i) => (
+          <a
+            key={l + i}
+            href={l}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 break-all text-brand hover:underline"
+          >
+            {list.length === 1 ? "Open link" : `Link ${i + 1}`}
+            <ExternalLinkIcon className="size-3 shrink-0" />
+          </a>
+        ))}
+      </span>
+    );
+
+  const design = post.design;
+  return (
+    <>
+      <dl className="space-y-3">
+        {row(
+          "Date to publish",
+          post.publish_date ? (
+            <>
+              {format(parseISO(post.publish_date), "EEE, MMM d, yyyy")}
+              {post.publish_time ? (
+                ` · ${timeText(post.publish_time)}`
+              ) : (
+                // No release time yet (owner, Dec 17).
+                <span className="text-muted-foreground italic"> · (time not set)</span>
+              )}
+            </>
+          ) : (
+            "No date yet (in Ideas)"
+          ),
+        )}
+        {post.status !== "idea" &&
+          row(
+            "Status",
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Status">
+              {STATUS_CHOICES.map(([value, text, hint]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={status === value}
+                  title={(value === "scheduled" || value === "published") && !approvalsIn ? GATE_HINT : hint}
+                  disabled={
+                    pending || ((value === "scheduled" || value === "published") && !approvalsIn && status !== value)
+                  }
+                  onClick={() => status !== value && onStatus(value)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
+                    status === value
+                      ? "border-brand bg-brand-soft font-medium text-brand"
+                      : "text-muted-foreground hover:bg-muted",
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
+              {!approvalsIn && <p className="w-full text-xs text-muted-foreground">{GATE_HINT}</p>}
+            </div>,
+          )}
+        {fields.map((f) => (
+          <Fragment key={f.key}>
+            {(() => {
+              // Approvals (owner, Dec 17): one click saves; current answers, not the saved snapshot.
+              if (isApprovalField(f.key)) {
+                const a = approvalOf(f.key)!;
+                const v = current[f.key];
+                return (
+                  <div>
+                    {row(
+                      f.label,
+                      <ApprovalRow
+                        postId={post.id}
+                        field={f}
+                        kind={a.kind}
+                        value={typeof v === "string" ? v : null}
+                        note={approvalNote[a.kind]}
+                        locked={status === "scheduled" || status === "published"}
+                        onSaved={(next, n) => onApprovalSaved(a.kind, next, n)}
+                      />,
+                    )}
+                  </div>
+                );
+              }
+              const value = post.fields[f.key];
+              if (isEmptyValue(value)) return <div key={f.key}>{row(f.label, none)}</div>;
+              if (isNA(value)) return <div key={f.key}>{row(f.label, "Not applicable")}</div>;
+              const list = Array.isArray(value) ? value : [value!];
+              return (
+                <div key={f.key}>
+                  {row(
+                    f.label,
+                    f.field_type === "url" ? (
+                      linkList(list)
+                    ) : f.key === "platforms" ? (
+                      <span className="flex flex-wrap gap-1.5">
+                        {list.map((o) => (
+                          <span key={o} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5">
+                            <PlatformIcon name={o} size={14} />
+                            {o}
+                          </span>
+                        ))}
+                      </span>
+                    ) : f.field_type === "long_text" ? (
+                      <span className="whitespace-pre-wrap">{valueText(value)}</span>
+                    ) : (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {typeof value === "string" && f.option_colors[value] && (
+                          <span
+                            className="size-3 shrink-0 rounded-full"
+                            style={{ backgroundColor: f.option_colors[value] }}
+                          />
+                        )}
+                        {valueText(value)}
+                      </span>
+                    ),
+                  )}
+                </div>
+              );
+            })()}
+          </Fragment>
+        ))}
+      </dl>
+      {blocked.length > 0 && (
+        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          This date is greyed out on the calendar ({blocked.join(", ")}).
+        </p>
+      )}
+
+      <div className="space-y-3 rounded-lg border p-4">
+        <p className="font-medium">Design</p>
+        <dl className="space-y-3">
+          {row("Content finalized", post.content_finalized ? "Yes" : "Not yet")}
+          {post.design_template ? (
+            <>
+              {row("Design", "Using a template")}
+              {row("Template status", TEMPLATE_STATUS_LABELS[post.template_status ?? "not_started"])}
+              {row("Design link/s", linkList(post.design_links))}
+            </>
+          ) : design ? (
+            <>
+              {row(
+                "Design request",
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/requests/${design.code}`}
+                    className="font-mono font-medium text-brand hover:underline"
+                    target="_blank"
+                  >
+                    {design.code}
+                  </Link>
+                  <StatusBadge status={design.status} />
+                  <span className="text-muted-foreground">{design.title}</span>
+                </span>,
+              )}
+              {row(
+                `Assigned designer${design.designers.length > 1 ? "s" : ""}`,
+                design.designers.length ? design.designers.join(", ") : "Not assigned yet",
+              )}
+              {row(
+                "Output link/s",
+                design.links.length === 0 ? (
+                  "Not yet available"
+                ) : (
+                  <span className="flex flex-wrap gap-x-3 gap-y-1">
+                    {design.links.map((l) => (
+                      <a
+                        key={l.url}
+                        href={l.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-brand hover:underline"
+                      >
+                        {l.label}
+                        <ExternalLinkIcon className="size-3 shrink-0" />
+                      </a>
+                    ))}
+                  </span>
+                ),
+              )}
+            </>
+          ) : (
+            row("Design", <span className="text-muted-foreground">No design request or template yet</span>)
+          )}
+        </dl>
+      </div>
+
+      {/* Post links (owner, Dec 17): once published, a box per ticked
+          platform (not Google Chat), saved one at a time with the check. */}
+      {status === "published" && (
+        <div className="space-y-3 rounded-lg border p-4">
+          <p className="font-medium">
+            Post links <span className="text-sm font-normal text-muted-foreground">(optional)</span>
+          </p>
+          {linkPlatforms(post.fields).length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Tick a platform under Platforms (click the pencil) to add the link to its post.
+            </p>
+          )}
+          {linkPlatforms(post.fields).map((pl) => (
+            <PlatformLinkRow
+              key={pl}
+              postId={post.id}
+              platform={pl}
+              saved={platformLinks[pl] ?? ""}
+              onSaved={(url) => onLinkSaved(pl, url)}
+            />
+          ))}
+          {post.published_links.length > 0 && (
+            <div className="border-t pt-3 text-sm">
+              <span className="text-muted-foreground">Other links: </span>
+              {linkList(post.published_links)}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+// One platform's post link in the details: paste, then the check saves it.
+function PlatformLinkRow({
+  postId,
+  platform,
+  saved,
+  onSaved,
+}: {
+  postId: string;
+  platform: string;
+  saved: string;
+  onSaved: (url: string) => void;
+}) {
+  const [editing, setEditing] = useState(!saved);
+  const [text, setText] = useState(saved);
+  const [pending, startTransition] = useTransition();
+  const changed = text.trim() !== saved;
+  const save = () =>
+    startTransition(async () => {
+      const result = await setPlatformLink(postId, platform, text);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const url = text.trim();
+      onSaved(url);
+      setEditing(!url);
+      toast.success(url ? `${platform} link saved` : `${platform} link removed`);
+    });
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+      <span className="flex w-36 shrink-0 items-center gap-1.5 text-sm">
+        <PlatformIcon name={platform} size={14} />
+        <span className="truncate">{platform}</span>
+      </span>
+      {editing ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <Input
+            value={text}
+            type="url"
+            placeholder="Paste the post link"
+            aria-label={`${platform} post link`}
+            disabled={pending}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && changed) {
+                e.preventDefault();
+                save();
+              }
+            }}
+          />
+          <Button
+            size="icon"
+            variant={changed ? "default" : "ghost"}
+            aria-label={`Save the ${platform} link`}
+            title="Save"
+            disabled={pending || !changed}
+            onClick={save}
+          >
+            <CheckIcon />
+          </Button>
+          {saved && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Cancel"
+              title="Cancel"
+              disabled={pending}
+              onClick={() => {
+                setText(saved);
+                setEditing(false);
+              }}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <a
+            href={saved}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 text-sm text-brand hover:underline"
+          >
+            <span className="truncate">{saved}</span>
+            <ExternalLinkIcon className="size-3 shrink-0" />
+          </a>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="ml-auto shrink-0"
+            aria-label={`Edit the ${platform} link`}
+            title="Edit link"
+            onClick={() => setEditing(true)}
+          >
+            <PencilIcon />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// An approval in the form (owner, Dec 17): the field's options as chips
+// (click the picked one again to clear it), and a note for Go without approval.
+function ApprovalPicker({
+  field,
+  value,
+  note,
+  invalid,
+  onValue,
+  onNote,
+}: {
+  field: PlannerField;
+  value: string | null;
+  note: string;
+  invalid: boolean;
+  onValue: (v: string | null) => void;
+  onNote: (n: string) => void;
+}) {
+  return (
+    <div data-field={field.key} className={cn("space-y-2", invalid && errorRing)}>
+      <Label>{field.label}</Label>
+      {field.help_text && <p className="text-xs text-muted-foreground">{field.help_text}</p>}
+      <ApprovalChips options={field.options} allowNa={field.allow_na} value={value} onPick={onValue} />
+      {value === GO_WITHOUT && (
+        <Input
+          value={note}
+          maxLength={500}
+          autoFocus
+          placeholder="Why go without approval? (required)"
+          aria-label={`${field.label}: note`}
+          onChange={(e) => onNote(e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ApprovalChips({
+  options,
+  allowNa,
+  value,
+  onPick,
+  disabled,
+}: {
+  options: string[];
+  allowNa?: boolean;
+  value: string | null;
+  onPick: (v: string | null) => void;
+  disabled?: (v: string) => boolean;
+}) {
+  // An answer whose option was since removed in Settings still shows.
+  // Not applicable comes last where the field allows it (owner, Dec 17).
+  const all = allowNa ? [...options, NOT_APPLICABLE] : options;
+  const list = value && !all.includes(value) ? [...all, value] : all;
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+      {list.map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          title={value === v ? "Click again to clear" : undefined}
+          disabled={disabled?.(v)}
+          onClick={() => onPick(value === v ? null : v)}
+          className={cn(
+            "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
+            value === v
+              ? v === APPROVED
+                ? "border-emerald-600 bg-emerald-50 font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+                : v === GO_WITHOUT
+                  ? "border-amber-600 bg-amber-50 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                  : v === NOT_APPLICABLE
+                    ? "border-slate-500 bg-slate-100 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    : "border-brand bg-brand-soft font-medium text-brand"
+              : "text-muted-foreground hover:bg-muted",
+          )}
+        >
+          {v === NOT_APPLICABLE ? "Not applicable" : v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// An approval in the post details (owner, Dec 17): one click saves it (click
+// the picked one again to clear it); Go without approval asks for the note
+// first, saved with the check.
+function ApprovalRow({
+  postId,
+  field,
+  kind,
+  value,
+  note,
+  locked,
+  onSaved,
+}: {
+  postId: string;
+  field: PlannerField;
+  kind: ApprovalKind;
+  value: string | null;
+  note: string;
+  locked: boolean;
+  onSaved: (value: string | null, note: string) => void;
+}) {
+  const [drafting, setDrafting] = useState(false);
+  const [text, setText] = useState(note);
+  const [pending, startTransition] = useTransition();
+  const save = (v: string | null, n: string) =>
+    startTransition(async () => {
+      const result = await setApproval(postId, kind, v, n);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      onSaved(v, v === GO_WITHOUT ? n.trim() : "");
+      setDrafting(false);
+      toast.success(v ? `${field.label}: ${v === NOT_APPLICABLE ? "Not applicable" : v}` : `${field.label} cleared`);
+    });
+  return (
+    <div className="space-y-2">
+      {!value && !drafting && <p className="text-xs text-muted-foreground">Not set yet.</p>}
+      <ApprovalChips
+        options={field.options}
+        allowNa={field.allow_na}
+        value={drafting ? GO_WITHOUT : value}
+        // On a Scheduled / Published post, only choices that keep it allowed
+        // (and the picked one can't be cleared).
+        disabled={(v) => pending || (locked && (!approvalOk(v) || v === value))}
+        onPick={(v) => {
+          if (drafting) {
+            setDrafting(false);
+            if (v === null || v === value) return;
+          }
+          if (v === GO_WITHOUT) {
+            setText(value === GO_WITHOUT ? note : "");
+            setDrafting(true);
+          } else if (v !== value) save(v, "");
+        }}
+      />
+      {drafting ? (
+        <div className="flex min-w-0 items-center gap-1">
+          <Input
+            value={text}
+            maxLength={500}
+            autoFocus
+            disabled={pending}
+            placeholder="Why go without approval? (required)"
+            aria-label={`${field.label}: note`}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && text.trim()) {
+                e.preventDefault();
+                save(GO_WITHOUT, text);
+              }
+            }}
+          />
+          <Button
+            size="icon"
+            aria-label="Save"
+            title="Save"
+            disabled={pending || !text.trim()}
+            onClick={() => save(GO_WITHOUT, text)}
+          >
+            <CheckIcon />
+          </Button>
+          <Button size="icon" variant="ghost" aria-label="Cancel" title="Cancel" onClick={() => setDrafting(false)}>
+            <XIcon />
+          </Button>
+        </div>
+      ) : (
+        value === GO_WITHOUT &&
+        note && (
+          <p className="text-sm">
+            <span className="text-muted-foreground">Note: </span>
+            {note}
+            <button
+              type="button"
+              className="ml-2 text-xs text-brand hover:underline"
+              onClick={() => {
+                setText(note);
+                setDrafting(true);
+              }}
+            >
+              Edit note
+            </button>
+          </p>
+        )
+      )}
+    </div>
   );
 }
