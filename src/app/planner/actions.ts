@@ -18,6 +18,7 @@ import {
   type PlannerField,
   type PostDesign,
   toPlannerField,
+  linkPlatforms,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
 import { createClient } from "@/lib/supabase/server";
@@ -45,6 +46,8 @@ const postInput = z.object({
   publish_time: z.string().nullable(),
   content_finalized: z.boolean(),
   published_links: z.array(z.string()),
+  // A link per platform once published (owner, Dec 17).
+  platform_links: z.record(z.string(), z.string()).optional(),
   // One design request per post, or a template the team uses themselves.
   design_request_id: z.uuid().nullable(),
   design_template: z.boolean(),
@@ -156,7 +159,20 @@ export async function savePost(input: PostInput): Promise<Result> {
     }
   }
 
+  // Platform links (owner, Dec 17): only for ticked platforms that get one,
+  // and only saved while the post is published (kept as they are otherwise).
+  const platformLinks: Record<string, string> = {};
+  const allowedPlatforms = linkPlatforms(values);
+  for (const [platform, raw] of Object.entries(p.platform_links ?? {})) {
+    const url = raw.trim();
+    if (!url || !allowedPlatforms.includes(platform)) continue;
+    if (!URL_RE.test(url) || url.length > 500)
+      return { ok: false, error: `The ${platform} link must start with http:// or https://.` };
+    platformLinks[platform] = url;
+  }
+
   const row = {
+    ...(p.status === "published" && p.platform_links ? { platform_links: platformLinks } : {}),
     title,
     status: p.status,
     publish_date: isIdea ? null : p.publish_date,
@@ -236,6 +252,33 @@ export async function setQuickStatus(
   if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
   const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// One platform's post link, saved from the post details (owner, Dec 17).
+// An empty link removes it.
+export async function setPlatformLink(id: string, platform: string, link: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  const url = link.trim();
+  if (url && (!URL_RE.test(url) || url.length > 500))
+    return { ok: false, error: "The link must start with http:// or https://." };
+  const supabase = await createClient();
+  const { data: post } = await supabase
+    .from("social_posts")
+    .select("status, fields, platform_links")
+    .eq("id", id)
+    .maybeSingle();
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (post.status !== "published") return { ok: false, error: "Post links can be added once the post is published." };
+  if (!linkPlatforms((post.fields ?? {}) as Record<string, FieldValue>).includes(platform))
+    return { ok: false, error: `${platform} isn't ticked under Platforms for this post.` };
+  const next = { ...((post.platform_links ?? {}) as Record<string, string>) };
+  if (url) next[platform] = url;
+  else delete next[platform];
+  const { error } = await supabase.from("social_posts").update({ platform_links: next }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the link. Please try again." };
   refresh();
   return { ok: true };
 }

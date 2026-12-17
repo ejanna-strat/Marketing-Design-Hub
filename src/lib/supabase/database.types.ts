@@ -1189,6 +1189,7 @@ export type Database = {
           position: number;
           content_finalized: boolean;
           published_links: string[];
+          platform_links: Json;
           design_template: boolean;
           design_links: string[];
           template_status: string | null;
@@ -1208,6 +1209,7 @@ export type Database = {
           position?: number;
           content_finalized?: boolean;
           published_links?: string[];
+          platform_links?: Json;
           design_template?: boolean;
           design_links?: string[];
           template_status?: string | null;
@@ -1227,6 +1229,7 @@ export type Database = {
           position?: number;
           content_finalized?: boolean;
           published_links?: string[];
+          platform_links?: Json;
           design_template?: boolean;
           design_links?: string[];
           template_status?: string | null;
