@@ -166,7 +166,7 @@ export default async function PlannerReportsPage({
                 </span>
               ))}
             </div>
-            <BarList data={shares(COLOR_FIELD)} unit="posts" total={total} emptyText="No posts in this period." />
+            <BarList data={shares(COLOR_FIELD)} unit="entries" total={total} emptyText="No entries in this period." />
           </CardContent>
         </Card>
         <Card>
@@ -174,7 +174,7 @@ export default async function PlannerReportsPage({
             <CardTitle>Artwork type share</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarList data={shares("asset_type")} unit="posts" total={total} emptyText="No posts in this period." />
+            <BarList data={shares("asset_type")} unit="entries" total={total} emptyText="No entries in this period." />
           </CardContent>
         </Card>
         <Card>
@@ -182,16 +182,21 @@ export default async function PlannerReportsPage({
             <CardTitle>Type of content promoted</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarList data={shares("content_type")} unit="posts" total={total} emptyText="No posts in this period." />
+            <BarList
+              data={shares("content_type")}
+              unit="entries"
+              total={total}
+              emptyText="No entries in this period."
+            />
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>Platforms</CardTitle>
-            <CardDescription>A post on two platforms counts for each.</CardDescription>
+            <CardDescription>An entry on two platforms counts for each.</CardDescription>
           </CardHeader>
           <CardContent>
-            <BarList data={shares("platforms")} unit="posts" total={total} emptyText="No posts in this period." />
+            <BarList data={shares("platforms")} unit="entries" total={total} emptyText="No entries in this period." />
           </CardContent>
         </Card>
         <Card>
@@ -199,12 +204,12 @@ export default async function PlannerReportsPage({
             <CardTitle>Usual posting time</CardTitle>
             <CardDescription>
               {overall
-                ? `Most used: ${overall.time} (${overall.times} of ${timed.length} posts with a time).`
+                ? `Most used: ${overall.time} (${overall.times} of ${timed.length} entries with a time).`
                 : "No release times yet."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <BarList data={hours} unit="posts" total={timed.length} emptyText="No release times yet." />
+            <BarList data={hours} unit="entries" total={timed.length} emptyText="No release times yet." />
           </CardContent>
         </Card>
         <Card>
@@ -220,7 +225,7 @@ export default async function PlannerReportsPage({
                   <tr className="border-b text-left text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Campaign</th>
                     <th className="px-3 py-2 font-medium">Most used time</th>
-                    <th className="px-3 py-2 text-right font-medium">Posts with a time</th>
+                    <th className="px-3 py-2 text-right font-medium">Entries with a time</th>
                   </tr>
                 </thead>
                 <tbody>

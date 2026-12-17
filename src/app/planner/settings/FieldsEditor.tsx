@@ -61,9 +61,9 @@ export function FieldsEditor({ fields }: { fields: PlannerField[] }) {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
-          <CardTitle>Post form</CardTitle>
+          <CardTitle>Entry form</CardTitle>
           <CardDescription>
-            Title of the post, date to publish and release time are always there. Drag a row by its grip to change the
+            Title of the entry, date to publish and release time are always there. Drag a row by its grip to change the
             order. Changes apply right away.
           </CardDescription>
         </div>
@@ -365,7 +365,7 @@ function FieldDialog({
       >
         <DialogHeader>
           <DialogTitle>{field ? "Edit field" : "Add field"}</DialogTitle>
-          <DialogDescription>Required fields apply once a post has a date; ideas can stay rough.</DialogDescription>
+          <DialogDescription>Required fields apply once an entry has a date; ideas can stay rough.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -385,7 +385,7 @@ function FieldDialog({
             )}
             {copy && (
               <p className="text-xs text-muted-foreground">
-                Shown in each post&apos;s Design box. Tick &ldquo;Allows design request&rdquo; on the options where the
+                Shown in each entry&apos;s Design box. Tick &ldquo;Allows design request&rdquo; on the options where the
                 team can file a design request or use a template; at the other options both buttons are greyed out. The
                 field stays visible.
               </p>
@@ -393,14 +393,14 @@ function FieldDialog({
             {socmed && (
               <p className="text-xs text-muted-foreground">
                 New posts start at &ldquo;Not started&rdquo;; from 7 working days before the post, a daily reminder
-                email goes out while it&apos;s still Not started (Planner Settings → Notifications). A post can be
+                email goes out while it&apos;s still Not started (Planner Settings → Notifications). An entry can be
                 Scheduled or Published only when it&apos;s &ldquo;Approved&rdquo;. Those two options are fixed and the
                 field stays visible; the name, help text and other options can change.
               </p>
             )}
             {approval && (
               <p className="text-xs text-muted-foreground">
-                Scheduling depends on this field: a post can be Scheduled or Published only when it&apos;s
+                Scheduling depends on this field: an entry can be Scheduled or Published only when it&apos;s
                 &ldquo;Approved&rdquo;, &ldquo;Go without approval&rdquo; (which asks for a note) or, if allowed below,
                 &ldquo;Not applicable&rdquo;. Those two options are fixed and the field stays visible; the name, help
                 text and other options can change.
@@ -445,8 +445,8 @@ function FieldDialog({
               </select>
               {parentField && (
                 <p className="text-xs text-muted-foreground">
-                  Add each option under the {parentField.label} it belongs to. A post then shows only the options under
-                  the {parentField.label} chosen.
+                  Add each option under the {parentField.label} it belongs to. An entry then shows only the options
+                  under the {parentField.label} chosen.
                 </p>
               )}
             </div>
@@ -552,7 +552,7 @@ function FieldDialog({
           {!copy && !socmed && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
-              Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
+              Allow &ldquo;Not applicable&rdquo; (e.g. for holiday entries or executive greetings)
               {approval && " (counts like Approved for scheduling)"}
             </label>
           )}

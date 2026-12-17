@@ -340,14 +340,14 @@ export function PlannerBoard({
     const post = posts.find((p) => p.id === id) ?? ideas.find((p) => p.id === id);
     if (!post) return;
     if (post.status === "published") {
-      toast.error("This post is published, so it can't be moved. Untick Published first.");
+      toast.error("This entry is published, so it can't be moved. Untick Published first.");
       return;
     }
     // A scheduled post is already queued in the scheduling tool (owner, Dec 16):
     // moving it asks first, with the new date and time to check.
     if (post.status === "scheduled" && !confirmed) {
       if (date === null) {
-        toast.error("This post is scheduled, so it can't go back to Ideas. Untick Scheduled first.");
+        toast.error("This entry is scheduled, so it can't go back to Ideas. Untick Scheduled first.");
         return;
       }
       setScheduledMove({
@@ -399,13 +399,13 @@ export function PlannerBoard({
     // Both approvals first (owner, Dec 17).
     if (status !== "planned" && !approvalsOk(p.fields)) {
       toast.error(
-        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
+        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the entry).",
       );
       return;
     }
     // SocMed copy approved too (owner, Dec 17).
     if (status !== "planned" && !socmedOk(p.fields)) {
-      toast.error("Set SocMed Copy Status to Approved first (open the post).");
+      toast.error("Set SocMed Copy Status to Approved first (open the entry).");
       return;
     }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
@@ -503,7 +503,7 @@ export function PlannerBoard({
         onClick={() => setEditing({ post: p, date: p.publish_date })}
         title={
           duplicateIds.has(p.id)
-            ? `Possible duplicate: another post on this day has the same title${compact ? ` (${p.title})` : ""}`
+            ? `Possible duplicate: another entry on this day has the same title${compact ? ` (${p.title})` : ""}`
             : compact
               ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}`
               : undefined
@@ -684,7 +684,7 @@ export function PlannerBoard({
               Placeholder
             </span>
           )}
-          {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare a post</span>}
+          {x.on_calendar && <span className="block truncate font-normal text-muted-foreground">Prepare an entry</span>}
         </span>
       </div>
     ));
@@ -710,7 +710,7 @@ export function PlannerBoard({
     <div className="space-y-4">
       {filed && (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-          Design request <span className="font-mono font-semibold">{filed}</span> was filed and linked to its post.
+          Design request <span className="font-mono font-semibold">{filed}</span> was filed and linked to its entry.
         </p>
       )}
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
@@ -819,7 +819,7 @@ export function PlannerBoard({
           </div>
           <Button onClick={() => setEditing({ post: null, date: today })}>
             <PlusIcon />
-            New post
+            New entry
           </Button>
         </div>
       </div>
@@ -1161,7 +1161,7 @@ export function PlannerBoard({
               <span className="text-xs text-muted-foreground">{ideas.length}</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Jot ideas here, then drag one onto a day when it&apos;s ready. Drag a post here to unschedule it.
+              Jot ideas here, then drag one onto a day when it&apos;s ready. Drag an entry here to unschedule it.
             </p>
             {/* Ideas use the full post form (owner, Dec 16), with no date yet. */}
             <Button variant="outline" className="bg-background" onClick={() => setEditing({ post: null, date: null })}>
@@ -1277,7 +1277,7 @@ export function PlannerBoard({
               }}
             >
               <PlusIcon className="size-4" />
-              New post
+              New entry
             </button>
             <button
               type="button"
@@ -1371,7 +1371,7 @@ export function PlannerBoard({
       <Dialog open={!!scheduledMove} onOpenChange={(o) => !o && setScheduledMove(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Move a scheduled post?</DialogTitle>
+            <DialogTitle>Move a scheduled entry?</DialogTitle>
             <DialogDescription>
               &ldquo;{scheduledMove?.title}&rdquo; is already scheduled. Check the new date and time, and remember to
               change it in the scheduling tool too.
@@ -1424,7 +1424,7 @@ export function PlannerBoard({
       <Dialog open={!!cancelledMove} onOpenChange={(o) => !o && setCancelledMove(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Reopen this cancelled post?</DialogTitle>
+            <DialogTitle>Reopen this cancelled entry?</DialogTitle>
             <DialogDescription>
               &ldquo;{cancelledMove?.title}&rdquo; is cancelled. Reopen it on the new date, or just move it and keep it
               cancelled.
@@ -1872,8 +1872,8 @@ function SearchBox({
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
-        placeholder="Search posts, campaigns, MDR-…"
-        aria-label="Search posts"
+        placeholder="Search entries, campaigns, MDR-…"
+        aria-label="Search entries"
         className="h-8 pr-8 pl-8"
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -1903,9 +1903,9 @@ function SearchBox({
       {open && value.trim().length >= 2 && (
         <div className="absolute top-full left-0 z-40 mt-1 max-h-80 w-full min-w-72 overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-md">
           <p className="px-2 py-1 text-xs text-muted-foreground">
-            {loading ? "Searching all posts…" : `All dates and Ideas · ${results?.length ?? 0} found`}
+            {loading ? "Searching all entries…" : `All dates and Ideas · ${results?.length ?? 0} found`}
           </p>
-          {!loading && results?.length === 0 && <p className="px-2 py-2 text-muted-foreground">No posts match.</p>}
+          {!loading && results?.length === 0 && <p className="px-2 py-2 text-muted-foreground">No entries match.</p>}
           {results?.map((p) => (
             <button
               key={p.id}

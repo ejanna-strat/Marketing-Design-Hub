@@ -5,17 +5,17 @@
 export const PLANNER_TOPICS = [
   {
     topic: "planner_reminders",
-    name: "Posts that still need something",
-    what: "Posts going out in the next 3 days that are still a placeholder, not yet scheduled, waiting on an approval, or without finished artwork.",
+    name: "Entries that still need something",
+    what: "Entries going out in the next 3 days that are still a placeholder, not yet scheduled, waiting on an approval, or without finished artwork.",
     often:
-      "Every weekday at 8AM, one email listing all of them. It repeats daily until each post is sorted, moved, cancelled or deleted. No email when nothing needs attention.",
+      "Every weekday at 8AM, one email listing all of them. It repeats daily until each entry is sorted, moved, cancelled or deleted. No email when nothing needs attention.",
   },
   {
     topic: "planner_socmed_copy",
     name: "SocMed copy not started",
-    what: "Posts 7 working days away or sooner (weekends not counted) whose SocMed Copy Status is still Not started.",
+    what: "Entries 7 working days away or sooner (weekends not counted) whose SocMed Copy Status is still Not started.",
     often:
-      "Every weekday at 8AM, one email listing all of them. It repeats daily until the copy moves past Not started, or the post is moved, cancelled or deleted. No email when every copy has started.",
+      "Every weekday at 8AM, one email listing all of them. It repeats daily until the copy moves past Not started, or the entry is moved, cancelled or deleted. No email when every copy has started.",
   },
 ] as const;
 
