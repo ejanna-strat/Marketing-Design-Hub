@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useTransition } from "react";
+import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -40,6 +40,12 @@ import {
   type PlannerField,
   type PlannerPost,
   type PostDesign,
+  APPROVAL_LABELS,
+  APPROVAL_VALUES,
+  APPROVALS,
+  type ApprovalKind,
+  approvalOk,
+  type ApprovalValue,
   isNA,
   isOther,
   linkPlatforms,
@@ -62,6 +68,7 @@ import {
   lookupRequest,
   type PostInput,
   savePost,
+  setApproval,
   setPlatformLink,
   setQuickStatus,
 } from "./actions";
@@ -115,6 +122,20 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
     case "title":
     case "field":
       return editText(a, fields);
+    case "approval": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as {
+          kind?: ApprovalKind;
+          to?: ApprovalValue | null;
+          note?: string | null;
+        };
+        const which = APPROVALS.find((x) => x.kind === d.kind)?.short ?? "an approval";
+        if (!d.to) return `cleared ${which}`;
+        return `set ${which} to ${APPROVAL_LABELS[d.to]}${d.to === "go_without" && d.note ? ` (note: ${d.note})` : ""}`;
+      } catch {
+        return "updated an approval";
+      }
+    }
     case "platform_link": {
       try {
         const d = JSON.parse(a.detail ?? "{}") as { platform?: string; from?: string | null; to?: string | null };
@@ -171,6 +192,10 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
+// The field the approvals sit above (owner, Dec 17); last if it's gone.
+const NOTES_FIELD = "notes";
+const GATE_HINT = "Scheduled and Published need both approvals Approved or Go without approval.";
+
 // The statuses a post on the calendar can have, with a short hint.
 const STATUS_CHOICES = [
   ["placeholder", "Placeholder", "Date or time not final yet"],
@@ -214,6 +239,16 @@ export function PostDialog({
   const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
+  // Approvals (owner, Dec 17): BU's final content approval, Marketing Lead's GO.
+  const [approval, setApprovalState] = useState<Record<ApprovalKind, ApprovalValue | null>>({
+    bu: post?.bu_approval ?? null,
+    lead: post?.lead_approval ?? null,
+  });
+  const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
+    bu: post?.bu_approval_note ?? "",
+    lead: post?.lead_approval_note ?? "",
+  });
+  const approvalsIn = approvalOk(approval.bu) && approvalOk(approval.lead);
   const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkCode, setLinkCode] = useState("");
@@ -263,6 +298,10 @@ export function PostDialog({
     content_finalized: contentDone || !!designId,
     published_links: links,
     platform_links: platformLinks,
+    bu_approval: approval.bu,
+    bu_approval_note: approval.bu === "go_without" ? approvalNote.bu : null,
+    lead_approval: approval.lead,
+    lead_approval_note: approval.lead === "go_without" ? approvalNote.lead : null,
     design_request_id: template ? null : designId,
     design_template: template,
     design_links: template ? designLinks : [],
@@ -294,6 +333,17 @@ export function PostDialog({
     for (const f of fields) {
       const needed = f.key === COLOR_FIELD || (f.required && !isIdea);
       if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
+    }
+    for (const a of APPROVALS) {
+      if (approval[a.kind] === "go_without" && !approvalNote[a.kind].trim())
+        return { field: `approval_${a.kind}`, message: `Please add a note on why ${a.short} is Go without approval.` };
+    }
+    if ((status === "scheduled" || status === "published") && status !== post?.status && !isIdea && !approvalsIn) {
+      const a = APPROVALS.find((x) => !approvalOk(approval[x.kind]))!;
+      return {
+        field: `approval_${a.kind}`,
+        message: `${a.short} must be Approved or Go without approval before the post can be Scheduled or Published.`,
+      };
     }
     return null;
   }
@@ -362,6 +412,23 @@ export function PostDialog({
     });
   }
 
+  // Scheduled and Published wait for both approvals (owner, Dec 17).
+  const gated = (value: string) => (value === "scheduled" || value === "published") && !approvalsIn;
+  const approvalsEdit = APPROVALS.map((a) => (
+    <ApprovalPicker
+      key={a.kind}
+      kind={a.kind}
+      value={approval[a.kind]}
+      note={approvalNote[a.kind]}
+      invalid={errorField === `approval_${a.kind}`}
+      onValue={(v) => {
+        setApprovalState((m) => ({ ...m, [a.kind]: v }));
+        if (errorField === `approval_${a.kind}`) setErrorField(null);
+      }}
+      onNote={(n) => setApprovalNote((m) => ({ ...m, [a.kind]: n }))}
+    />
+  ));
+
   const label = (text: string, htmlFor: string, required?: boolean) => (
     <Label htmlFor={htmlFor}>
       {text}
@@ -428,6 +495,25 @@ export function PostDialog({
               status={status}
               pending={pending}
               platformLinks={platformLinks}
+              approval={approval}
+              approvalNote={approvalNote}
+              approvalsIn={approvalsIn}
+              onApprovalSaved={(kind, value, note) => {
+                const nextA = { ...approval, [kind]: value };
+                const nextN = { ...approvalNote, [kind]: note };
+                setApprovalState(nextA);
+                setApprovalNote(nextN);
+                setInitial(
+                  JSON.stringify({
+                    ...input(),
+                    bu_approval: nextA.bu,
+                    bu_approval_note: nextA.bu === "go_without" ? nextN.bu : null,
+                    lead_approval: nextA.lead,
+                    lead_approval_note: nextA.lead === "go_without" ? nextN.lead : null,
+                  }),
+                );
+                loadActivity(post.id).then(setActivity);
+              }}
               onLinkSaved={(platform, url) => {
                 const next = { ...platformLinks };
                 if (url) next[platform] = url;
@@ -509,9 +595,12 @@ export function PostDialog({
                         type="button"
                         role="radio"
                         aria-checked={status === value}
+                        disabled={gated(value) && status !== value}
+                        title={gated(value) ? GATE_HINT : undefined}
                         onClick={() => setStatus(value)}
                         className={cn(
                           "rounded-lg border px-3 py-1.5 text-left text-sm",
+                          "disabled:cursor-not-allowed disabled:opacity-50",
                           status === value ? "border-brand bg-brand-soft text-brand" : "hover:bg-muted",
                         )}
                       >
@@ -520,6 +609,7 @@ export function PostDialog({
                       </button>
                     ))}
                   </div>
+                  {!approvalsIn && <p className="text-xs text-muted-foreground">{GATE_HINT}</p>}
                 </div>
               )}
 
@@ -539,153 +629,156 @@ export function PostDialog({
                   .filter((o) => f.option_help[o])
                   .map((o) => ({ o, help: f.option_help[o]! }));
                 return (
-                  <div
-                    key={f.key}
-                    data-field={f.key}
-                    aria-invalid={errorField === f.key || undefined}
-                    className={cn("space-y-2", errorField === f.key && errorRing)}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      {label(f.label, id, required)}
-                      {/* Not applicable (owner, Dec 16), where the field allows it. */}
-                      {f.allow_na && (
-                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <Checkbox
-                            checked={na}
-                            onCheckedChange={(c) =>
-                              c === true
-                                ? set(f.key, NOT_APPLICABLE)
-                                : setValues((v) => {
-                                    const next = { ...v };
-                                    delete next[f.key];
-                                    return next;
-                                  })
-                            }
-                          />
+                  <Fragment key={f.key}>
+                    {f.key === NOTES_FIELD && approvalsEdit}
+                    <div
+                      data-field={f.key}
+                      aria-invalid={errorField === f.key || undefined}
+                      className={cn("space-y-2", errorField === f.key && errorRing)}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        {label(f.label, id, required)}
+                        {/* Not applicable (owner, Dec 16), where the field allows it. */}
+                        {f.allow_na && (
+                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Checkbox
+                              checked={na}
+                              onCheckedChange={(c) =>
+                                c === true
+                                  ? set(f.key, NOT_APPLICABLE)
+                                  : setValues((v) => {
+                                      const next = { ...v };
+                                      delete next[f.key];
+                                      return next;
+                                    })
+                              }
+                            />
+                            Not applicable
+                          </label>
+                        )}
+                      </div>
+                      {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
+                      {na ? (
+                        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
                           Not applicable
-                        </label>
-                      )}
-                    </div>
-                    {f.help_text && <p className="text-xs text-muted-foreground">{f.help_text}</p>}
-                    {na ? (
-                      <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                        Not applicable
-                      </p>
-                    ) : f.field_type === "long_text" ? (
-                      <Textarea
-                        id={id}
-                        rows={3}
-                        maxLength={5000}
-                        value={typeof value === "string" ? value : ""}
-                        onChange={(e) => set(f.key, e.target.value)}
-                      />
-                    ) : f.field_type === "multi_select" ? (
-                      <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
-                        {f.depends_on && options.length === 0 && (
-                          <p className="text-xs text-muted-foreground">
-                            {parentChosen ? `No options under this ${parentLabel}.` : `Choose ${parentLabel} first.`}
-                          </p>
-                        )}
-                        {options.map((o) => {
-                          const list = Array.isArray(value) ? value : [];
-                          const on = list.includes(o);
-                          return (
-                            <button
-                              key={o}
-                              type="button"
-                              aria-pressed={on}
-                              onClick={() => set(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
-                              className={cn(
-                                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
-                                on
-                                  ? "border-brand bg-brand-soft font-medium text-brand"
-                                  : "text-muted-foreground hover:bg-muted",
-                              )}
-                            >
-                              {f.key === "platforms" && <PlatformIcon name={o} size={14} />}
-                              {o}
-                            </button>
-                          );
-                        })}
-                        {f.allow_other && (
-                          <OtherInput
-                            value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
-                            onChange={(other) => {
-                              const rest = (Array.isArray(value) ? value : []).filter((x) => !isOther(x));
-                              set(f.key, other === null ? rest : [...rest, other]);
-                            }}
-                            label={f.label}
-                          />
-                        )}
-                      </div>
-                    ) : f.field_type === "select" ? (
-                      <div className="flex items-center gap-2">
-                        {typeof value === "string" && f.option_colors[value] && (
-                          <span
-                            className="size-3 shrink-0 rounded-full"
-                            style={{ backgroundColor: f.option_colors[value] }}
-                          />
-                        )}
-                        <select
+                        </p>
+                      ) : f.field_type === "long_text" ? (
+                        <Textarea
                           id={id}
-                          value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
-                          onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
-                          disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
-                          className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm"
-                        >
-                          <option value="">
-                            {f.depends_on && !parentChosen ? `Choose ${parentLabel} first` : "—"}
-                          </option>
-                          {options.map((o) => (
-                            <option key={o} value={o}>
-                              {o}
-                            </option>
-                          ))}
-                          {f.allow_other && <option value="__other__">Other…</option>}
-                        </select>
-                        {typeof value === "string" && isOther(value) && (
-                          <Input
-                            autoFocus
-                            aria-label={`${f.label}: other`}
-                            placeholder="Type your answer"
-                            maxLength={150}
-                            value={value.slice(OTHER_PREFIX.length)}
-                            onChange={(e) => set(f.key, OTHER_PREFIX + e.target.value)}
-                          />
-                        )}
-                      </div>
-                    ) : (
-                      <>
-                        <Input
-                          id={id}
-                          type={f.field_type === "url" ? "url" : "text"}
-                          maxLength={500}
-                          list={f.field_type === "suggest" ? `${id}-list` : undefined}
-                          placeholder={f.field_type === "url" ? "https://" : undefined}
+                          rows={3}
+                          maxLength={5000}
                           value={typeof value === "string" ? value : ""}
                           onChange={(e) => set(f.key, e.target.value)}
                         />
-                        {f.field_type === "suggest" && (
-                          <datalist id={`${id}-list`}>
-                            {(suggestions[f.key] ?? []).map((o) => (
-                              <option key={o} value={o} />
+                      ) : f.field_type === "multi_select" ? (
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>
+                          {f.depends_on && options.length === 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              {parentChosen ? `No options under this ${parentLabel}.` : `Choose ${parentLabel} first.`}
+                            </p>
+                          )}
+                          {options.map((o) => {
+                            const list = Array.isArray(value) ? value : [];
+                            const on = list.includes(o);
+                            return (
+                              <button
+                                key={o}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => set(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
+                                  on
+                                    ? "border-brand bg-brand-soft font-medium text-brand"
+                                    : "text-muted-foreground hover:bg-muted",
+                                )}
+                              >
+                                {f.key === "platforms" && <PlatformIcon name={o} size={14} />}
+                                {o}
+                              </button>
+                            );
+                          })}
+                          {f.allow_other && (
+                            <OtherInput
+                              value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
+                              onChange={(other) => {
+                                const rest = (Array.isArray(value) ? value : []).filter((x) => !isOther(x));
+                                set(f.key, other === null ? rest : [...rest, other]);
+                              }}
+                              label={f.label}
+                            />
+                          )}
+                        </div>
+                      ) : f.field_type === "select" ? (
+                        <div className="flex items-center gap-2">
+                          {typeof value === "string" && f.option_colors[value] && (
+                            <span
+                              className="size-3 shrink-0 rounded-full"
+                              style={{ backgroundColor: f.option_colors[value] }}
+                            />
+                          )}
+                          <select
+                            id={id}
+                            value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
+                            onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
+                            disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
+                            className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm"
+                          >
+                            <option value="">
+                              {f.depends_on && !parentChosen ? `Choose ${parentLabel} first` : "—"}
+                            </option>
+                            {options.map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
                             ))}
-                          </datalist>
-                        )}
-                      </>
-                    )}
-                    {!na && chosenHelp.length > 0 && (
-                      <ul className="space-y-0.5 text-xs text-muted-foreground">
-                        {chosenHelp.map((h) => (
-                          <li key={h.o}>
-                            <span className="font-medium text-foreground">{h.o}:</span> {h.help}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                            {f.allow_other && <option value="__other__">Other…</option>}
+                          </select>
+                          {typeof value === "string" && isOther(value) && (
+                            <Input
+                              autoFocus
+                              aria-label={`${f.label}: other`}
+                              placeholder="Type your answer"
+                              maxLength={150}
+                              value={value.slice(OTHER_PREFIX.length)}
+                              onChange={(e) => set(f.key, OTHER_PREFIX + e.target.value)}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <Input
+                            id={id}
+                            type={f.field_type === "url" ? "url" : "text"}
+                            maxLength={500}
+                            list={f.field_type === "suggest" ? `${id}-list` : undefined}
+                            placeholder={f.field_type === "url" ? "https://" : undefined}
+                            value={typeof value === "string" ? value : ""}
+                            onChange={(e) => set(f.key, e.target.value)}
+                          />
+                          {f.field_type === "suggest" && (
+                            <datalist id={`${id}-list`}>
+                              {(suggestions[f.key] ?? []).map((o) => (
+                                <option key={o} value={o} />
+                              ))}
+                            </datalist>
+                          )}
+                        </>
+                      )}
+                      {!na && chosenHelp.length > 0 && (
+                        <ul className="space-y-0.5 text-xs text-muted-foreground">
+                          {chosenHelp.map((h) => (
+                            <li key={h.o}>
+                              <span className="font-medium text-foreground">{h.o}:</span> {h.help}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </Fragment>
                 );
               })}
+              {!fields.some((f) => f.key === NOTES_FIELD) && approvalsEdit}
 
               {/* Design (owner, Dec 16): one design request per post, or a
               template the team uses themselves. */}
@@ -1077,6 +1170,10 @@ function PostView({
   onStatus,
   platformLinks,
   onLinkSaved,
+  approval,
+  approvalNote,
+  approvalsIn,
+  onApprovalSaved,
 }: {
   post: PlannerPost;
   fields: PlannerField[];
@@ -1086,6 +1183,10 @@ function PostView({
   onStatus: (status: Exclude<PostStatus, "idea">) => void;
   platformLinks: Record<string, string>;
   onLinkSaved: (platform: string, url: string) => void;
+  approval: Record<ApprovalKind, ApprovalValue | null>;
+  approvalNote: Record<ApprovalKind, string>;
+  approvalsIn: boolean;
+  onApprovalSaved: (kind: ApprovalKind, value: ApprovalValue | null, note: string) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1113,6 +1214,21 @@ function PostView({
         ))}
       </span>
     );
+  const approvalsView = APPROVALS.map((a) => (
+    <div key={a.kind}>
+      {row(
+        a.label,
+        <ApprovalRow
+          postId={post.id}
+          kind={a.kind}
+          value={approval[a.kind]}
+          note={approvalNote[a.kind]}
+          locked={status === "scheduled" || status === "published"}
+          onSaved={(v, n) => onApprovalSaved(a.kind, v, n)}
+        />,
+      )}
+    </div>
+  ));
   const design = post.design;
   return (
     <>
@@ -1143,11 +1259,13 @@ function PostView({
                   type="button"
                   role="radio"
                   aria-checked={status === value}
-                  title={hint}
-                  disabled={pending}
+                  title={(value === "scheduled" || value === "published") && !approvalsIn ? GATE_HINT : hint}
+                  disabled={
+                    pending || ((value === "scheduled" || value === "published") && !approvalsIn && status !== value)
+                  }
                   onClick={() => status !== value && onStatus(value)}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-sm disabled:opacity-60",
+                    "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
                     status === value
                       ? "border-brand bg-brand-soft font-medium text-brand"
                       : "text-muted-foreground hover:bg-muted",
@@ -1156,45 +1274,52 @@ function PostView({
                   {text}
                 </button>
               ))}
+              {!approvalsIn && <p className="w-full text-xs text-muted-foreground">{GATE_HINT}</p>}
             </div>,
           )}
-        {fields.map((f) => {
-          const value = post.fields[f.key];
-          if (isEmptyValue(value)) return <div key={f.key}>{row(f.label, none)}</div>;
-          if (isNA(value)) return <div key={f.key}>{row(f.label, "Not applicable")}</div>;
-          const list = Array.isArray(value) ? value : [value!];
-          return (
-            <div key={f.key}>
-              {row(
-                f.label,
-                f.field_type === "url" ? (
-                  linkList(list)
-                ) : f.key === "platforms" ? (
-                  <span className="flex flex-wrap gap-1.5">
-                    {list.map((o) => (
-                      <span key={o} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5">
-                        <PlatformIcon name={o} size={14} />
-                        {o}
+        {fields.map((f) => (
+          <Fragment key={f.key}>
+            {f.key === NOTES_FIELD && approvalsView}
+            {(() => {
+              const value = post.fields[f.key];
+              if (isEmptyValue(value)) return <div key={f.key}>{row(f.label, none)}</div>;
+              if (isNA(value)) return <div key={f.key}>{row(f.label, "Not applicable")}</div>;
+              const list = Array.isArray(value) ? value : [value!];
+              return (
+                <div key={f.key}>
+                  {row(
+                    f.label,
+                    f.field_type === "url" ? (
+                      linkList(list)
+                    ) : f.key === "platforms" ? (
+                      <span className="flex flex-wrap gap-1.5">
+                        {list.map((o) => (
+                          <span key={o} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5">
+                            <PlatformIcon name={o} size={14} />
+                            {o}
+                          </span>
+                        ))}
                       </span>
-                    ))}
-                  </span>
-                ) : f.field_type === "long_text" ? (
-                  <span className="whitespace-pre-wrap">{valueText(value)}</span>
-                ) : (
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
-                    {typeof value === "string" && f.option_colors[value] && (
-                      <span
-                        className="size-3 shrink-0 rounded-full"
-                        style={{ backgroundColor: f.option_colors[value] }}
-                      />
-                    )}
-                    {valueText(value)}
-                  </span>
-                ),
-              )}
-            </div>
-          );
-        })}
+                    ) : f.field_type === "long_text" ? (
+                      <span className="whitespace-pre-wrap">{valueText(value)}</span>
+                    ) : (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {typeof value === "string" && f.option_colors[value] && (
+                          <span
+                            className="size-3 shrink-0 rounded-full"
+                            style={{ backgroundColor: f.option_colors[value] }}
+                          />
+                        )}
+                        {valueText(value)}
+                      </span>
+                    ),
+                  )}
+                </div>
+              );
+            })()}
+          </Fragment>
+        ))}
+        {!fields.some((f) => f.key === NOTES_FIELD) && approvalsView}
       </dl>
       {blocked.length > 0 && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
@@ -1391,6 +1516,182 @@ function PlatformLinkRow({
             <PencilIcon />
           </Button>
         </div>
+      )}
+    </div>
+  );
+}
+
+// An approval in the form (owner, Dec 17): four choices, and a note when going
+// without approval.
+function ApprovalPicker({
+  kind,
+  value,
+  note,
+  invalid,
+  onValue,
+  onNote,
+}: {
+  kind: ApprovalKind;
+  value: ApprovalValue | null;
+  note: string;
+  invalid: boolean;
+  onValue: (v: ApprovalValue) => void;
+  onNote: (n: string) => void;
+}) {
+  const a = APPROVALS.find((x) => x.kind === kind)!;
+  return (
+    <div data-field={`approval_${kind}`} className={cn("space-y-2", invalid && errorRing)}>
+      <Label>{a.label}</Label>
+      <p className="text-xs text-muted-foreground">{a.help}</p>
+      <ApprovalChips value={value} onPick={onValue} />
+      {value === "go_without" && (
+        <Input
+          value={note}
+          maxLength={500}
+          autoFocus
+          placeholder="Why go without approval? (required)"
+          aria-label={`${a.short}: note`}
+          onChange={(e) => onNote(e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ApprovalChips({
+  value,
+  onPick,
+  disabled,
+}: {
+  value: ApprovalValue | null;
+  onPick: (v: ApprovalValue) => void;
+  disabled?: (v: ApprovalValue) => boolean;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+      {APPROVAL_VALUES.map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          disabled={disabled?.(v)}
+          onClick={() => onPick(v)}
+          className={cn(
+            "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
+            value === v
+              ? v === "approved"
+                ? "border-emerald-600 bg-emerald-50 font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+                : v === "go_without"
+                  ? "border-amber-600 bg-amber-50 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                  : "border-brand bg-brand-soft font-medium text-brand"
+              : "text-muted-foreground hover:bg-muted",
+          )}
+        >
+          {APPROVAL_LABELS[v]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// An approval in the post details (owner, Dec 17): one click saves it; Go
+// without approval asks for the note first, saved with the check.
+function ApprovalRow({
+  postId,
+  kind,
+  value,
+  note,
+  locked,
+  onSaved,
+}: {
+  postId: string;
+  kind: ApprovalKind;
+  value: ApprovalValue | null;
+  note: string;
+  locked: boolean;
+  onSaved: (value: ApprovalValue | null, note: string) => void;
+}) {
+  const a = APPROVALS.find((x) => x.kind === kind)!;
+  const [drafting, setDrafting] = useState(false);
+  const [text, setText] = useState(note);
+  const [pending, startTransition] = useTransition();
+  const save = (v: ApprovalValue, n: string) =>
+    startTransition(async () => {
+      const result = await setApproval(postId, kind, v, n);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      onSaved(v, v === "go_without" ? n.trim() : "");
+      setDrafting(false);
+      toast.success(`${a.short}: ${APPROVAL_LABELS[v]}`);
+    });
+  return (
+    <div className="space-y-2">
+      {!value && !drafting && <p className="text-xs text-muted-foreground">Not set yet.</p>}
+      <ApprovalChips
+        value={drafting ? "go_without" : value}
+        // On a Scheduled / Published post, only choices that keep it allowed.
+        disabled={(v) => pending || (locked && !approvalOk(v))}
+        onPick={(v) => {
+          if (v === "go_without") {
+            setText(value === "go_without" ? note : "");
+            setDrafting(true);
+          } else if (v !== value || drafting) {
+            setDrafting(false);
+            if (v !== value) save(v, "");
+          }
+        }}
+      />
+      {drafting ? (
+        <div className="flex min-w-0 items-center gap-1">
+          <Input
+            value={text}
+            maxLength={500}
+            autoFocus
+            disabled={pending}
+            placeholder="Why go without approval? (required)"
+            aria-label={`${a.short}: note`}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && text.trim()) {
+                e.preventDefault();
+                save("go_without", text);
+              }
+            }}
+          />
+          <Button
+            size="icon"
+            aria-label="Save"
+            title="Save"
+            disabled={pending || !text.trim()}
+            onClick={() => save("go_without", text)}
+          >
+            <CheckIcon />
+          </Button>
+          <Button size="icon" variant="ghost" aria-label="Cancel" title="Cancel" onClick={() => setDrafting(false)}>
+            <XIcon />
+          </Button>
+        </div>
+      ) : (
+        value === "go_without" &&
+        note && (
+          <p className="text-sm">
+            <span className="text-muted-foreground">Note: </span>
+            {note}
+            <button
+              type="button"
+              className="ml-2 text-xs text-brand hover:underline"
+              onClick={() => {
+                setText(note);
+                setDrafting(true);
+              }}
+            >
+              Edit note
+            </button>
+          </p>
+        )
       )}
     </div>
   );

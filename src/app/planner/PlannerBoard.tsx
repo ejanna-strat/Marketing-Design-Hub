@@ -42,6 +42,7 @@ import {
   dateColor,
   dateMatches,
   datesOn,
+  approvalOk,
   AUDIENCE_LABELS,
   AUDIENCE_STYLES,
   EVENT_TYPE_LABELS,
@@ -347,6 +348,11 @@ export function PlannerBoard({
 
   // Ticks on the calendar (owner, Dec 16): Scheduled first, then Published.
   function quick(p: PlannerPost, status: "planned" | "scheduled" | "published") {
+    // Both approvals first (owner, Dec 17).
+    if (status !== "planned" && !(approvalOk(p.bu_approval) && approvalOk(p.lead_approval))) {
+      toast.error("Set BU approval and Marketing Lead's GO to Approved or Go without approval first (open the post).");
+      return;
+    }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
     run(() => setQuickStatus(p.id, status), restore);
   }
