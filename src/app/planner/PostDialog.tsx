@@ -48,6 +48,9 @@ import {
   APPROVED,
   GO_WITHOUT,
   isApprovalField,
+  COPY_FIELD,
+  designAllowed,
+  isCopyField,
   isNA,
   isOther,
   linkPlatforms,
@@ -71,6 +74,7 @@ import {
   type PostInput,
   savePost,
   setApproval,
+  setCopyStatus,
   setPlatformLink,
   setQuickStatus,
 } from "./actions";
@@ -247,7 +251,6 @@ export function PostDialog({
   const [status, setStatus] = useState<Exclude<PostStatus, "idea">>(
     post && post.status !== "idea" ? post.status : "planned",
   );
-  const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
   const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
@@ -314,7 +317,6 @@ export function PostDialog({
     status: isIdea ? "idea" : status,
     publish_date: publishDate || null,
     publish_time: publishTime || null,
-    content_finalized: contentDone || !!designId,
     published_links: links,
     platform_links: platformLinks,
     bu_approval_note: noteFor("bu", values, approvalNote),
@@ -388,7 +390,14 @@ export function PostDialog({
 
   // File Design Request (owner, Dec 16): saves the post, then opens the New
   // Design Request form filled in from it; the request links back on submit.
-  const canFile = contentDone && !isIdea && !designId;
+  // Artwork Copy Status (owner, Dec 17): File Design Request and Use template
+  // open up at the stages ticked in Settings.
+  const copyField = fields.find((f) => f.key === COPY_FIELD);
+  const designOk = designAllowed(copyField, values[COPY_FIELD]);
+  const designHint = copyField?.design_options.length
+    ? `Set ${copyField.label} to ${copyField.design_options.join(" or ")} first.`
+    : `No ${copyField?.label ?? "Artwork Copy Status"} stage allows design requests yet (Planner Settings → Fields).`;
+  const canFile = designOk && !isIdea && !designId;
   // Faster (owner, Dec 16): the request form is fetched ahead, and an
   // unchanged, saved post opens it straight away without saving again.
   const [opening, setOpening] = useState(false);
@@ -498,6 +507,24 @@ export function PostDialog({
               status={status}
               pending={pending}
               platformLinks={platformLinks}
+              copyField={copyField}
+              designOk={designOk}
+              designHint={designHint}
+              canFile={canFile}
+              onFileRequest={fileRequest}
+              onUseTemplate={() => {
+                setTemplate(true);
+                setTemplateStatus("not_started");
+                setEditMode(true);
+              }}
+              onCopySaved={(v) => {
+                const nextV = { ...values };
+                if (v === null) delete nextV[COPY_FIELD];
+                else nextV[COPY_FIELD] = v;
+                setValues(nextV);
+                setInitial(JSON.stringify({ ...input(), fields: nextV }));
+                refreshActivity();
+              }}
               current={values}
               approvalNote={approvalNote}
               approvalsIn={approvalsIn}
@@ -622,6 +649,8 @@ export function PostDialog({
               )}
 
               {fields.map((f) => {
+                // Artwork Copy Status sits in the Design box (owner, Dec 17).
+                if (isCopyField(f.key)) return null;
                 // Approval fields (owner, Dec 17): chips, and a note for Go without approval.
                 if (isApprovalField(f.key)) {
                   const a = approvalOf(f.key)!;
@@ -815,15 +844,26 @@ export function PostDialog({
               template the team uses themselves. */}
               <div className="space-y-3 rounded-lg border p-4">
                 <p className="font-medium">Design</p>
-                <label className={cn("flex items-center gap-2 text-sm", designId && "text-muted-foreground")}>
-                  <Checkbox
-                    checked={contentDone || !!designId}
-                    disabled={!!designId}
-                    onCheckedChange={(c) => setContentDone(c === true)}
-                  />
-                  Content finalized
-                  {designId && <span className="text-xs">(a design request is linked)</span>}
-                </label>
+                {copyField && (
+                  <div className="space-y-2">
+                    <Label>{copyField.label}</Label>
+                    {copyField.help_text && <p className="text-xs text-muted-foreground">{copyField.help_text}</p>}
+                    <OptionChips
+                      options={copyField.options}
+                      highlight={copyField.design_options}
+                      value={typeof values[COPY_FIELD] === "string" ? (values[COPY_FIELD] as string) : null}
+                      onPick={(v) =>
+                        v === null
+                          ? setValues((m) => {
+                              const copy = { ...m };
+                              delete copy[COPY_FIELD];
+                              return copy;
+                            })
+                          : set(COPY_FIELD, v)
+                      }
+                    />
+                  </div>
+                )}
                 {template ? (
                   <div className="space-y-2">
                     <p className="text-sm">
@@ -950,10 +990,10 @@ export function PostDialog({
                         <FilePlus2Icon />
                         {opening ? "Opening…" : "File Design Request"}
                       </Button>
-                      {/* Also needs Content finalized (owner, Dec 16). */}
+                      {/* Also waits for Artwork Copy Status (owner, Dec 17). */}
                       <Button
                         variant="outline"
-                        disabled={!contentDone}
+                        disabled={!designOk}
                         onClick={() => {
                           setTemplate(true);
                           setTemplateStatus("not_started");
@@ -963,11 +1003,7 @@ export function PostDialog({
                       </Button>
                       {!canFile && (
                         <span className="text-xs text-muted-foreground">
-                          {isIdea
-                            ? "To file a request, give the post a date and tick Content finalized."
-                            : contentDone
-                              ? ""
-                              : "Tick Content finalized first."}
+                          {!designOk ? designHint : isIdea ? "To file a request, give the post a date first." : ""}
                         </span>
                       )}
                     </div>
@@ -1205,6 +1241,13 @@ function PostView({
   approvalNote,
   approvalsIn,
   onApprovalSaved,
+  copyField,
+  designOk,
+  designHint,
+  canFile,
+  onFileRequest,
+  onUseTemplate,
+  onCopySaved,
 }: {
   post: PlannerPost;
   fields: PlannerField[];
@@ -1218,6 +1261,13 @@ function PostView({
   approvalNote: Record<ApprovalKind, string>;
   approvalsIn: boolean;
   onApprovalSaved: (kind: ApprovalKind, value: string | null, note: string) => void;
+  copyField: PlannerField | undefined;
+  designOk: boolean;
+  designHint: string;
+  canFile: boolean;
+  onFileRequest: () => void;
+  onUseTemplate: () => void;
+  onCopySaved: (value: string | null) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1297,6 +1347,7 @@ function PostView({
         {fields.map((f) => (
           <Fragment key={f.key}>
             {(() => {
+              if (isCopyField(f.key)) return null;
               // Approvals (owner, Dec 17): one click saves; current answers, not the saved snapshot.
               if (isApprovalField(f.key)) {
                 const a = approvalOf(f.key)!;
@@ -1366,7 +1417,16 @@ function PostView({
       <div className="space-y-3 rounded-lg border p-4">
         <p className="font-medium">Design</p>
         <dl className="space-y-3">
-          {row("Content finalized", post.content_finalized ? "Yes" : "Not yet")}
+          {copyField &&
+            row(
+              copyField.label,
+              <CopyStatusRow
+                postId={post.id}
+                field={copyField}
+                value={typeof current[COPY_FIELD] === "string" ? (current[COPY_FIELD] as string) : null}
+                onSaved={onCopySaved}
+              />,
+            )}
           {post.design_template ? (
             <>
               {row("Design", "Using a template")}
@@ -1416,7 +1476,26 @@ function PostView({
               )}
             </>
           ) : (
-            row("Design", <span className="text-muted-foreground">No design request or template yet</span>)
+            row(
+              "Design",
+              // The two buttons open up at the stages ticked in Settings (owner, Dec 17).
+              <div className="space-y-2">
+                <span className="text-muted-foreground">No design request or template yet</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" disabled={!canFile} onClick={onFileRequest}>
+                    <FilePlus2Icon />
+                    File Design Request
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={!designOk} onClick={onUseTemplate}>
+                    Use template
+                  </Button>
+                </div>
+                {!designOk && <p className="text-xs text-muted-foreground">{designHint}</p>}
+                {designOk && !canFile && (
+                  <p className="text-xs text-muted-foreground">To file a request, give the post a date first.</p>
+                )}
+              </div>,
+            )
           )}
         </dl>
       </div>
@@ -1754,6 +1833,97 @@ function ApprovalRow({
             </button>
           </p>
         )
+      )}
+    </div>
+  );
+}
+
+// Chips for a dropdown field (owner, Dec 17): click the picked one again to
+// clear it. Options in `highlight` (e.g. stages that allow a design request)
+// show a small green dot.
+function OptionChips({
+  options,
+  highlight = [],
+  value,
+  onPick,
+  disabled,
+}: {
+  options: string[];
+  highlight?: string[];
+  value: string | null;
+  onPick: (v: string | null) => void;
+  disabled?: boolean;
+}) {
+  const list = value && !options.includes(value) ? [...options, value] : options;
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+      {list.map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          title={
+            value === v
+              ? "Click again to clear"
+              : highlight.includes(v)
+                ? "Design requests can be filed at this stage"
+                : undefined
+          }
+          disabled={disabled}
+          onClick={() => onPick(value === v ? null : v)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
+            value === v ? "border-brand bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-muted",
+          )}
+        >
+          {highlight.includes(v) && <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />}
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Artwork Copy Status in the post details (owner, Dec 17): one click saves it;
+// it shows straight away and switches back if the save fails.
+function CopyStatusRow({
+  postId,
+  field,
+  value,
+  onSaved,
+}: {
+  postId: string;
+  field: PlannerField;
+  value: string | null;
+  onSaved: (value: string | null) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className="space-y-1.5">
+      {!value && <p className="text-xs text-muted-foreground">Not set yet.</p>}
+      <OptionChips
+        options={field.options}
+        highlight={field.design_options}
+        value={value}
+        disabled={pending}
+        onPick={(v) => {
+          const before = value;
+          onSaved(v);
+          startTransition(async () => {
+            const result = await setCopyStatus(postId, v);
+            if (!result.ok) {
+              onSaved(before);
+              toast.error(result.error);
+            }
+          });
+        }}
+      />
+      {field.design_options.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <span className="mr-1 inline-block size-1.5 rounded-full bg-emerald-500 align-middle" aria-hidden />
+          Design requests can be filed at {field.design_options.join(" or ")}.
+        </p>
       )}
     </div>
   );
