@@ -2,6 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import {
+  CheckIcon,
   ExternalLinkIcon,
   FilePlus2Icon,
   HistoryIcon,
@@ -41,6 +42,7 @@ import {
   type PostDesign,
   isNA,
   isOther,
+  linkPlatforms,
   NOT_APPLICABLE,
   optionsFor,
   OTHER_PREFIX,
@@ -60,6 +62,7 @@ import {
   lookupRequest,
   type PostInput,
   savePost,
+  setPlatformLink,
   setQuickStatus,
 } from "./actions";
 
@@ -112,6 +115,15 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
     case "title":
     case "field":
       return editText(a, fields);
+    case "platform_link": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as { platform?: string; from?: string | null; to?: string | null };
+        const what = `the ${d.platform ?? ""} post link`;
+        return !d.to ? `removed ${what}` : d.from ? `changed ${what}` : `added ${what}`;
+      } catch {
+        return "updated a post link";
+      }
+    }
     case "added_idea":
       return "added it to Ideas";
     case "added":
@@ -201,6 +213,7 @@ export function PostDialog({
   );
   const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
+  const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
   const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkCode, setLinkCode] = useState("");
@@ -249,6 +262,7 @@ export function PostDialog({
     publish_time: publishTime || null,
     content_finalized: contentDone || !!designId,
     published_links: links,
+    platform_links: platformLinks,
     design_request_id: template ? null : designId,
     design_template: template,
     design_links: template ? designLinks : [],
@@ -413,6 +427,15 @@ export function PostDialog({
               blocked={blocked}
               status={status}
               pending={pending}
+              platformLinks={platformLinks}
+              onLinkSaved={(platform, url) => {
+                const next = { ...platformLinks };
+                if (url) next[platform] = url;
+                else delete next[platform];
+                setPlatformLinks(next);
+                setInitial(JSON.stringify({ ...input(), platform_links: next }));
+                loadActivity(post.id).then(setActivity);
+              }}
               onStatus={(next) =>
                 // Status chips (owner, Dec 17): one click saves the new status.
                 startTransition(async () => {
@@ -857,34 +880,57 @@ export function PostDialog({
                 )}
               </div>
 
-              {/* Links to the live post, after publishing (owner, Dec 16). */}
+              {/* Links to the live post, one per ticked platform except Google
+                  Chat, after publishing (owner, Dec 17). */}
               {!isIdea && status === "published" && (
-                <div className="space-y-2 rounded-lg border p-4">
+                <div className="space-y-3 rounded-lg border p-4">
                   <p className="font-medium">Post links (optional)</p>
-                  {links.map((l, i) => (
-                    <div key={i} className="flex gap-2">
+                  {linkPlatforms(values).length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      Tick a platform under Platforms to add the link to its post.
+                    </p>
+                  )}
+                  {linkPlatforms(values).map((pl) => (
+                    <div key={pl} className="flex min-w-0 items-center gap-2">
+                      <span className="flex w-36 shrink-0 items-center gap-1.5 text-sm">
+                        <PlatformIcon name={pl} size={14} />
+                        <span className="truncate">{pl}</span>
+                      </span>
                       <Input
-                        value={l}
-                        placeholder="https://"
+                        value={platformLinks[pl] ?? ""}
+                        placeholder="Paste the post link"
                         type="url"
-                        aria-label={`Post link ${i + 1}`}
-                        onChange={(e) => setLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                        aria-label={`${pl} post link`}
+                        onChange={(e) => setPlatformLinks((m) => ({ ...m, [pl]: e.target.value }))}
                       />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove link"
-                        onClick={() => setLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))}
-                      >
-                        <XIcon />
-                      </Button>
                     </div>
                   ))}
-                  {links.length < 10 && (
-                    <Button variant="outline" size="sm" onClick={() => setLinks((list) => [...list, ""])}>
-                      <PlusIcon />
-                      Add link
-                    </Button>
+                  {/* Links added before per-platform links (Dec 16). */}
+                  {!!post?.published_links.length && (
+                    <div className="space-y-2 border-t pt-3">
+                      <p className="text-sm text-muted-foreground">Other links</p>
+                      {links.map((l, i) => (
+                        <div key={i} className="flex gap-2">
+                          <Input
+                            value={l}
+                            placeholder="https://"
+                            type="url"
+                            aria-label={`Other link ${i + 1}`}
+                            onChange={(e) => setLinks((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                          />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Remove link"
+                            onClick={() =>
+                              setLinks((list) => (list.length === 1 ? [""] : list.filter((_, j) => j !== i)))
+                            }
+                          >
+                            <XIcon />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
@@ -1029,6 +1075,8 @@ function PostView({
   status,
   pending,
   onStatus,
+  platformLinks,
+  onLinkSaved,
 }: {
   post: PlannerPost;
   fields: PlannerField[];
@@ -1036,6 +1084,8 @@ function PostView({
   status: Exclude<PostStatus, "idea">;
   pending: boolean;
   onStatus: (status: Exclude<PostStatus, "idea">) => void;
+  platformLinks: Record<string, string>;
+  onLinkSaved: (platform: string, url: string) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1210,12 +1260,138 @@ function PostView({
         </dl>
       </div>
 
-      {post.published_links.length > 0 && (
-        <div className="space-y-2 rounded-lg border p-4">
-          <p className="font-medium">Post links</p>
-          <div className="text-sm">{linkList(post.published_links)}</div>
+      {/* Post links (owner, Dec 17): once published, a box per ticked
+          platform (not Google Chat), saved one at a time with the check. */}
+      {status === "published" && (
+        <div className="space-y-3 rounded-lg border p-4">
+          <p className="font-medium">
+            Post links <span className="text-sm font-normal text-muted-foreground">(optional)</span>
+          </p>
+          {linkPlatforms(post.fields).length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Tick a platform under Platforms (click the pencil) to add the link to its post.
+            </p>
+          )}
+          {linkPlatforms(post.fields).map((pl) => (
+            <PlatformLinkRow
+              key={pl}
+              postId={post.id}
+              platform={pl}
+              saved={platformLinks[pl] ?? ""}
+              onSaved={(url) => onLinkSaved(pl, url)}
+            />
+          ))}
+          {post.published_links.length > 0 && (
+            <div className="border-t pt-3 text-sm">
+              <span className="text-muted-foreground">Other links: </span>
+              {linkList(post.published_links)}
+            </div>
+          )}
         </div>
       )}
     </>
+  );
+}
+
+// One platform's post link in the details: paste, then the check saves it.
+function PlatformLinkRow({
+  postId,
+  platform,
+  saved,
+  onSaved,
+}: {
+  postId: string;
+  platform: string;
+  saved: string;
+  onSaved: (url: string) => void;
+}) {
+  const [editing, setEditing] = useState(!saved);
+  const [text, setText] = useState(saved);
+  const [pending, startTransition] = useTransition();
+  const changed = text.trim() !== saved;
+  const save = () =>
+    startTransition(async () => {
+      const result = await setPlatformLink(postId, platform, text);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const url = text.trim();
+      onSaved(url);
+      setEditing(!url);
+      toast.success(url ? `${platform} link saved` : `${platform} link removed`);
+    });
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+      <span className="flex w-36 shrink-0 items-center gap-1.5 text-sm">
+        <PlatformIcon name={platform} size={14} />
+        <span className="truncate">{platform}</span>
+      </span>
+      {editing ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <Input
+            value={text}
+            type="url"
+            placeholder="Paste the post link"
+            aria-label={`${platform} post link`}
+            disabled={pending}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && changed) {
+                e.preventDefault();
+                save();
+              }
+            }}
+          />
+          <Button
+            size="icon"
+            variant={changed ? "default" : "ghost"}
+            aria-label={`Save the ${platform} link`}
+            title="Save"
+            disabled={pending || !changed}
+            onClick={save}
+          >
+            <CheckIcon />
+          </Button>
+          {saved && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Cancel"
+              title="Cancel"
+              disabled={pending}
+              onClick={() => {
+                setText(saved);
+                setEditing(false);
+              }}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <a
+            href={saved}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 text-sm text-brand hover:underline"
+          >
+            <span className="truncate">{saved}</span>
+            <ExternalLinkIcon className="size-3 shrink-0" />
+          </a>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="ml-auto shrink-0"
+            aria-label={`Edit the ${platform} link`}
+            title="Edit link"
+            onClick={() => setEditing(true)}
+          >
+            <PencilIcon />
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

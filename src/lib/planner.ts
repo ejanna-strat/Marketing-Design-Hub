@@ -72,6 +72,8 @@ export type PlannerPost = {
   position: number;
   content_finalized: boolean;
   published_links: string[];
+  // A link per platform once published (owner, Dec 17): Platforms answer → URL.
+  platform_links: Record<string, string>;
   created_at: string;
   design_request_id: string | null;
   design: PostDesign | null;
@@ -90,6 +92,21 @@ export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
 
 // "Other: ___" answers are saved with this prefix.
 export const OTHER_PREFIX = "Other: ";
+
+// The ticked platforms that get a post link once published (owner, Dec 17):
+// every one except Google Chat.
+export function linkPlatforms(fields: Record<string, FieldValue>): string[] {
+  const v = fields.platforms;
+  const list = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
+  return list.filter(
+    (x) =>
+      x !== "N/A" &&
+      !x
+        .toLowerCase()
+        .replace(/^other:\s*/, "")
+        .startsWith("google chat"),
+  );
+}
 export const isOther = (v: string) => v.startsWith(OTHER_PREFIX);
 
 // "Not applicable" answers (owner, Dec 16).
