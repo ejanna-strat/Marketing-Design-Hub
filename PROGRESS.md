@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.13_
+_Last updated: Dec 17, 2026 · version 0.111.14_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.13_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.14 (owner, Dec 17; planner; staging; migration 0081 on staging): the two approvals are now post-form fields in Planner Settings (like Platforms): name, help text and options can change and they can be dragged; "Approved" and "Go without approval" are fixed (lock icon), and the fields can't be hidden or deleted. Clicking the picked approval again clears it (except on a Scheduled / Published post). Answers set earlier moved over.
 - v0.111.13 (owner, Dec 17; planner; staging; migration 0080 on staging): two approvals on every post and idea, just before Notes: **Final Content Approval (Business Unit)** and **Marketing Lead's Final GO** (Approved / Pending approval / Asked for revisions / Go without approval, which needs a note). A post can't be Scheduled or Published until both are Approved or Go without approval (form, status chips, calendar ticks and the database all check). In the post details one click saves an approval (Go without approval: note + check). Changes show in Activity; the reminder email lists missing approvals.
 - v0.111.12 (owner, Dec 17; planner; staging; migration 0079 on staging): events are Internal or External (new events start on External), shown as a coloured tag on the calendar and in the event details; the Add / Edit event pop-up is wider and compact (type and Internal / External side by side, date and time on one row, the two ticks on one line) so it fits one screen and no longer spills sideways on tablets. Holidays: the tick now reads "Non-working holiday (can still add a post)".
 - v0.111.11 (owner, Dec 17; planner; staging; migration 0078 on staging): once a post is Published, its details show a Post links box per ticked platform (not Google Chat; Email included); paste a link and click the check to save it without opening the whole form (pencil to change, empty to remove). The edit form has the same boxes. Adding, changing or removing a link shows in Activity. Older free links stay under "Other links".

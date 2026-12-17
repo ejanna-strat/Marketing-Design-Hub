@@ -17,7 +17,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Posts with their linked design request (one per post, owner Dec 16).
 export const POST_COLUMNS =
-  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, platform_links, bu_approval, bu_approval_note, lead_approval, lead_approval_note, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name)))";
+  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, platform_links, bu_approval_note, lead_approval_note, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name)))";
 
 type Row = {
   id: string;
@@ -30,9 +30,7 @@ type Row = {
   content_finalized: boolean;
   published_links: string[];
   platform_links: unknown;
-  bu_approval: string | null;
   bu_approval_note: string | null;
-  lead_approval: string | null;
   lead_approval_note: string | null;
   created_at: string;
   design_request_id: string | null;
@@ -59,8 +57,6 @@ export function toPost(r: Row): PlannerPost {
     ...rest,
     fields: (r.fields ?? {}) as Record<string, FieldValue>,
     platform_links: (r.platform_links ?? {}) as Record<string, string>,
-    bu_approval: r.bu_approval as PlannerPost["bu_approval"],
-    lead_approval: r.lead_approval as PlannerPost["lead_approval"],
     template_status: r.template_status as PlannerPost["template_status"],
     design: request
       ? {
