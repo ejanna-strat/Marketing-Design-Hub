@@ -2,6 +2,7 @@ import {
   APPROVALS,
   APPROVED,
   GO_WITHOUT,
+  plannerWorkingDayEnd,
   plannerWorkingDaysUntil,
   SOCMED_DONE,
   SOCMED_FIELD,
@@ -943,6 +944,16 @@ export async function sendReviewFollowUps(appUrl: string) {
 // cron already runs Monday to Friday, this is a second guard.
 const isWeekendDay = (day: string) => [0, 6].includes(parseISO(day).getDay());
 
+// Greyed-out (non-working) holidays from Planner Settings (owner, Dec 17).
+async function greyedHolidays(db: ReturnType<typeof createAdminClient>) {
+  const { data, error } = await db
+    .from("social_dates")
+    .select("year, month, rule, day, nth, weekday")
+    .eq("blocked", true);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((g) => ({ ...g, rule: g.rule as "date" | "nth_weekday" }));
+}
+
 // "Mon, Jan 5 · 9:30 AM" for a post's release.
 function releaseText(date: string, time: string | null) {
   const [h, m] = (time ?? "").split(":").map(Number);
@@ -954,7 +965,9 @@ export async function sendPlannerReminders(appUrl: string) {
   const db = createAdminClient();
   const today = todayInManila();
   if (isWeekendDay(today)) return { sent: "weekend" };
-  const until = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
+  // The next 3 working days (owner, Dec 17): weekends and greyed-out holidays
+  // don't count, so entries after a long weekend show up in time.
+  const until = plannerWorkingDayEnd(today, 3, await greyedHolidays(db));
   const [{ data: posts, error }, { data: subs }] = await Promise.all([
     db
       .from("social_posts")
