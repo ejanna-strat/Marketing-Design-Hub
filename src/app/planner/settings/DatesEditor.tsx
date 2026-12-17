@@ -52,7 +52,7 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
           <div className="space-y-1.5">
             <CardTitle>Holidays and awareness days</CardTitle>
             <CardDescription>
-              Holidays and special days that repeat every year. Greyed-out dates are shaded on the calendar; posts can
+              Holidays and special days that repeat every year. Greyed-out dates are shaded on the calendar; entries can
               still be added there. One-off holidays are marked (and edited) on the calendar itself.
             </CardDescription>
           </div>
@@ -78,7 +78,7 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
                       </span>
                       {d.on_calendar && (
                         <span className="inline-flex items-center gap-1">
-                          <CalendarPlusIcon className="size-3" /> Reminder: prepare a post
+                          <CalendarPlusIcon className="size-3" /> Reminder: prepare an entry
                         </span>
                       )}
                       {d.blocked && (
@@ -399,8 +399,8 @@ export function DateDialog({
                 ? `${date?.tentative ? "Event placeholder" : "Event"} · click the pencil to edit.`
                 : "Holiday or day · click the pencil to edit."
               : isEvent
-                ? "Shows on the calendar with a reminder to post about it."
-                : "Non-working holidays are greyed out on the calendar; posts can still be added there."}
+                ? "Shows on the calendar with a reminder to prepare an entry for it."
+                : "Non-working holidays are greyed out on the calendar; entries can still be added there."}
           </DialogDescription>
         </DialogHeader>
         {!editMode && date ? (
@@ -524,7 +524,7 @@ export function DateDialog({
                   </label>
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-                    Prepare a post
+                    Prepare an entry
                   </label>
                 </div>
               </>
@@ -651,13 +651,13 @@ export function DateDialog({
             {!isEvent && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-                Non-working holiday (can still add a post)
+                Non-working holiday (can still add an entry)
               </label>
             )}
             {!isEvent && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-                Prepare a post
+                Prepare an entry
               </label>
             )}
             <div className="space-y-2">
@@ -781,7 +781,7 @@ function DateView({ date }: { date: SocialDate }) {
         )}
         {row("Time", time ?? notSet("time"))}
         {row("Location or platform", date.location || notSet("location"))}
-        {row("Prepare a post", date.on_calendar ? "Yes" : "No")}
+        {row("Prepare an entry", date.on_calendar ? "Yes" : "No")}
         {date.note && row("Note", date.note)}
       </dl>
     );
@@ -800,8 +800,8 @@ function DateView({ date }: { date: SocialDate }) {
         ),
       )}
       {row("Date", dateRuleText(date))}
-      {row("Non-working holiday", date.blocked ? "Yes (greyed out; posts can still be added)" : "No")}
-      {row("Prepare a post", date.on_calendar ? "Yes" : "No")}
+      {row("Non-working holiday", date.blocked ? "Yes (greyed out; entries can still be added)" : "No")}
+      {row("Prepare an entry", date.on_calendar ? "Yes" : "No")}
       {date.note && row("Note", date.note)}
     </dl>
   );

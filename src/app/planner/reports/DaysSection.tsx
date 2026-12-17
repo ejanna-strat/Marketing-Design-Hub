@@ -83,17 +83,17 @@ export function DaysSection({
     const diff = avgGreyed - avgRegular;
     notes.push(
       Math.abs(diff) < 0.1
-        ? `Greyed-out days had about as many posts as regular weekdays (${fmt(avgGreyed)} a day).`
-        : `Greyed-out days averaged ${fmt(avgGreyed)} posts a day vs ${fmt(avgRegular)} on regular weekdays (${diff < 0 ? "fewer" : "more"}).`,
+        ? `Greyed-out days had about as many entries as regular weekdays (${fmt(avgGreyed)} a day).`
+        : `Greyed-out days averaged ${fmt(avgGreyed)} entries a day vs ${fmt(avgRegular)} on regular weekdays (${diff < 0 ? "fewer" : "more"}).`,
     );
   }
   if (avgRegular !== null && avgEvent !== null && eventDays.length)
     notes.push(
-      `Event days averaged ${fmt(avgEvent)} posts vs ${fmt(avgRegular)} on regular weekdays; ${postsOnEventDays} post${postsOnEventDays === 1 ? "" : "s"} went out on event days.`,
+      `Event days averaged ${fmt(avgEvent)} entries vs ${fmt(avgRegular)} on regular weekdays; ${postsOnEventDays} ${postsOnEventDays === 1 ? "entry" : "entries"} went out on event days.`,
     );
   if (prepareCount)
     notes.push(
-      `${prepareCount} holiday${prepareCount === 1 ? "" : "s"} or event${prepareCount === 1 ? "" : "s"} asked to prepare a post, so expect about that many extra posts.`,
+      `${prepareCount} holiday${prepareCount === 1 ? "" : "s"} or event${prepareCount === 1 ? "" : "s"} asked to prepare an entry, so expect about that many extra entries.`,
     );
 
   const months = wholeYear
@@ -125,7 +125,7 @@ export function DaysSection({
       <CardHeader>
         <CardTitle>Holidays, events and special days</CardTitle>
         <CardDescription>
-          How holidays, birthdays, awareness days and events line up with the number of posts. Each day a holiday or
+          How holidays, birthdays, awareness days and events line up with the number of entries. Each day a holiday or
           event falls on counts once.
         </CardDescription>
       </CardHeader>
@@ -139,7 +139,7 @@ export function DaysSection({
           )}
           {tile("Events", eventCount, "Live, online and hybrid", "bg-teal-50 dark:bg-teal-500/10")}
           {tile("Greyed-out days", greyedDays.length, "Days shaded on the calendar", "bg-muted/60")}
-          {tile("Prepare a post", prepareCount, "Reminders to post about a day", "bg-brand-soft")}
+          {tile("Prepare an entry", prepareCount, "Reminders to prepare an entry for a day", "bg-brand-soft")}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -149,7 +149,7 @@ export function DaysSection({
             ["Event day", avgEvent, `${eventDays.length} days`],
           ].map(([label, value, note]) => (
             <div key={String(label)} className="rounded-lg border px-4 py-3">
-              <p className="text-xs text-muted-foreground">Posts per {String(label).toLowerCase()}</p>
+              <p className="text-xs text-muted-foreground">Entries per {String(label).toLowerCase()}</p>
               <p className="text-2xl font-semibold tabular-nums">{fmt(value as number | null)}</p>
               <p className="text-xs text-muted-foreground">{String(note)}</p>
             </div>
@@ -208,12 +208,12 @@ export function DaysSection({
               <thead>
                 <tr className="border-b text-right text-muted-foreground">
                   <th className="px-3 py-2 text-left font-medium">Month</th>
-                  <th className="px-3 py-2 font-medium">Posts</th>
+                  <th className="px-3 py-2 font-medium">Entries</th>
                   <th className="px-3 py-2 font-medium">Greyed-out days</th>
                   <th className="px-3 py-2 font-medium">Holidays & special days</th>
                   <th className="px-3 py-2 font-medium">Events</th>
-                  <th className="px-3 py-2 font-medium">Prepare a post</th>
-                  <th className="px-3 py-2 font-medium">Posts per working day</th>
+                  <th className="px-3 py-2 font-medium">Prepare an entry</th>
+                  <th className="px-3 py-2 font-medium">Entries per working day</th>
                 </tr>
               </thead>
               <tbody>

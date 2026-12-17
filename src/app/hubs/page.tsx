@@ -92,8 +92,8 @@ export default async function HubsPage() {
                 </span>
               </span>
               <span className="flex-1 text-sm text-muted-foreground">
-                Plan the team&apos;s social media posts, events and holidays by month or week, keep ideas in one place
-                and follow each post&apos;s design request.
+                Plan the team&apos;s social media posts, announcements and emails, events and holidays by month or week,
+                keep ideas in one place and follow each entry&apos;s design request.
               </span>
               <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
                 Open the planner
