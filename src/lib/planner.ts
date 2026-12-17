@@ -379,3 +379,32 @@ export function toPlannerField(f: {
     option_help: obj(f.option_help),
   };
 }
+
+// Planner search (owner, Dec 17): everything a person might type to find a
+// post — title, every field answer, status, date and time, the linked Request
+// ID and its title, designers, notes and links. Every word must match.
+export function postSearchText(p: PlannerPost): string {
+  const parts: (string | null | undefined)[] = [
+    p.title,
+    STATUS_LABELS[p.status],
+    ...Object.values(p.fields).map((v) => valueText(v)),
+    p.design?.code,
+    p.design?.title,
+    p.design?.designers.join(" "),
+    p.publish_time ? timeText(p.publish_time) : null,
+    ...Object.keys(p.platform_links),
+    p.bu_approval_note,
+    p.lead_approval_note,
+  ];
+  if (p.publish_date) {
+    const d = parseISO(p.publish_date);
+    parts.push(p.publish_date, format(d, "MMM d"), format(d, "MMMM d"), format(d, "EEEE"), format(d, "M/d"));
+  } else parts.push("idea");
+  return parts.filter(Boolean).join(" ").toLowerCase();
+}
+export const searchWords = (q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+export const matchesSearch = (p: PlannerPost, words: string[]) => {
+  if (!words.length) return true;
+  const text = postSearchText(p);
+  return words.every((w) => text.includes(w));
+};

@@ -14,8 +14,10 @@ import {
   ClockIcon,
   LightbulbIcon,
   PlusIcon,
+  SearchIcon,
   SparklesIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -32,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateTime } from "@/lib/dates";
@@ -43,6 +46,8 @@ import {
   dateMatches,
   datesOn,
   approvalsOk,
+  matchesSearch,
+  searchWords,
   AUDIENCE_LABELS,
   AUDIENCE_STYLES,
   EVENT_TYPE_LABELS,
@@ -64,7 +69,7 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { deleteIdeas, deletePost, moveEvent, movePost, saveTheme, setQuickStatus } from "./actions";
+import { deleteIdeas, deletePost, moveEvent, movePost, saveTheme, searchPosts, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
 import { DateDialog } from "./settings/DatesEditor";
 
@@ -261,7 +266,11 @@ export function PlannerBoard({
     (Object.keys(filters) as (keyof Filters)[]).every(
       (k) => k === except || !filters[k].length || valuesFor[k](p).some((x) => filters[k].includes(x)),
     );
-  const shown = (p: PlannerPost) => passes(p);
+  // Search (owner, Dec 17): every word must match the post's text.
+  const [search, setSearch] = useState("");
+  const words = useMemo(() => searchWords(search), [search]);
+  const shown = (p: PlannerPost) => passes(p) && matchesSearch(p, words);
+  const shownIdeas = words.length ? ideas.filter((p) => matchesSearch(p, words)) : ideas;
   // A filter's options with how many posts each would show (with the other
   // filters on); options with none are left out unless ticked (owner, Dec 16).
   const facet = (k: keyof Filters, order: string[] = []) => {
@@ -808,6 +817,7 @@ export function PlannerBoard({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={search} onChange={setSearch} onOpen={(p) => setEditing({ post: p, date: p.publish_date })} />
         <FilterMenu
           label="Status"
           options={facet("status", ["placeholder", "planned", "scheduled", "published", "cancelled"]).map((x) => ({
@@ -840,14 +850,14 @@ export function PlannerBoard({
           onChange={(v) => changeFilters({ ...filters, artwork: v })}
         />
         {activeFilters > 0 && (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => changeFilters(EMPTY_FILTERS)}>
-              Clear filters
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Showing {posts.filter(shown).length} of {posts.length} posts
-            </span>
-          </>
+          <Button variant="ghost" size="sm" onClick={() => changeFilters(EMPTY_FILTERS)}>
+            Clear filters
+          </Button>
+        )}
+        {(activeFilters > 0 || words.length > 0) && (
+          <span className="text-xs text-muted-foreground">
+            Showing {posts.filter(shown).length} of {posts.length} posts here
+          </span>
         )}
       </div>
 
@@ -1163,7 +1173,7 @@ export function PlannerBoard({
               </div>
             )}
             <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-              {ideas.map((p) => (
+              {shownIdeas.map((p) => (
                 <div
                   key={p.id}
                   {...dragProps(p)}
@@ -1207,6 +1217,9 @@ export function PlannerBoard({
                 </div>
               ))}
               {ideas.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No ideas yet.</p>}
+              {ideas.length > 0 && shownIdeas.length === 0 && (
+                <p className="py-4 text-center text-xs text-muted-foreground">No ideas match the search.</p>
+              )}
             </div>
           </aside>
         </div>
@@ -1777,5 +1790,114 @@ function FilterMenu({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Search box (owner, Dec 17): typing filters the calendar and Ideas straight
+// away; the list underneath also finds matches in other months and in Ideas.
+function SearchBox({
+  value,
+  onChange,
+  onOpen,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onOpen: (p: PlannerPost) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [results, setResults] = useState<PlannerPost[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const q = value.trim();
+    if (q.length < 2) {
+      setResults(null);
+      return;
+    }
+    setLoading(true);
+    let live = true;
+    const timer = setTimeout(() => {
+      searchPosts(q).then((r) => {
+        if (!live) return;
+        setResults(r);
+        setLoading(false);
+      });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [value]);
+  // Close the list on a click elsewhere.
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [open]);
+  const when = (p: PlannerPost) =>
+    p.publish_date
+      ? `${format(parseISO(p.publish_date), "EEE, MMM d, yyyy")}${p.publish_time ? ` · ${timeText(p.publish_time)}` : ""}`
+      : "Idea (no date)";
+  return (
+    <div ref={boxRef} className="relative w-full sm:w-72">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        placeholder="Search posts, campaigns, MDR-…"
+        aria-label="Search posts"
+        className="h-8 pr-8 pl-8"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            if (value) onChange("");
+            else setOpen(false);
+          }
+        }}
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange("");
+            setOpen(false);
+          }}
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted"
+        >
+          <XIcon className="size-3.5" />
+        </button>
+      )}
+      {open && value.trim().length >= 2 && (
+        <div className="absolute top-full left-0 z-40 mt-1 max-h-80 w-full min-w-72 overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-md">
+          <p className="px-2 py-1 text-xs text-muted-foreground">
+            {loading ? "Searching all posts…" : `All dates and Ideas · ${results?.length ?? 0} found`}
+          </p>
+          {!loading && results?.length === 0 && <p className="px-2 py-2 text-muted-foreground">No posts match.</p>}
+          {results?.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpen(p);
+              }}
+              className="flex w-full flex-col items-start rounded px-2 py-1.5 text-left hover:bg-muted"
+            >
+              <span className="w-full truncate font-medium">{p.title}</span>
+              <span className="text-xs text-muted-foreground">
+                {when(p)} · {STATUS_LABELS[p.status]}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
