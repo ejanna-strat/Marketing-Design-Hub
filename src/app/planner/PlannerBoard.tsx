@@ -20,7 +20,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -37,6 +37,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/dates";
 import { addDays, endOfMonth, startOfWeek } from "date-fns";
 import {
@@ -191,6 +198,36 @@ export function PlannerBoard({
   };
   const [blankMenu, setBlankMenu] = useState<{ date: string; time: string | null; x: number; y: number } | null>(null);
   const [marking, setMarking] = useState<{ date: string; kind: "holiday" | "event" } | null>(null);
+  // What can be added to the planner (owner, Dec 17): one list for the "+ Add"
+  // button and the empty-space menu on the calendar, so a new kind of item is
+  // added once. `buttonOnly` items need no date (ideas).
+  const addItems = (date: string, time: string | null = null) => [
+    {
+      key: "entry",
+      label: "New entry",
+      icon: PlusIcon,
+      run: () => setEditing({ post: null, date, time }),
+    },
+    {
+      key: "event",
+      label: "Add event",
+      icon: CalendarCheckIcon,
+      run: () => setMarking({ date, kind: "event" }),
+    },
+    {
+      key: "holiday",
+      label: "Mark as holiday",
+      icon: SparklesIcon,
+      run: () => setMarking({ date, kind: "holiday" }),
+    },
+    {
+      key: "idea",
+      label: "New idea",
+      icon: LightbulbIcon,
+      buttonOnly: true,
+      run: () => setEditing({ post: null, date: null }),
+    },
+  ];
   const [editingDate, setEditingDate] = useState<SocialDate | null>(null);
   // Duplicate an event (owner, Dec 17).
   const [copyingDate, setCopyingDate] = useState<SocialDate | null>(null);
@@ -817,10 +854,28 @@ export function PlannerBoard({
               </Button>
             )}
           </div>
-          <Button onClick={() => setEditing({ post: null, date: today })}>
-            <PlusIcon />
-            New entry
-          </Button>
+          {/* "+ Add" (owner, Dec 17): the same choices as clicking an empty
+              space on the calendar, plus New idea; dated ones start today. */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                <PlusIcon />
+                Add
+                <ChevronDownIcon className="size-4 opacity-80" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {addItems(today).map((item, i) => (
+                <Fragment key={item.key}>
+                  {item.buttonOnly && i > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={item.run}>
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </DropdownMenuItem>
+                </Fragment>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -1267,42 +1322,23 @@ export function PlannerBoard({
               {format(parseISO(blankMenu.date), "EEE, MMM d")}
               {blankMenu.time && ` · ${timeText(blankMenu.time)}`}
             </p>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setEditing({ post: null, date: blankMenu.date, time: blankMenu.time });
-                setBlankMenu(null);
-              }}
-            >
-              <PlusIcon className="size-4" />
-              New entry
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "event" });
-                setBlankMenu(null);
-              }}
-            >
-              <CalendarCheckIcon className="size-4" />
-              Add event
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                setMarking({ date: blankMenu.date, kind: "holiday" });
-                setBlankMenu(null);
-              }}
-            >
-              <SparklesIcon className="size-4" />
-              Mark as holiday
-            </button>
+            {addItems(blankMenu.date, blankMenu.time)
+              .filter((item) => !item.buttonOnly)
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+                  onClick={() => {
+                    item.run();
+                    setBlankMenu(null);
+                  }}
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </button>
+              ))}
           </div>
         </>
       )}
