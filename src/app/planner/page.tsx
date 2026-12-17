@@ -57,7 +57,12 @@ export default async function PlannerPage({
     loadDates(supabase),
     valuesLoad,
     supabase.from("social_month_themes").select("theme").eq("month", anchor.slice(0, 7)).maybeSingle(),
-    supabase.from("social_posts").select(POST_COLUMNS).gte("publish_date", today).lte("publish_date", nextWeekEnd),
+    // At least 3 weeks ahead, so "next 5 working days" covers long holidays (Dec 17).
+    supabase
+      .from("social_posts")
+      .select(POST_COLUMNS)
+      .gte("publish_date", today)
+      .lte("publish_date", [nextWeekEnd, format(addDays(parseISO(today), 21), "yyyy-MM-dd")].sort()[1]!),
     loadCategories(supabase),
     // Placeholders up to the end of this month (Reminders, owner Dec 16).
     supabase

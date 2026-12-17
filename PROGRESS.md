@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.112.5_
+_Last updated: Dec 17, 2026 · version 0.112.7_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.112.5_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.112.7 (owner, Dec 17, **live**, planner only): planner reminders count working days without weekends or greyed-out holidays (SocMed copy 7 days, "still need something" email 3 days, "Needs attention" 5 days); "This week" / "Next week" headings in blue; two leftover "post" texts say "entry". No migrations.
 - v0.112.5 (owner, Dec 17, **live**, planner only): "post" is now "entry" in everything the team sees (Post links keep their name); the top-right button is "+ Add" with New entry, Add event, Mark as holiday and New idea (same list as the calendar's empty-space menu). No migrations.
 - v0.112.3 (owner, Dec 17, **live**, planner only): copy post links (one by one, or "Copy all" as "LinkedIn - link" lines); Scheduled, Published and Cancelled posts are read-only in their details (only the status chips and post links change). No migrations.
 - v0.112.1 (owner, Dec 17, **live**, planner only; migration 0084): duplicate events; SocMed Copy Status (Scheduled / Published need it on Approved; existing Scheduled/Published posts set to Approved, the rest Not started) with a weekday 8AM reminder for posts 7 working days away or sooner still Not started; Planner Settings → Notifications (every planner email, how often, tick per person); no planner emails on weekends; platform icons in one order (LinkedIn, Facebook, X, Instagram, TikTok, YouTube, Email, Google Chat).
