@@ -40,12 +40,14 @@ import {
   type PlannerField,
   type PlannerPost,
   type PostDesign,
-  APPROVAL_LABELS,
-  APPROVAL_VALUES,
   APPROVALS,
   type ApprovalKind,
+  approvalOf,
   approvalOk,
-  type ApprovalValue,
+  approvalsOk,
+  APPROVED,
+  GO_WITHOUT,
+  isApprovalField,
   isNA,
   isOther,
   linkPlatforms,
@@ -122,18 +124,29 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
     case "title":
     case "field":
       return editText(a, fields);
+    // Before the approvals became fields (staging only, Dec 17).
     case "approval": {
       try {
-        const d = JSON.parse(a.detail ?? "{}") as {
-          kind?: ApprovalKind;
-          to?: ApprovalValue | null;
-          note?: string | null;
-        };
+        const d = JSON.parse(a.detail ?? "{}") as { kind?: ApprovalKind; to?: string | null };
         const which = APPROVALS.find((x) => x.kind === d.kind)?.short ?? "an approval";
-        if (!d.to) return `cleared ${which}`;
-        return `set ${which} to ${APPROVAL_LABELS[d.to]}${d.to === "go_without" && d.note ? ` (note: ${d.note})` : ""}`;
+        const names: Record<string, string> = {
+          approved: APPROVED,
+          pending: "Pending approval",
+          revisions: "Asked for revisions",
+          go_without: GO_WITHOUT,
+        };
+        return d.to ? `set ${which} to ${names[d.to] ?? d.to}` : `cleared ${which}`;
       } catch {
         return "updated an approval";
+      }
+    }
+    case "approval_note": {
+      try {
+        const d = JSON.parse(a.detail ?? "{}") as { key?: string; note?: string };
+        const label = fields.find((f) => f.key === d.key)?.label ?? approvalOf(d.key ?? "")?.short ?? "an approval";
+        return `noted why ${label} is ${GO_WITHOUT}: ${d.note ?? ""}`;
+      } catch {
+        return "added an approval note";
       }
     }
     case "platform_link": {
@@ -192,8 +205,6 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
-// The field the approvals sit above (owner, Dec 17); last if it's gone.
-const NOTES_FIELD = "notes";
 const GATE_HINT = "Scheduled and Published need both approvals Approved or Go without approval.";
 
 // The statuses a post on the calendar can have, with a short hint.
@@ -239,17 +250,15 @@ export function PostDialog({
   const [contentDone, setContentDone] = useState(post?.content_finalized ?? false);
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
-  // Approvals (owner, Dec 17): BU's final content approval, Marketing Lead's GO.
-  const [approval, setApprovalState] = useState<Record<ApprovalKind, ApprovalValue | null>>({
-    bu: post?.bu_approval ?? null,
-    lead: post?.lead_approval ?? null,
-  });
+  const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
+  // Approvals (owner, Dec 17): two fields; their notes are kept here.
   const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
     bu: post?.bu_approval_note ?? "",
     lead: post?.lead_approval_note ?? "",
   });
-  const approvalsIn = approvalOk(approval.bu) && approvalOk(approval.lead);
-  const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
+  const approvalsIn = approvalsOk(values);
+  const noteFor = (kind: ApprovalKind, v: Record<string, FieldValue>, notes: Record<ApprovalKind, string>) =>
+    v[APPROVALS.find((a) => a.kind === kind)!.key] === GO_WITHOUT ? notes[kind] : null;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkCode, setLinkCode] = useState("");
   const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
@@ -298,10 +307,8 @@ export function PostDialog({
     content_finalized: contentDone || !!designId,
     published_links: links,
     platform_links: platformLinks,
-    bu_approval: approval.bu,
-    bu_approval_note: approval.bu === "go_without" ? approvalNote.bu : null,
-    lead_approval: approval.lead,
-    lead_approval_note: approval.lead === "go_without" ? approvalNote.lead : null,
+    bu_approval_note: noteFor("bu", values, approvalNote),
+    lead_approval_note: noteFor("lead", values, approvalNote),
     design_request_id: template ? null : designId,
     design_template: template,
     design_links: template ? designLinks : [],
@@ -335,13 +342,13 @@ export function PostDialog({
       if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
     }
     for (const a of APPROVALS) {
-      if (approval[a.kind] === "go_without" && !approvalNote[a.kind].trim())
-        return { field: `approval_${a.kind}`, message: `Please add a note on why ${a.short} is Go without approval.` };
+      if (values[a.key] === GO_WITHOUT && !approvalNote[a.kind].trim())
+        return { field: a.key, message: `Please add a note on why ${a.short} is Go without approval.` };
     }
     if ((status === "scheduled" || status === "published") && status !== post?.status && !isIdea && !approvalsIn) {
-      const a = APPROVALS.find((x) => !approvalOk(approval[x.kind]))!;
+      const a = APPROVALS.find((x) => !approvalOk(values[x.key]))!;
       return {
-        field: `approval_${a.kind}`,
+        field: a.key,
         message: `${a.short} must be Approved or Go without approval before the post can be Scheduled or Published.`,
       };
     }
@@ -414,20 +421,6 @@ export function PostDialog({
 
   // Scheduled and Published wait for both approvals (owner, Dec 17).
   const gated = (value: string) => (value === "scheduled" || value === "published") && !approvalsIn;
-  const approvalsEdit = APPROVALS.map((a) => (
-    <ApprovalPicker
-      key={a.kind}
-      kind={a.kind}
-      value={approval[a.kind]}
-      note={approvalNote[a.kind]}
-      invalid={errorField === `approval_${a.kind}`}
-      onValue={(v) => {
-        setApprovalState((m) => ({ ...m, [a.kind]: v }));
-        if (errorField === `approval_${a.kind}`) setErrorField(null);
-      }}
-      onNote={(n) => setApprovalNote((m) => ({ ...m, [a.kind]: n }))}
-    />
-  ));
 
   const label = (text: string, htmlFor: string, required?: boolean) => (
     <Label htmlFor={htmlFor}>
@@ -495,21 +488,23 @@ export function PostDialog({
               status={status}
               pending={pending}
               platformLinks={platformLinks}
-              approval={approval}
+              current={values}
               approvalNote={approvalNote}
               approvalsIn={approvalsIn}
               onApprovalSaved={(kind, value, note) => {
-                const nextA = { ...approval, [kind]: value };
+                const key = APPROVALS.find((a) => a.kind === kind)!.key;
+                const nextV = { ...values };
+                if (value === null) delete nextV[key];
+                else nextV[key] = value;
                 const nextN = { ...approvalNote, [kind]: note };
-                setApprovalState(nextA);
+                setValues(nextV);
                 setApprovalNote(nextN);
                 setInitial(
                   JSON.stringify({
                     ...input(),
-                    bu_approval: nextA.bu,
-                    bu_approval_note: nextA.bu === "go_without" ? nextN.bu : null,
-                    lead_approval: nextA.lead,
-                    lead_approval_note: nextA.lead === "go_without" ? nextN.lead : null,
+                    fields: nextV,
+                    bu_approval_note: noteFor("bu", nextV, nextN),
+                    lead_approval_note: noteFor("lead", nextV, nextN),
                   }),
                 );
                 loadActivity(post.id).then(setActivity);
@@ -614,6 +609,31 @@ export function PostDialog({
               )}
 
               {fields.map((f) => {
+                // Approval fields (owner, Dec 17): chips, and a note for Go without approval.
+                if (isApprovalField(f.key)) {
+                  const a = approvalOf(f.key)!;
+                  const v = values[f.key];
+                  return (
+                    <ApprovalPicker
+                      key={f.key}
+                      field={f}
+                      value={typeof v === "string" ? v : null}
+                      note={approvalNote[a.kind]}
+                      invalid={errorField === f.key}
+                      onValue={(next) => {
+                        if (next === null)
+                          setValues((m) => {
+                            const copy = { ...m };
+                            delete copy[f.key];
+                            return copy;
+                          });
+                        else set(f.key, next);
+                        if (errorField === f.key) setErrorField(null);
+                      }}
+                      onNote={(n) => setApprovalNote((m) => ({ ...m, [a.kind]: n }))}
+                    />
+                  );
+                }
                 const id = `${uid}-${f.key}`;
                 const value = values[f.key];
                 // Campaign is needed even for ideas (owner, Dec 16).
@@ -630,7 +650,6 @@ export function PostDialog({
                   .map((o) => ({ o, help: f.option_help[o]! }));
                 return (
                   <Fragment key={f.key}>
-                    {f.key === NOTES_FIELD && approvalsEdit}
                     <div
                       data-field={f.key}
                       aria-invalid={errorField === f.key || undefined}
@@ -778,7 +797,6 @@ export function PostDialog({
                   </Fragment>
                 );
               })}
-              {!fields.some((f) => f.key === NOTES_FIELD) && approvalsEdit}
 
               {/* Design (owner, Dec 16): one design request per post, or a
               template the team uses themselves. */}
@@ -1170,7 +1188,7 @@ function PostView({
   onStatus,
   platformLinks,
   onLinkSaved,
-  approval,
+  current,
   approvalNote,
   approvalsIn,
   onApprovalSaved,
@@ -1183,10 +1201,10 @@ function PostView({
   onStatus: (status: Exclude<PostStatus, "idea">) => void;
   platformLinks: Record<string, string>;
   onLinkSaved: (platform: string, url: string) => void;
-  approval: Record<ApprovalKind, ApprovalValue | null>;
+  current: Record<string, FieldValue>;
   approvalNote: Record<ApprovalKind, string>;
   approvalsIn: boolean;
-  onApprovalSaved: (kind: ApprovalKind, value: ApprovalValue | null, note: string) => void;
+  onApprovalSaved: (kind: ApprovalKind, value: string | null, note: string) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1214,21 +1232,7 @@ function PostView({
         ))}
       </span>
     );
-  const approvalsView = APPROVALS.map((a) => (
-    <div key={a.kind}>
-      {row(
-        a.label,
-        <ApprovalRow
-          postId={post.id}
-          kind={a.kind}
-          value={approval[a.kind]}
-          note={approvalNote[a.kind]}
-          locked={status === "scheduled" || status === "published"}
-          onSaved={(v, n) => onApprovalSaved(a.kind, v, n)}
-        />,
-      )}
-    </div>
-  ));
+
   const design = post.design;
   return (
     <>
@@ -1279,8 +1283,28 @@ function PostView({
           )}
         {fields.map((f) => (
           <Fragment key={f.key}>
-            {f.key === NOTES_FIELD && approvalsView}
             {(() => {
+              // Approvals (owner, Dec 17): one click saves; current answers, not the saved snapshot.
+              if (isApprovalField(f.key)) {
+                const a = approvalOf(f.key)!;
+                const v = current[f.key];
+                return (
+                  <div>
+                    {row(
+                      f.label,
+                      <ApprovalRow
+                        postId={post.id}
+                        field={f}
+                        kind={a.kind}
+                        value={typeof v === "string" ? v : null}
+                        note={approvalNote[a.kind]}
+                        locked={status === "scheduled" || status === "published"}
+                        onSaved={(next, n) => onApprovalSaved(a.kind, next, n)}
+                      />,
+                    )}
+                  </div>
+                );
+              }
               const value = post.fields[f.key];
               if (isEmptyValue(value)) return <div key={f.key}>{row(f.label, none)}</div>;
               if (isNA(value)) return <div key={f.key}>{row(f.label, "Not applicable")}</div>;
@@ -1319,7 +1343,6 @@ function PostView({
             })()}
           </Fragment>
         ))}
-        {!fields.some((f) => f.key === NOTES_FIELD) && approvalsView}
       </dl>
       {blocked.length > 0 && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
@@ -1521,36 +1544,35 @@ function PlatformLinkRow({
   );
 }
 
-// An approval in the form (owner, Dec 17): four choices, and a note when going
-// without approval.
+// An approval in the form (owner, Dec 17): the field's options as chips
+// (click the picked one again to clear it), and a note for Go without approval.
 function ApprovalPicker({
-  kind,
+  field,
   value,
   note,
   invalid,
   onValue,
   onNote,
 }: {
-  kind: ApprovalKind;
-  value: ApprovalValue | null;
+  field: PlannerField;
+  value: string | null;
   note: string;
   invalid: boolean;
-  onValue: (v: ApprovalValue) => void;
+  onValue: (v: string | null) => void;
   onNote: (n: string) => void;
 }) {
-  const a = APPROVALS.find((x) => x.kind === kind)!;
   return (
-    <div data-field={`approval_${kind}`} className={cn("space-y-2", invalid && errorRing)}>
-      <Label>{a.label}</Label>
-      <p className="text-xs text-muted-foreground">{a.help}</p>
-      <ApprovalChips value={value} onPick={onValue} />
-      {value === "go_without" && (
+    <div data-field={field.key} className={cn("space-y-2", invalid && errorRing)}>
+      <Label>{field.label}</Label>
+      {field.help_text && <p className="text-xs text-muted-foreground">{field.help_text}</p>}
+      <ApprovalChips options={field.options} value={value} onPick={onValue} />
+      {value === GO_WITHOUT && (
         <Input
           value={note}
           maxLength={500}
           autoFocus
           placeholder="Why go without approval? (required)"
-          aria-label={`${a.short}: note`}
+          aria-label={`${field.label}: note`}
           onChange={(e) => onNote(e.target.value)}
         />
       )}
@@ -1559,46 +1581,53 @@ function ApprovalPicker({
 }
 
 function ApprovalChips({
+  options,
   value,
   onPick,
   disabled,
 }: {
-  value: ApprovalValue | null;
-  onPick: (v: ApprovalValue) => void;
-  disabled?: (v: ApprovalValue) => boolean;
+  options: string[];
+  value: string | null;
+  onPick: (v: string | null) => void;
+  disabled?: (v: string) => boolean;
 }) {
+  // An answer whose option was since removed in Settings still shows.
+  const list = value && !options.includes(value) ? [...options, value] : options;
   return (
     <div className="flex flex-wrap gap-1.5" role="radiogroup">
-      {APPROVAL_VALUES.map((v) => (
+      {list.map((v) => (
         <button
           key={v}
           type="button"
           role="radio"
           aria-checked={value === v}
+          title={value === v ? "Click again to clear" : undefined}
           disabled={disabled?.(v)}
-          onClick={() => onPick(v)}
+          onClick={() => onPick(value === v ? null : v)}
           className={cn(
             "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
             value === v
-              ? v === "approved"
+              ? v === APPROVED
                 ? "border-emerald-600 bg-emerald-50 font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
-                : v === "go_without"
+                : v === GO_WITHOUT
                   ? "border-amber-600 bg-amber-50 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
                   : "border-brand bg-brand-soft font-medium text-brand"
               : "text-muted-foreground hover:bg-muted",
           )}
         >
-          {APPROVAL_LABELS[v]}
+          {v}
         </button>
       ))}
     </div>
   );
 }
 
-// An approval in the post details (owner, Dec 17): one click saves it; Go
-// without approval asks for the note first, saved with the check.
+// An approval in the post details (owner, Dec 17): one click saves it (click
+// the picked one again to clear it); Go without approval asks for the note
+// first, saved with the check.
 function ApprovalRow({
   postId,
+  field,
   kind,
   value,
   note,
@@ -1606,42 +1635,45 @@ function ApprovalRow({
   onSaved,
 }: {
   postId: string;
+  field: PlannerField;
   kind: ApprovalKind;
-  value: ApprovalValue | null;
+  value: string | null;
   note: string;
   locked: boolean;
-  onSaved: (value: ApprovalValue | null, note: string) => void;
+  onSaved: (value: string | null, note: string) => void;
 }) {
-  const a = APPROVALS.find((x) => x.kind === kind)!;
   const [drafting, setDrafting] = useState(false);
   const [text, setText] = useState(note);
   const [pending, startTransition] = useTransition();
-  const save = (v: ApprovalValue, n: string) =>
+  const save = (v: string | null, n: string) =>
     startTransition(async () => {
       const result = await setApproval(postId, kind, v, n);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      onSaved(v, v === "go_without" ? n.trim() : "");
+      onSaved(v, v === GO_WITHOUT ? n.trim() : "");
       setDrafting(false);
-      toast.success(`${a.short}: ${APPROVAL_LABELS[v]}`);
+      toast.success(v ? `${field.label}: ${v}` : `${field.label} cleared`);
     });
   return (
     <div className="space-y-2">
       {!value && !drafting && <p className="text-xs text-muted-foreground">Not set yet.</p>}
       <ApprovalChips
-        value={drafting ? "go_without" : value}
-        // On a Scheduled / Published post, only choices that keep it allowed.
-        disabled={(v) => pending || (locked && !approvalOk(v))}
+        options={field.options}
+        value={drafting ? GO_WITHOUT : value}
+        // On a Scheduled / Published post, only choices that keep it allowed
+        // (and the picked one can't be cleared).
+        disabled={(v) => pending || (locked && (!approvalOk(v) || v === value))}
         onPick={(v) => {
-          if (v === "go_without") {
-            setText(value === "go_without" ? note : "");
-            setDrafting(true);
-          } else if (v !== value || drafting) {
+          if (drafting) {
             setDrafting(false);
-            if (v !== value) save(v, "");
+            if (v === null || v === value) return;
           }
+          if (v === GO_WITHOUT) {
+            setText(value === GO_WITHOUT ? note : "");
+            setDrafting(true);
+          } else if (v !== value) save(v, "");
         }}
       />
       {drafting ? (
@@ -1652,12 +1684,12 @@ function ApprovalRow({
             autoFocus
             disabled={pending}
             placeholder="Why go without approval? (required)"
-            aria-label={`${a.short}: note`}
+            aria-label={`${field.label}: note`}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && text.trim()) {
                 e.preventDefault();
-                save("go_without", text);
+                save(GO_WITHOUT, text);
               }
             }}
           />
@@ -1666,7 +1698,7 @@ function ApprovalRow({
             aria-label="Save"
             title="Save"
             disabled={pending || !text.trim()}
-            onClick={() => save("go_without", text)}
+            onClick={() => save(GO_WITHOUT, text)}
           >
             <CheckIcon />
           </Button>
@@ -1675,7 +1707,7 @@ function ApprovalRow({
           </Button>
         </div>
       ) : (
-        value === "go_without" &&
+        value === GO_WITHOUT &&
         note && (
           <p className="text-sm">
             <span className="text-muted-foreground">Note: </span>
