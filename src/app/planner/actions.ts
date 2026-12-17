@@ -25,6 +25,9 @@ import {
   FIXED_APPROVAL_OPTIONS,
   GO_WITHOUT,
   isApprovalField,
+  isCopyField,
+  isSystemField,
+  COPY_FIELD,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +53,6 @@ const postInput = z.object({
   status: z.enum(["idea", "placeholder", "planned", "scheduled", "published", "cancelled"]),
   publish_date: z.string().nullable(),
   publish_time: z.string().nullable(),
-  content_finalized: z.boolean(),
   published_links: z.array(z.string()),
   // A link per platform once published (owner, Dec 17).
   platform_links: z.record(z.string(), z.string()).optional(),
@@ -213,7 +215,6 @@ export async function savePost(input: PostInput): Promise<Result> {
     status: p.status,
     publish_date: isIdea ? null : p.publish_date,
     publish_time: p.publish_time || null,
-    content_finalized: p.content_finalized || !!p.design_request_id,
     published_links: p.status === "published" ? links : [],
     design_request_id: p.design_template ? null : p.design_request_id,
     design_template: p.design_template,
@@ -349,6 +350,28 @@ export async function setApproval(id: string, kind: ApprovalKind, value: string 
   return { ok: true };
 }
 
+// Artwork Copy Status, saved from the post details (owner, Dec 17): an option
+// of the field, or null to clear it.
+export async function setCopyStatus(id: string, value: string | null): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  const supabase = await createClient();
+  const [{ data: post }, { data: field }] = await Promise.all([
+    supabase.from("social_posts").select("fields").eq("id", id).maybeSingle(),
+    supabase.from("social_fields").select("options").eq("key", COPY_FIELD).maybeSingle(),
+  ]);
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (value !== null && !((field?.options ?? []) as string[]).includes(value))
+    return { ok: false, error: "That option is no longer available. Please refresh the page." };
+  const fields = { ...((post.fields ?? {}) as Record<string, FieldValue>) };
+  if (value === null) delete fields[COPY_FIELD];
+  else fields[COPY_FIELD] = value;
+  const { error } = await supabase.from("social_posts").update({ fields }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
 // One platform's post link, saved from the post details (owner, Dec 17).
 // An empty link removes it.
 export async function setPlatformLink(id: string, platform: string, link: string): Promise<Result> {
@@ -465,6 +488,8 @@ const fieldInput = z.object({
   option_parents: z.record(z.string(), z.string()),
   allow_na: z.boolean(),
   option_help: z.record(z.string(), z.string()),
+  // Artwork Copy Status: options that allow a design request (owner, Dec 17).
+  design_options: z.array(z.string()).optional(),
   // Options renamed in the editor (old → new), carried over to connected
   // fields and existing posts (owner, Dec 16).
   renames: z.record(z.string(), z.string()),
@@ -532,6 +557,8 @@ export async function saveField(input: FieldInput): Promise<Result> {
         return { ok: false, error: '"Approved" and "Go without approval" can\'t be removed or renamed.' };
       locked = { label, field_type: "select", active: true };
     }
+    // Artwork Copy Status (owner, Dec 17): a visible dropdown; options editable.
+    if (current && isCopyField(current.key)) locked = { label, field_type: "select", active: true };
   }
   const row = {
     label: locked?.label ?? label,
@@ -544,6 +571,7 @@ export async function saveField(input: FieldInput): Promise<Result> {
     option_parents: parents,
     allow_na: f.allow_na,
     option_help: help_,
+    design_options: (f.design_options ?? []).filter((o) => options.includes(o)),
     required: f.required,
     active: locked ? true : f.active,
   };
@@ -799,8 +827,8 @@ export async function deleteField(id: string): Promise<Result> {
   if (!field) return { ok: false, error: "Field not found." };
   if (isTileField(field.key))
     return { ok: false, error: `${field.label} is shown on the calendar, so it can't be deleted.` };
-  if (isApprovalField(field.key))
-    return { ok: false, error: `Scheduling depends on ${field.label}, so it can't be deleted.` };
+  if (isSystemField(field.key))
+    return { ok: false, error: `The planner depends on ${field.label}, so it can't be deleted.` };
   const [{ count: used }, { count: children }] = await Promise.all([
     supabase.from("social_posts").select("id", { count: "exact", head: true }).not(`fields->${field.key}`, "is", null),
     supabase.from("social_fields").select("id", { count: "exact", head: true }).eq("depends_on", field.key),

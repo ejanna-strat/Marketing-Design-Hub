@@ -1115,6 +1115,7 @@ export type Database = {
           option_parents: Json;
           allow_na: boolean;
           option_help: Json;
+          design_options: Json;
           required: boolean;
           sort_order: number;
           active: boolean;
@@ -1133,6 +1134,7 @@ export type Database = {
           option_parents?: Json;
           allow_na?: boolean;
           option_help?: Json;
+          design_options?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
@@ -1151,6 +1153,7 @@ export type Database = {
           option_parents?: Json;
           allow_na?: boolean;
           option_help?: Json;
+          design_options?: Json;
           required?: boolean;
           sort_order?: number;
           active?: boolean;
