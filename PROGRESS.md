@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.6_
+_Last updated: Dec 17, 2026 · version 0.111.7_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.6_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.7 (owner, Dec 17; planner; staging): every planner time box is now a 12-hour picker (Hour, Minute in 5s, AM / PM), the same on every device: post Release time, event From / To, and the move-a-scheduled-post pop-up.
 - v0.111.6 (owner, Dec 17; planner; staging): clicking a post opens its details read-only, with a pencil (top right) or Edit to change them; new posts open ready to edit; viewing closes on a click outside without asking. Date and time boxes no longer spill out of pop-ups on phones and tablets (iPhone/iPad). The calendar's empty-space menu now reads New post / Add event / Mark as holiday.
 - v0.111.5 (owner, Dec 17; planner; **live** via PR #27 together with v0.111.4): a linked design request shows its assigned designer(s) above the output links ("(not yet accepted)" for pending ones, "Not assigned yet" when none).
 - v0.111.4 (owner, Dec 17; planner; live via PR #27): a linked design request with no output link yet reads "Not yet available".

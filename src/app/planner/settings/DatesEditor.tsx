@@ -1,5 +1,6 @@
 "use client";
 
+import { TimeInput } from "@/components/planner/TimeInput";
 import { BanIcon, CalendarPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -405,15 +406,10 @@ export function DateDialog({
               </div>
               <div className="space-y-2">
                 <Label>Time (optional)</Label>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:w-fit sm:grid-cols-[9rem_auto_9rem]">
-                  <Input
-                    type="time"
-                    aria-label="From"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                  />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <TimeInput label="From" value={startTime} onChange={setStartTime} className="sm:w-56" />
                   <span className="text-sm text-muted-foreground">to</span>
-                  <Input type="time" aria-label="To" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                  <TimeInput label="To" value={endTime} onChange={setEndTime} className="sm:w-56" />
                 </div>
               </div>
               <div className="space-y-2">
