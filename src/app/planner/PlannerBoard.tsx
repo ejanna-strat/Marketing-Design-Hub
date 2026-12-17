@@ -42,6 +42,8 @@ import {
   dateColor,
   dateMatches,
   datesOn,
+  AUDIENCE_LABELS,
+  AUDIENCE_STYLES,
   EVENT_TYPE_LABELS,
   artworkReady,
   needsScheduling,
@@ -584,6 +586,17 @@ export function PlannerBoard({
               ]
                 .filter(Boolean)
                 .join(" · ")}
+            </span>
+          )}
+          {/* Internal / External tag (owner, Dec 17). */}
+          {x.audience && (
+            <span
+              className={cn(
+                "mt-0.5 mr-1 inline-block rounded px-1 text-[10px] font-medium",
+                AUDIENCE_STYLES[x.audience],
+              )}
+            >
+              {AUDIENCE_LABELS[x.audience]}
             </span>
           )}
           {x.tentative && (

@@ -23,6 +23,9 @@ import {
   dateColor,
   type DateCategory,
   dateRuleText,
+  AUDIENCE_LABELS,
+  AUDIENCE_STYLES,
+  type EventAudience,
   EVENT_TYPE_LABELS,
   type EventType,
   MONTH_NAMES,
@@ -80,7 +83,7 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
                       )}
                       {d.blocked && (
                         <span className="inline-flex items-center gap-1">
-                          <BanIcon className="size-3" /> Greys out the day
+                          <BanIcon className="size-3" /> Non-working holiday
                         </span>
                       )}
                     </p>
@@ -290,6 +293,8 @@ export function DateDialog({
   const [endTime, setEndTime] = useState(date?.end_time?.slice(0, 5) ?? "");
   const [location, setLocation] = useState(date?.location ?? "");
   const [tentative, setTentative] = useState(date?.tentative ?? false);
+  // Internal or External (owner, Dec 17); new events start on External.
+  const [audience, setAudience] = useState<EventAudience | null>(date ? date.audience : "external");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -299,6 +304,7 @@ export function DateDialog({
     end_time: isEvent ? endTime || null : null,
     location: isEvent ? location : "",
     tentative: isEvent ? tentative : false,
+    audience: isEvent ? audience : null,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -321,7 +327,8 @@ export function DateDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && requestClose()}>
       <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-md"
+        // Events are wider so the form fits one screen (owner, Dec 17).
+        className={cn("max-h-[90vh] overflow-x-hidden overflow-y-auto", isEvent ? "sm:max-w-lg" : "sm:max-w-md")}
         onPointerDownOutside={(e) => {
           e.preventDefault();
           if (editMode) setLeaving(true);
@@ -366,13 +373,13 @@ export function DateDialog({
                 : "Holiday or day · click the pencil to edit."
               : isEvent
                 ? "Shows on the calendar with a reminder to post about it."
-                : "Holidays can grey out the day; posts can still be added there."}
+                : "Non-working holidays are greyed out on the calendar; posts can still be added there."}
           </DialogDescription>
         </DialogHeader>
         {!editMode && date ? (
           <DateView date={date} />
         ) : (
-          <div className="space-y-4">
+          <div className={cn("min-w-0", isEvent ? "space-y-3" : "space-y-4")}>
             <div className="space-y-2">
               <Label htmlFor="date-title">Name</Label>
               <Input
@@ -385,24 +392,47 @@ export function DateDialog({
               />
             </div>
             {isEvent ? (
-              <div className="space-y-2">
-                <Label>Type of event</Label>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Type of event">
-                  {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="radio"
-                      aria-checked={eventType === t}
-                      onClick={() => setEventType(t)}
-                      className={cn(
-                        "rounded-lg border px-3 py-1.5 text-sm",
-                        eventType === t ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
-                      )}
-                    >
-                      {EVENT_TYPE_LABELS[t]}
-                    </button>
-                  ))}
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div className="min-w-0 space-y-2">
+                  <Label>Type of event</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Type of event">
+                    {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        role="radio"
+                        aria-checked={eventType === t}
+                        onClick={() => setEventType(t)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-sm",
+                          eventType === t ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        {EVENT_TYPE_LABELS[t].replace(/ event$/, "")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {/* Internal or External (owner, Dec 17). */}
+                <div className="min-w-0 space-y-2">
+                  <Label>Internal or external</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Internal or external">
+                    {(Object.keys(AUDIENCE_LABELS) as EventAudience[]).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        role="radio"
+                        aria-checked={audience === a}
+                        onClick={() => setAudience(a)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-sm",
+                          audience === a ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        {AUDIENCE_LABELS[a]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -424,22 +454,24 @@ export function DateDialog({
             )}
             {isEvent ? (
               <>
-                <div className="space-y-2">
-                  <Label htmlFor="event-date">Date</Label>
-                  <Input
-                    id="event-date"
-                    type="date"
-                    className="w-full sm:w-44"
-                    value={eventDate}
-                    onChange={(e) => setEventDate(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Time (optional)</Label>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <TimeInput label="From" value={startTime} onChange={setStartTime} className="sm:w-56" />
-                    <span className="text-sm text-muted-foreground">to</span>
-                    <TimeInput label="To" value={endTime} onChange={setEndTime} className="sm:w-56" />
+                {/* Date and time on one row from tablets up (owner, Dec 17). */}
+                <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  <div className="min-w-0 space-y-2">
+                    <Label htmlFor="event-date">Date</Label>
+                    <Input
+                      id="event-date"
+                      type="date"
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-2">
+                    <Label>Time (optional)</Label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                      <TimeInput label="From" value={startTime} onChange={setStartTime} />
+                      <span className="text-sm text-muted-foreground">to</span>
+                      <TimeInput label="To" value={endTime} onChange={setEndTime} />
+                    </div>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -452,10 +484,16 @@ export function DateDialog({
                     placeholder="e.g. SMX Convention Center, Zoom"
                   />
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={tentative} onCheckedChange={(c) => setTentative(c === true)} />
-                  Placeholder (the date isn&apos;t final yet)
-                </label>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={tentative} onCheckedChange={(c) => setTentative(c === true)} />
+                    Placeholder (date not final yet)
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
+                    Prepare a post
+                  </label>
+                </div>
               </>
             ) : (
               <>
@@ -580,13 +618,15 @@ export function DateDialog({
             {!isEvent && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-                Grey out the day (posts can still be added)
+                Non-working holiday (can still add a post)
               </label>
             )}
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-              Prepare a post
-            </label>
+            {!isEvent && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
+                Prepare a post
+              </label>
+            )}
             <div className="space-y-2">
               <Label htmlFor="date-note">Note (optional)</Label>
               <Input id="date-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
@@ -692,6 +732,13 @@ function DateView({ date }: { date: SocialDate }) {
             {EVENT_TYPE_LABELS[date.event_type]}
           </span>,
         )}
+        {date.audience &&
+          row(
+            "Internal or external",
+            <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", AUDIENCE_STYLES[date.audience])}>
+              {AUDIENCE_LABELS[date.audience]}
+            </span>,
+          )}
         {row(
           "Date",
           <>
@@ -720,7 +767,7 @@ function DateView({ date }: { date: SocialDate }) {
         ),
       )}
       {row("Date", dateRuleText(date))}
-      {row("Greyed out", date.blocked ? "Yes, the day is greyed out on the calendar" : "No")}
+      {row("Non-working holiday", date.blocked ? "Yes (greyed out; posts can still be added)" : "No")}
       {row("Prepare a post", date.on_calendar ? "Yes" : "No")}
       {date.note && row("Note", date.note)}
     </dl>

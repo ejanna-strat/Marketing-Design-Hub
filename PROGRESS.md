@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.11_
+_Last updated: Dec 17, 2026 · version 0.111.12_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.11_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.12 (owner, Dec 17; planner; staging; migration 0079 on staging): events are Internal or External (new events start on External), shown as a coloured tag on the calendar and in the event details; the Add / Edit event pop-up is wider and compact (type and Internal / External side by side, date and time on one row, the two ticks on one line) so it fits one screen and no longer spills sideways on tablets. Holidays: the tick now reads "Non-working holiday (can still add a post)".
 - v0.111.11 (owner, Dec 17; planner; staging; migration 0078 on staging): once a post is Published, its details show a Post links box per ticked platform (not Google Chat; Email included); paste a link and click the check to save it without opening the whole form (pencil to change, empty to remove). The edit form has the same boxes. Adding, changing or removing a link shows in Activity. Older free links stay under "Other links".
 - v0.111.10 (owner, Dec 17; planner; staging): the planner reminder email has a calendar icon beside "Marketing Planner" (`public/brand/planner.png`, loads from the live site) and lists posts in three columns: Release · Post · Still needs (Not yet scheduled, Still a placeholder, No artwork yet, Artwork in progress, Template design not ready). Scheduled posts whose artwork isn't ready are now included too.
 - v0.111.9 (owner, Dec 17; planner; staging; migration 0077 on staging): times are typed (e.g. "930", "9:30 a") with AM / PM suggestions instead of dropdowns; post details show the five statuses as chips and one click changes the status; Activity now logs every edit (title and each field, with what was added, removed or changed).
