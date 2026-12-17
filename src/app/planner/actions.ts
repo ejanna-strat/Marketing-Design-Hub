@@ -127,7 +127,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
   const p = parsed.data;
   const title = p.title.trim();
-  if (!title) return { ok: false, error: "Please give the post a title.", field: "title" };
+  if (!title) return { ok: false, error: "Please give the entry a title.", field: "title" };
   if (title.length > 200) return { ok: false, error: "Please keep the title under 200 characters." };
 
   const isIdea = p.status === "idea";
@@ -155,7 +155,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   let oldStatus: string | null = null;
   if (p.id) {
     const data = current?.data;
-    if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+    if (!data) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
     existing = (data.fields ?? {}) as Record<string, FieldValue>;
     oldStatus = data.status;
     // Scheduled / Published / Cancelled posts are read-only (owner, Dec 17).
@@ -220,7 +220,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   if ((p.status === "scheduled" || p.status === "published") && p.status !== oldStatus && missing)
     return {
       ok: false,
-      error: `${missing.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
+      error: `${missing.short} must be Approved, Go without approval or Not applicable before the entry can be Scheduled or Published.`,
       field: missing.key,
     };
   // SocMed copy approved too (owner, Dec 17).
@@ -231,7 +231,7 @@ export async function savePost(input: PostInput): Promise<Result> {
   )
     return {
       ok: false,
-      error: "SocMed Copy Status must be Approved before the post can be Scheduled or Published.",
+      error: "SocMed Copy Status must be Approved before the entry can be Scheduled or Published.",
       field: SOCMED_FIELD,
     };
 
@@ -258,9 +258,9 @@ export async function savePost(input: PostInput): Promise<Result> {
         .single();
   if (error) {
     console.error("savePost failed", error);
-    if (error.code === "23505") return { ok: false, error: "That design request is already linked to another post." };
+    if (error.code === "23505") return { ok: false, error: "That design request is already linked to another entry." };
     if (error.code === "P0001") return { ok: false, error: error.message };
-    return { ok: false, error: "We couldn't save the post. Please try again." };
+    return { ok: false, error: "We couldn't save the entry. Please try again." };
   }
   refresh();
   return { ok: true, id: data.id };
@@ -282,10 +282,10 @@ export async function movePost(
     (time && !TIME.test(time)) ||
     (reopenAs !== undefined && !["placeholder", "planned"].includes(reopenAs))
   )
-    return { ok: false, error: "We couldn't move the post." };
+    return { ok: false, error: "We couldn't move the entry." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
-  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
   // An idea goes on the calendar only once it has a Campaign (owner, Dec 16).
   if (date !== null && isEmptyValue((post.fields as Record<string, FieldValue> | null)?.[COLOR_FIELD]))
     return { ok: false, error: "Please choose a Campaign first." };
@@ -307,7 +307,7 @@ export async function movePost(
     console.error("movePost failed", error);
     return {
       ok: false,
-      error: error.code === "P0001" ? error.message : "We couldn't move the post. Please try again.",
+      error: error.code === "P0001" ? error.message : "We couldn't move the entry. Please try again.",
     };
   }
   refresh();
@@ -318,7 +318,7 @@ export async function movePost(
 // their status (and post links once published) can change.
 const isFrozen = (status: string | null | undefined) =>
   status === "scheduled" || status === "published" || status === "cancelled";
-const FROZEN_ERROR = "This post is read-only. Set its status back to Planned or Placeholder to edit it.";
+const FROZEN_ERROR = "This entry is read-only. Set its status back to Planned or Placeholder to edit it.";
 
 // The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
 // scheduling tool), then Published; unticking steps back.
@@ -332,10 +332,10 @@ export async function setQuickStatus(
     !z.uuid().safeParse(id).success ||
     !["placeholder", "planned", "scheduled", "published", "cancelled"].includes(status)
   )
-    return { ok: false, error: "Post not found." };
+    return { ok: false, error: "Entry not found." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
-  if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
+  if (!post || post.status === "idea") return { ok: false, error: "Only entries on the calendar can be scheduled." };
   const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
   if (error?.code === "P0001") return { ok: false, error: error.message };
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
@@ -349,13 +349,13 @@ export async function setQuickStatus(
 export async function setApproval(id: string, kind: ApprovalKind, value: string | null, note: string): Promise<Result> {
   await requireStaff();
   const a = APPROVALS.find((x) => x.kind === kind);
-  if (!z.uuid().safeParse(id).success || !a) return { ok: false, error: "Post not found." };
+  if (!z.uuid().safeParse(id).success || !a) return { ok: false, error: "Entry not found." };
   const supabase = await createClient();
   const [{ data: post }, { data: field }] = await Promise.all([
     supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle(),
     supabase.from("social_fields").select("options, allow_na").eq("key", a.key).maybeSingle(),
   ]);
-  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
   if (
     value !== null &&
     !((field?.options ?? []) as string[]).includes(value) &&
@@ -388,13 +388,13 @@ export async function setCopyStatus(
 ): Promise<Result> {
   await requireStaff();
   if (!z.uuid().safeParse(id).success || (key !== COPY_FIELD && key !== SOCMED_FIELD))
-    return { ok: false, error: "Post not found." };
+    return { ok: false, error: "Entry not found." };
   const supabase = await createClient();
   const [{ data: post }, { data: field }] = await Promise.all([
     supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle(),
     supabase.from("social_fields").select("options").eq("key", key).maybeSingle(),
   ]);
-  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
   if (value !== null && !((field?.options ?? []) as string[]).includes(value))
     return { ok: false, error: "That option is no longer available. Please refresh the page." };
   // Like the approvals: a Scheduled / Published post keeps its approved copy.
@@ -412,7 +412,7 @@ export async function setCopyStatus(
 // An empty link removes it.
 export async function setPlatformLink(id: string, platform: string, link: string): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Entry not found." };
   const url = link.trim();
   if (url && (!URL_RE.test(url) || url.length > 500))
     return { ok: false, error: "The link must start with http:// or https://." };
@@ -422,10 +422,10 @@ export async function setPlatformLink(id: string, platform: string, link: string
     .select("status, fields, platform_links")
     .eq("id", id)
     .maybeSingle();
-  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
-  if (post.status !== "published") return { ok: false, error: "Post links can be added once the post is published." };
+  if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
+  if (post.status !== "published") return { ok: false, error: "Post links can be added once the entry is published." };
   if (!linkPlatforms((post.fields ?? {}) as Record<string, FieldValue>).includes(platform))
-    return { ok: false, error: `${platform} isn't ticked under Platforms for this post.` };
+    return { ok: false, error: `${platform} isn't ticked under Platforms for this entry.` };
   const next = { ...((post.platform_links ?? {}) as Record<string, string>) };
   if (url) next[platform] = url;
   else delete next[platform];
@@ -437,12 +437,12 @@ export async function setPlatformLink(id: string, platform: string, link: string
 
 export async function deletePost(id: string): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Entry not found." };
   const supabase = await createClient();
   const { error } = await supabase.from("social_posts").delete().eq("id", id);
   if (error) {
     console.error("deletePost failed", error);
-    return { ok: false, error: "We couldn't delete the post. Please try again." };
+    return { ok: false, error: "We couldn't delete the entry. Please try again." };
   }
   refresh();
   return { ok: true };
@@ -878,7 +878,7 @@ export async function deleteField(id: string): Promise<Result> {
   if (used)
     return {
       ok: false,
-      error: `${used} post${used === 1 ? " has" : "s have"} an answer for ${field.label}. Hide it instead so those answers stay.`,
+      error: `${used} ${used === 1 ? "entry has" : "entries have"} an answer for ${field.label}. Hide it instead so those answers stay.`,
     };
   if (children) return { ok: false, error: `Another field's options follow ${field.label}. Disconnect it first.` };
   const { error } = await supabase.from("social_fields").delete().eq("id", id);
