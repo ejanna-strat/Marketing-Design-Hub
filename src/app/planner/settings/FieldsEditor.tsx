@@ -356,8 +356,9 @@ function FieldDialog({
             {approval && (
               <p className="text-xs text-muted-foreground">
                 Scheduling depends on this field: a post can be Scheduled or Published only when it&apos;s
-                &ldquo;Approved&rdquo; or &ldquo;Go without approval&rdquo; (which asks for a note). Those two options
-                are fixed and the field stays visible; the name, help text and other options can change.
+                &ldquo;Approved&rdquo;, &ldquo;Go without approval&rdquo; (which asks for a note) or, if allowed below,
+                &ldquo;Not applicable&rdquo;. Those two options are fixed and the field stays visible; the name, help
+                text and other options can change.
               </p>
             )}
           </div>
@@ -503,12 +504,13 @@ function FieldDialog({
               Allow &ldquo;Other: ___&rdquo; (people type their own answer)
             </label>
           )}
-          {!approval && (
+          {
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
               Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
+              {approval && " (counts like Approved for scheduling)"}
             </label>
-          )}
+          }
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={required || field?.key === COLOR_FIELD}

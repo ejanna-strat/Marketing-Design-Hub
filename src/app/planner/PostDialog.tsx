@@ -205,7 +205,7 @@ function activityText(a: ActivityEntry, fields: PlannerField[]): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
-const GATE_HINT = "Scheduled and Published need both approvals Approved or Go without approval.";
+const GATE_HINT = "Scheduled and Published need both approvals on Approved, Go without approval or Not applicable.";
 
 // The statuses a post on the calendar can have, with a short hint.
 const STATUS_CHOICES = [
@@ -349,7 +349,7 @@ export function PostDialog({
       const a = APPROVALS.find((x) => !approvalOk(values[x.key]))!;
       return {
         field: a.key,
-        message: `${a.short} must be Approved or Go without approval before the post can be Scheduled or Published.`,
+        message: `${a.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
       };
     }
     return null;
@@ -1565,7 +1565,7 @@ function ApprovalPicker({
     <div data-field={field.key} className={cn("space-y-2", invalid && errorRing)}>
       <Label>{field.label}</Label>
       {field.help_text && <p className="text-xs text-muted-foreground">{field.help_text}</p>}
-      <ApprovalChips options={field.options} value={value} onPick={onValue} />
+      <ApprovalChips options={field.options} allowNa={field.allow_na} value={value} onPick={onValue} />
       {value === GO_WITHOUT && (
         <Input
           value={note}
@@ -1582,17 +1582,21 @@ function ApprovalPicker({
 
 function ApprovalChips({
   options,
+  allowNa,
   value,
   onPick,
   disabled,
 }: {
   options: string[];
+  allowNa?: boolean;
   value: string | null;
   onPick: (v: string | null) => void;
   disabled?: (v: string) => boolean;
 }) {
   // An answer whose option was since removed in Settings still shows.
-  const list = value && !options.includes(value) ? [...options, value] : options;
+  // Not applicable comes last where the field allows it (owner, Dec 17).
+  const all = allowNa ? [...options, NOT_APPLICABLE] : options;
+  const list = value && !all.includes(value) ? [...all, value] : all;
   return (
     <div className="flex flex-wrap gap-1.5" role="radiogroup">
       {list.map((v) => (
@@ -1611,11 +1615,13 @@ function ApprovalChips({
                 ? "border-emerald-600 bg-emerald-50 font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
                 : v === GO_WITHOUT
                   ? "border-amber-600 bg-amber-50 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-                  : "border-brand bg-brand-soft font-medium text-brand"
+                  : v === NOT_APPLICABLE
+                    ? "border-slate-500 bg-slate-100 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    : "border-brand bg-brand-soft font-medium text-brand"
               : "text-muted-foreground hover:bg-muted",
           )}
         >
-          {v}
+          {v === NOT_APPLICABLE ? "Not applicable" : v}
         </button>
       ))}
     </div>
@@ -1654,13 +1660,14 @@ function ApprovalRow({
       }
       onSaved(v, v === GO_WITHOUT ? n.trim() : "");
       setDrafting(false);
-      toast.success(v ? `${field.label}: ${v}` : `${field.label} cleared`);
+      toast.success(v ? `${field.label}: ${v === NOT_APPLICABLE ? "Not applicable" : v}` : `${field.label} cleared`);
     });
   return (
     <div className="space-y-2">
       {!value && !drafting && <p className="text-xs text-muted-foreground">Not set yet.</p>}
       <ApprovalChips
         options={field.options}
+        allowNa={field.allow_na}
         value={drafting ? GO_WITHOUT : value}
         // On a Scheduled / Published post, only choices that keep it allowed
         // (and the picked one can't be cleared).

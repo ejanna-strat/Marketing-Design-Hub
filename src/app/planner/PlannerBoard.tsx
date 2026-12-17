@@ -350,7 +350,9 @@ export function PlannerBoard({
   function quick(p: PlannerPost, status: "planned" | "scheduled" | "published") {
     // Both approvals first (owner, Dec 17).
     if (status !== "planned" && !approvalsOk(p.fields)) {
-      toast.error("Set BU approval and Marketing Lead's GO to Approved or Go without approval first (open the post).");
+      toast.error(
+        "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
+      );
       return;
     }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));
