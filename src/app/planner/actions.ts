@@ -220,9 +220,16 @@ export async function movePost(id: string, date: string | null, time?: string | 
 
 // The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
 // scheduling tool), then Published; unticking steps back.
-export async function setQuickStatus(id: string, status: "planned" | "scheduled" | "published"): Promise<Result> {
+// Also the status chips on a post's details (owner, Dec 17): any status but Idea.
+export async function setQuickStatus(
+  id: string,
+  status: "placeholder" | "planned" | "scheduled" | "published" | "cancelled",
+): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success || !["planned", "scheduled", "published"].includes(status))
+  if (
+    !z.uuid().safeParse(id).success ||
+    !["placeholder", "planned", "scheduled", "published", "cancelled"].includes(status)
+  )
     return { ok: false, error: "Post not found." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();

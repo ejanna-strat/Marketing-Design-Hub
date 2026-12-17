@@ -53,16 +53,65 @@ import {
 } from "@/lib/planner";
 import { statusLabel } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
-import { type ActivityEntry, deletePost, loadActivity, lookupRequest, type PostInput, savePost } from "./actions";
+import {
+  type ActivityEntry,
+  deletePost,
+  loadActivity,
+  lookupRequest,
+  type PostInput,
+  savePost,
+  setQuickStatus,
+} from "./actions";
 
 // History wording (owner, Dec 16).
-function activityText(a: ActivityEntry): string {
+// A field answer as text, for the history.
+function answerText(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "";
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+
+// Edits to the title and each field (owner, Dec 17), from the JSON detail.
+function editText(a: ActivityEntry, fields: PlannerField[]): string {
+  let d: { key?: string; from?: unknown; to?: unknown };
+  try {
+    d = JSON.parse(a.detail ?? "{}");
+  } catch {
+    return "edited the post";
+  }
+  if (a.action === "title") return `renamed the post from "${d.from ?? ""}" to "${d.to ?? ""}"`;
+  const field = fields.find((f) => f.key === d.key);
+  const label = field?.label ?? d.key ?? "a field";
+  const from = answerText(d.from);
+  const to = answerText(d.to);
+  if (field?.field_type === "long_text") return to ? `updated ${label}` : `cleared ${label}`;
+  // Lists (e.g. Platforms): what was added and removed.
+  if (Array.isArray(d.from) || Array.isArray(d.to)) {
+    const before = (Array.isArray(d.from) ? d.from : []) as string[];
+    const after = (Array.isArray(d.to) ? d.to : []) as string[];
+    const added = after.filter((x) => !before.includes(x));
+    const removed = before.filter((x) => !after.includes(x));
+    const parts = [
+      added.length ? `added ${added.join(", ")} to ${label}` : "",
+      removed.length ? `removed ${removed.join(", ")} from ${label}` : "",
+    ].filter(Boolean);
+    if (parts.length) return parts.join("; ");
+  }
+  if (!from) return `set ${label} to ${to}`;
+  if (!to) return `cleared ${label} (was ${from})`;
+  return `changed ${label} from ${from} to ${to}`;
+}
+
+function activityText(a: ActivityEntry, fields: PlannerField[]): string {
   const when = (d: string | null) => {
     if (!d) return "";
     const [date, time] = d.split(" ");
     return `${format(parseISO(date!), "MMM d, yyyy")}${time ? ` ${timeText(time)}` : ""}`;
   };
   switch (a.action) {
+    case "title":
+    case "field":
+      return editText(a, fields);
     case "added_idea":
       return "added it to Ideas";
     case "added":
@@ -110,6 +159,15 @@ function activityText(a: ActivityEntry): string {
 
 // Add or edit a post (owner, Dec 16). Title, date to publish and release time
 // are built in; the rest come from the planner's fields. No date = an idea.
+// The statuses a post on the calendar can have, with a short hint.
+const STATUS_CHOICES = [
+  ["placeholder", "Placeholder", "Date or time not final yet"],
+  ["planned", "Planned", "Set to publish on this date"],
+  ["scheduled", "Scheduled", "Queued in the scheduling tool"],
+  ["published", "Published", "Already posted"],
+  ["cancelled", "Cancelled", "Not posting for now; kept here"],
+] as const;
+
 // The red outline on a field that needs attention.
 const errorRing = "rounded-md ring-2 ring-destructive ring-offset-4 ring-offset-background";
 
@@ -198,7 +256,7 @@ export function PostDialog({
     fields: values,
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
-  const [initial] = useState(() => JSON.stringify(input()));
+  const [initial, setInitial] = useState(() => JSON.stringify(input()));
   const dirty = JSON.stringify(input()) !== initial;
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
 
@@ -349,7 +407,27 @@ export function PostDialog({
 
         <div className="min-w-0 space-y-4">
           {!editMode && post ? (
-            <PostView post={post} fields={fields} blocked={blocked} />
+            <PostView
+              post={post}
+              fields={fields}
+              blocked={blocked}
+              status={status}
+              pending={pending}
+              onStatus={(next) =>
+                // Status chips (owner, Dec 17): one click saves the new status.
+                startTransition(async () => {
+                  const result = await setQuickStatus(post.id, next);
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  setStatus(next);
+                  setInitial(JSON.stringify({ ...input(), status: next }));
+                  loadActivity(post.id).then(setActivity);
+                  toast.success(`Marked ${STATUS_LABELS[next]}`);
+                })
+              }
+            />
           ) : (
             <>
               <div data-field="title" className={cn("space-y-2", errorField === "title" && errorRing)}>
@@ -402,15 +480,7 @@ export function PostDialog({
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
-                    {(
-                      [
-                        ["placeholder", "Placeholder", "Date or time not final yet"],
-                        ["planned", "Planned", "Set to publish on this date"],
-                        ["scheduled", "Scheduled", "Queued in the scheduling tool"],
-                        ["published", "Published", "Already posted"],
-                        ["cancelled", "Cancelled", "Not posting for now; kept here"],
-                      ] as const
-                    ).map(([value, text, hint]) => (
+                    {STATUS_CHOICES.map(([value, text, hint]) => (
                       <button
                         key={value}
                         type="button"
@@ -832,7 +902,7 @@ export function PostDialog({
                 {activity?.length === 0 && <li className="text-muted-foreground">No activity recorded yet.</li>}
                 {activity?.map((a) => (
                   <li key={a.id}>
-                    <span className="font-medium">{a.actor ?? "System"}</span> {activityText(a)}
+                    <span className="font-medium">{a.actor ?? "System"}</span> {activityText(a, fields)}
                     <span className="block text-xs text-muted-foreground">{formatDateTime(a.at)}</span>
                   </li>
                 ))}
@@ -952,7 +1022,21 @@ function OtherInput({
 }
 
 // The read-only post details (owner, Dec 17): what the form holds, without inputs.
-function PostView({ post, fields, blocked }: { post: PlannerPost; fields: PlannerField[]; blocked: string[] }) {
+function PostView({
+  post,
+  fields,
+  blocked,
+  status,
+  pending,
+  onStatus,
+}: {
+  post: PlannerPost;
+  fields: PlannerField[];
+  blocked: string[];
+  status: Exclude<PostStatus, "idea">;
+  pending: boolean;
+  onStatus: (status: Exclude<PostStatus, "idea">) => void;
+}) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
       <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -999,7 +1083,31 @@ function PostView({ post, fields, blocked }: { post: PlannerPost; fields: Planne
             "No date yet (in Ideas)"
           ),
         )}
-        {post.status !== "idea" && row("Status", STATUS_LABELS[post.status])}
+        {post.status !== "idea" &&
+          row(
+            "Status",
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Status">
+              {STATUS_CHOICES.map(([value, text, hint]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={status === value}
+                  title={hint}
+                  disabled={pending}
+                  onClick={() => status !== value && onStatus(value)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-sm disabled:opacity-60",
+                    status === value
+                      ? "border-brand bg-brand-soft font-medium text-brand"
+                      : "text-muted-foreground hover:bg-muted",
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>,
+          )}
         {fields.map((f) => {
           const value = post.fields[f.key];
           if (isEmptyValue(value)) return <div key={f.key}>{row(f.label, none)}</div>;
