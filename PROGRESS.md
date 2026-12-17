@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.16_
+_Last updated: Dec 17, 2026 · version 0.111.17_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.16_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.17 (owner, Dec 17; planner; staging): speed: status chips, approval chips and post links change the moment they're clicked (switch back with a message if the save fails); a post's Activity loads only when opened (actions run one at a time, so the first click no longer waits behind it); saving reads the fields and the post together; Save shows "Saving…".
 - v0.111.16 (owner, Dec 17; planner; staging): dragging a Cancelled post to another date asks whether to reopen it as Placeholder or Planned (date and time prefilled, editable) or keep it cancelled and just move it.
 - v0.111.15 (owner, Dec 17; planner; staging → **live** via PR #28; migration 0082 on staging): the approval fields can allow "Not applicable" (tick in Planner Settings → Fields); when allowed, a Not applicable chip shows and it counts like Approved for Scheduled / Published.
 - v0.111.14 (owner, Dec 17; planner; staging → **live** via PR #28; migration 0081 on staging): the two approvals are now post-form fields in Planner Settings (like Platforms): name, help text and options can change and they can be dragged; "Approved" and "Go without approval" are fixed (lock icon), and the fields can't be hidden or deleted. Clicking the picked approval again clears it (except on a Scheduled / Published post). Answers set earlier moved over.
