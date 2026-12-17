@@ -31,6 +31,7 @@ import {
   FIELD_TYPE_LABELS,
   FIXED_APPROVAL_OPTIONS,
   isApprovalField,
+  isCopyField,
   isTileField,
   type PlannerField,
   type PlannerFieldType,
@@ -195,6 +196,12 @@ function FieldDialog({
   // stay visible dropdowns and keep "Approved" and "Go without approval".
   const approval = !!field && isApprovalField(field.key);
   const fixedOption = (o: { orig: string }) => approval && FIXED_APPROVAL_OPTIONS.includes(o.orig);
+  // Artwork Copy Status (owner, Dec 17): each option can allow a design
+  // request / template at that stage. Fields the planner depends on stay
+  // visible dropdowns and can't be deleted.
+  const copy = !!field && isCopyField(field.key);
+  const system = approval || copy;
+  const [designOpts, setDesignOpts] = useState<string[]>(field?.design_options ?? []);
   const updateOption = (id: string, change: Partial<{ text: string; parent: string; help: string }>) =>
     setOptions((list) => list.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const removeOption = (id: string) =>
@@ -222,8 +229,24 @@ function FieldDialog({
             const next = e.target.value;
             updateOption(o.id, { text: next });
             if (colors[o.text]) setColors(({ [o.text]: c, ...rest }) => ({ ...rest, [next]: c! }));
+            if (designOpts.includes(o.text)) setDesignOpts((list) => list.map((x) => (x === o.text ? next : x)));
           }}
         />
+        {copy && (
+          <label
+            className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+            title="Allow design request submission at this stage"
+          >
+            <Checkbox
+              checked={designOpts.includes(o.text)}
+              disabled={!o.text.trim()}
+              onCheckedChange={(c) =>
+                setDesignOpts((list) => (c === true ? [...list, o.text] : list.filter((x) => x !== o.text)))
+              }
+            />
+            Allows design request
+          </label>
+        )}
         {choice && !o.help && !helpOpen.has(o.id) && (
           <Button
             variant="ghost"
@@ -303,6 +326,7 @@ function FieldDialog({
       ),
       allow_na: allowNa,
       option_help: Object.fromEntries(options.filter((o) => o.help.trim()).map((o) => [o.text, o.help])),
+      design_options: designOpts.filter((x) => options.some((o) => o.text.trim() === x)),
       renames: Object.fromEntries(
         options.filter((o) => o.orig && o.text.trim() && o.orig !== o.text.trim()).map((o) => [o.orig, o.text.trim()]),
       ),
@@ -353,6 +377,13 @@ function FieldDialog({
                 change.
               </p>
             )}
+            {copy && (
+              <p className="text-xs text-muted-foreground">
+                Shown in each post&apos;s Design box. Tick &ldquo;Allows design request&rdquo; on the options where the
+                team can file a design request or use a template; at the other options both buttons are greyed out. The
+                field stays visible.
+              </p>
+            )}
             {approval && (
               <p className="text-xs text-muted-foreground">
                 Scheduling depends on this field: a post can be Scheduled or Published only when it&apos;s
@@ -371,7 +402,7 @@ function FieldDialog({
             <select
               id="field-type"
               value={type}
-              disabled={locked || approval}
+              disabled={locked || system}
               onChange={(e) => setType(e.target.value as PlannerFieldType)}
               className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
             >
@@ -382,7 +413,7 @@ function FieldDialog({
               ))}
             </select>
           </div>
-          {(type === "select" || type === "multi_select") && parentFields.length > 0 && !approval && (
+          {(type === "select" || type === "multi_select") && parentFields.length > 0 && !system && (
             <div className="space-y-2">
               <Label htmlFor="field-depends">Show options based on (optional)</Label>
               <select
@@ -498,19 +529,19 @@ function FieldDialog({
               )}
             </div>
           )}
-          {(type === "select" || type === "multi_select") && !approval && (
+          {(type === "select" || type === "multi_select") && !system && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowOther} onCheckedChange={(c) => setAllowOther(c === true)} />
               Allow &ldquo;Other: ___&rdquo; (people type their own answer)
             </label>
           )}
-          {
+          {!copy && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
               Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
               {approval && " (counts like Approved for scheduling)"}
             </label>
-          }
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={required || field?.key === COLOR_FIELD}
@@ -522,7 +553,7 @@ function FieldDialog({
               <span className="text-xs text-muted-foreground">(always, even for ideas)</span>
             )}
           </label>
-          {!locked && !approval && (
+          {!locked && !system && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={!active} onCheckedChange={(c) => setActive(c !== true)} />
               Hide from the form (answers already given are kept)
@@ -530,7 +561,7 @@ function FieldDialog({
           )}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
-          {field && !locked && !approval ? (
+          {field && !locked && !system ? (
             confirmDelete ? (
               <div className="flex items-center gap-2">
                 <span className="text-sm">Delete this field?</span>

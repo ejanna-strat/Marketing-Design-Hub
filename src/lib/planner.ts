@@ -32,6 +32,9 @@ export type PlannerField = {
   // (owner, Dec 16).
   allow_na: boolean;
   option_help: Record<string, string>;
+  // Artwork Copy Status (owner, Dec 17): the options that allow filing a
+  // design request or using a template.
+  design_options: string[];
   required: boolean;
   active: boolean;
   sort_order: number;
@@ -109,6 +112,16 @@ export const APPROVALS: { kind: ApprovalKind; key: "bu_approval" | "lead_approva
   { kind: "lead", key: "lead_approval", short: "Marketing Lead's GO" },
 ];
 export const isApprovalField = (key: string) => key === "bu_approval" || key === "lead_approval";
+
+// Artwork Copy Status (owner, Dec 17): replaces "Content finalized"; shown in
+// the post's Design box. Its options are edited in Settings, each one allowing
+// (or not) a design request / template at that stage.
+export const COPY_FIELD = "copy_status";
+export const isCopyField = (key: string) => key === COPY_FIELD;
+// Fields the planner depends on: always visible, can't be deleted.
+export const isSystemField = (key: string) => isApprovalField(key) || isCopyField(key);
+export const designAllowed = (field: PlannerField | undefined, value: FieldValue | undefined) =>
+  !!field && typeof value === "string" && field.design_options.includes(value);
 export const approvalOf = (key: string) => APPROVALS.find((a) => a.key === key);
 // Not applicable (where the field allows it, owner Dec 17) counts like Approved.
 export const approvalOk = (v: FieldValue | undefined) => v === APPROVED || v === GO_WITHOUT || v === NOT_APPLICABLE;
@@ -335,7 +348,7 @@ export const TILE_FIELDS = ["campaign", "asset_type", "platforms"] as const;
 export const isTileField = (key: string) => (TILE_FIELDS as readonly string[]).includes(key);
 
 export const PLANNER_FIELD_COLUMNS =
-  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, allow_na, option_help, required, active, sort_order";
+  "id, key, label, help_text, field_type, options, option_colors, allow_other, depends_on, option_parents, allow_na, option_help, design_options, required, active, sort_order";
 
 export function toPlannerField(f: {
   id: string;
@@ -350,6 +363,7 @@ export function toPlannerField(f: {
   option_parents: unknown;
   allow_na: boolean;
   option_help: unknown;
+  design_options: unknown;
   required: boolean;
   active: boolean;
   sort_order: number;
@@ -359,6 +373,7 @@ export function toPlannerField(f: {
     ...f,
     field_type: f.field_type as PlannerFieldType,
     options: Array.isArray(f.options) ? f.options.map(String) : [],
+    design_options: Array.isArray(f.design_options) ? f.design_options.map(String) : [],
     option_colors: obj(f.option_colors),
     option_parents: obj(f.option_parents),
     option_help: obj(f.option_help),

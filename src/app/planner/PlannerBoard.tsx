@@ -18,7 +18,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -116,7 +116,14 @@ const CHIP: Record<PostStatus, string> = {
   cancelled: "border-slate-300 bg-slate-50 text-muted-foreground opacity-60 dark:border-slate-700 dark:bg-slate-900/40",
 };
 
-type Editing = { post: PlannerPost | null; date: string | null; time?: string | null; title?: string };
+type Editing = {
+  post: PlannerPost | null;
+  date: string | null;
+  time?: string | null;
+  title?: string;
+  // Duplicate (owner, Dec 17): the post a new one copies.
+  copyOf?: PlannerPost;
+};
 
 export function PlannerBoard({
   view,
@@ -450,6 +457,18 @@ export function PlannerBoard({
   }
 
   // `compact` (By time view, owner Dec 16): one line, time and title only.
+  // Possible duplicates (owner, Dec 17): posts on the same day with the same
+  // title (ignoring case and extra spaces), cancelled ones left out.
+  const duplicateIds = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const p of posts) {
+      if (!p.publish_date || p.status === "cancelled") continue;
+      const key = `${p.publish_date}|${p.title.trim().toLowerCase().replace(/\s+/g, " ")}`;
+      groups.set(key, [...(groups.get(key) ?? []), p.id]);
+    }
+    return new Set([...groups.values()].filter((ids) => ids.length > 1).flat());
+  }, [posts]);
+
   const chip = (p: PlannerPost, detailed: boolean, compact = false) => {
     const campaign = valueText(p.fields[COLOR_FIELD]);
     const color = campaign ? colorField?.option_colors[campaign] : undefined;
@@ -465,12 +484,19 @@ export function PlannerBoard({
           if (e.key === "Enter" && e.target === e.currentTarget) setEditing({ post: p, date: p.publish_date });
         }}
         onClick={() => setEditing({ post: p, date: p.publish_date })}
-        title={compact ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}` : undefined}
+        title={
+          duplicateIds.has(p.id)
+            ? `Possible duplicate: another post on this day has the same title${compact ? ` (${p.title})` : ""}`
+            : compact
+              ? `${p.publish_time ? `${timeText(p.publish_time)} · ` : ""}${p.title}`
+              : undefined
+        }
         className={cn(
           "group/chip relative w-full rounded-md border px-1.5 text-left text-xs leading-snug",
           p.status === "published" ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
           compact ? "h-full overflow-hidden py-1" : "py-1",
           CHIP[p.status],
+          duplicateIds.has(p.id) && "ring-2 ring-red-500 ring-offset-1 ring-offset-background",
         )}
       >
         {p.status !== "idea" && p.status !== "cancelled" && (
@@ -1188,7 +1214,10 @@ export function PlannerBoard({
 
       {editing && (
         <PostDialog
-          key={editing.post?.id ?? `new-${editing.date}-${editing.time}-${editing.title}`}
+          key={
+            editing.post?.id ??
+            (editing.copyOf ? `copy-${editing.copyOf.id}` : `new-${editing.date}-${editing.time}-${editing.title}`)
+          }
           post={editing.post}
           date={editing.date}
           time={editing.time ?? null}
@@ -1197,6 +1226,8 @@ export function PlannerBoard({
           suggestions={suggestions}
           blockedOn={(d) => blockedOn(d).map((b) => b.title)}
           onClose={() => setEditing(null)}
+          copyOf={editing.copyOf ?? null}
+          onDuplicate={(p) => setEditing({ post: null, date: p.publish_date, copyOf: p })}
         />
       )}
 
