@@ -1611,9 +1611,23 @@ function PostView({
           platform (not Google Chat), saved one at a time with the check. */}
       {status === "published" && (
         <div className="space-y-3 rounded-lg border p-4">
-          <p className="font-medium">
-            Post links <span className="text-sm font-normal text-muted-foreground">(optional)</span>
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-medium">
+              Post links <span className="text-sm font-normal text-muted-foreground">(optional)</span>
+            </p>
+            {/* Copy every saved link at once (owner, Dec 17): "LinkedIn - link", a blank line between. */}
+            {(() => {
+              const lines = [
+                ...linkPlatforms(post.fields)
+                  .filter((pl) => platformLinks[pl])
+                  .map((pl) => `${pl} - ${platformLinks[pl]}`),
+                ...post.published_links.map((l) => `Other - ${l}`),
+              ];
+              return lines.length > 0 ? (
+                <CopyButton text={lines.join("\n\n")} label="Copy all links" what="All post links" withText />
+              ) : null;
+            })()}
+          </div>
           {linkPlatforms(post.fields).length === 0 && (
             <p className="text-sm text-muted-foreground">
               Tick a platform under Platforms (click the pencil) to add the link to its post.
@@ -1735,10 +1749,11 @@ function PlatformLinkRow({
             <span className="truncate">{saved}</span>
             <ExternalLinkIcon className="size-3 shrink-0" />
           </a>
+          <CopyButton text={saved} label={`Copy the ${platform} link`} what={`${platform} link`} className="ml-auto" />
           <Button
             size="icon"
             variant="ghost"
-            className="ml-auto shrink-0"
+            className="shrink-0"
             aria-label={`Edit the ${platform} link`}
             title="Edit link"
             onClick={() => setEditing(true)}
@@ -1748,6 +1763,50 @@ function PlatformLinkRow({
         </div>
       )}
     </div>
+  );
+}
+
+// Copy to the clipboard (owner, Dec 17): the icon turns into a tick for a moment.
+function CopyButton({
+  text,
+  label,
+  what,
+  withText = false,
+  className,
+}: {
+  text: string;
+  label: string;
+  what: string;
+  withText?: boolean;
+  className?: string;
+}) {
+  const [done, setDone] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setDone(true);
+      toast.success(`${what} copied`);
+      setTimeout(() => setDone(false), 1500);
+    } catch {
+      toast.error("Couldn't copy. Please select the text and copy it instead.");
+    }
+  }
+  return withText ? (
+    <Button size="sm" variant="outline" className={cn("shrink-0", className)} onClick={copy}>
+      {done ? <CheckIcon /> : <CopyIcon />}
+      {done ? "Copied" : "Copy all"}
+    </Button>
+  ) : (
+    <Button
+      size="icon"
+      variant="ghost"
+      className={cn("shrink-0", className)}
+      aria-label={label}
+      title="Copy link"
+      onClick={copy}
+    >
+      {done ? <CheckIcon /> : <CopyIcon />}
+    </Button>
   );
 }
 
