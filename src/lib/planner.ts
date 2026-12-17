@@ -118,14 +118,42 @@ export const isApprovalField = (key: string) => key === "bu_approval" || key ===
 // (or not) a design request / template at that stage.
 export const COPY_FIELD = "copy_status";
 export const isCopyField = (key: string) => key === COPY_FIELD;
+// SocMed Copy Status (owner, Dec 17): the caption's stage. "Not started" and
+// "Approved" can't be removed; new posts start at Not started, a reminder
+// email goes out from 7 working days before the post while it's still Not
+// started, and Scheduled / Published need it on Approved.
+export const SOCMED_FIELD = "socmed_status";
+export const SOCMED_START = "Not started";
+export const SOCMED_DONE = "Approved";
+export const FIXED_SOCMED_OPTIONS = [SOCMED_START, SOCMED_DONE];
+export const isSocmedField = (key: string) => key === SOCMED_FIELD;
+export const socmedOk = (fields: Record<string, FieldValue>) => fields[SOCMED_FIELD] === SOCMED_DONE;
+// Status dropdowns shown with their own picker (not the plain field list).
+export const isStageField = (key: string) => isCopyField(key) || isSocmedField(key);
 // Fields the planner depends on: always visible, can't be deleted.
-export const isSystemField = (key: string) => isApprovalField(key) || isCopyField(key);
+export const isSystemField = (key: string) => isApprovalField(key) || isStageField(key);
 export const designAllowed = (field: PlannerField | undefined, value: FieldValue | undefined) =>
   !!field && typeof value === "string" && field.design_options.includes(value);
 export const approvalOf = (key: string) => APPROVALS.find((a) => a.key === key);
 // Not applicable (where the field allows it, owner Dec 17) counts like Approved.
 export const approvalOk = (v: FieldValue | undefined) => v === APPROVED || v === GO_WITHOUT || v === NOT_APPLICABLE;
 export const approvalsOk = (fields: Record<string, FieldValue>) => APPROVALS.every((a) => approvalOk(fields[a.key]));
+// Everything Scheduled / Published needs (owner, Dec 17): both approvals and
+// the SocMed copy approved. Returns what's missing, or null.
+export function scheduleGap(fields: Record<string, FieldValue>): string | null {
+  if (!approvalsOk(fields)) return "both approvals on Approved, Go without approval or Not applicable";
+  if (!socmedOk(fields)) return "SocMed Copy Status on Approved";
+  return null;
+}
+// Fields every new post starts with: the first stage of each status field.
+export function startingStages(fields: PlannerField[]): Record<string, FieldValue> {
+  const out: Record<string, FieldValue> = {};
+  for (const f of fields.filter((x) => isStageField(x.key))) {
+    const start = f.options.includes(SOCMED_START) ? SOCMED_START : f.options[0];
+    if (start) out[f.key] = start;
+  }
+  return out;
+}
 
 // The ticked platforms that get a post link once published (owner, Dec 17):
 // every one except Google Chat.
