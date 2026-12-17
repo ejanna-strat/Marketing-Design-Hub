@@ -324,6 +324,9 @@ export function PostDialog({
   };
 
   const isIdea = !publishDate;
+  // Scheduled, Published and Cancelled posts are read-only (owner, Dec 17):
+  // only the status chips (and post links once published) can change.
+  const frozen = !!post && (status === "scheduled" || status === "published" || status === "cancelled");
   // A published post keeps its date and time (owner, Dec 16).
   const dateLocked = post?.status === "published" && status === "published";
   const blocked = publishDate ? blockedOn(publishDate) : [];
@@ -508,7 +511,7 @@ export function PostDialog({
           else onClose();
         }}
       >
-        {!editMode && (
+        {!editMode && !frozen && (
           <Button
             variant="ghost"
             size="icon"
@@ -551,7 +554,9 @@ export function PostDialog({
               ? "Leave the date empty to keep it as an idea. Required fields apply once it has a date."
               : post?.status === "idea"
                 ? "Idea · click the pencil to edit."
-                : "Post details · click the pencil to edit."}
+                : frozen
+                  ? `${status === "scheduled" ? "Scheduled" : status === "published" ? "Published" : "Cancelled"} · read-only. To edit, set the status back to Planned or Placeholder.`
+                  : "Post details · click the pencil to edit."}
           </DialogDescription>
         </DialogHeader>
 
@@ -565,6 +570,7 @@ export function PostDialog({
           )}
           {!editMode && post ? (
             <PostView
+              frozen={frozen}
               post={post}
               fields={fields}
               blocked={blocked}
@@ -1213,10 +1219,12 @@ export function PostDialog({
             <Button variant="outline" onClick={onClose}>
               Close
             </Button>
-            <Button onClick={() => setEditMode(true)}>
-              <PencilIcon />
-              Edit
-            </Button>
+            {!frozen && (
+              <Button onClick={() => setEditMode(true)}>
+                <PencilIcon />
+                Edit
+              </Button>
+            )}
           </DialogFooter>
         ) : (
           <DialogFooter className="gap-2 sm:justify-between">
@@ -1320,6 +1328,7 @@ function OtherInput({
 
 // The read-only post details (owner, Dec 17): what the form holds, without inputs.
 function PostView({
+  frozen,
   post,
   fields,
   blocked,
@@ -1340,6 +1349,7 @@ function PostView({
   onUseTemplate,
   onCopySaved,
 }: {
+  frozen: boolean;
   post: PlannerPost;
   fields: PlannerField[];
   blocked: string[];
@@ -1367,6 +1377,16 @@ function PostView({
     </div>
   );
   const none = <span className="text-muted-foreground">—</span>;
+  // A status field's answer as text with its dot, when the post is read-only.
+  const stageText = (v: FieldValue | undefined) =>
+    typeof v === "string" && v ? (
+      <span className="inline-flex items-center gap-2">
+        <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
+        {v}
+      </span>
+    ) : (
+      none
+    );
   const linkList = (list: string[]) =>
     list.length === 0 ? (
       "Not yet available"
@@ -1445,13 +1465,17 @@ function PostView({
                   <div>
                     {row(
                       f.label,
-                      <CopyStatusRow
-                        postId={post.id}
-                        field={f}
-                        fieldKey={SOCMED_FIELD}
-                        value={typeof current[f.key] === "string" ? (current[f.key] as string) : null}
-                        onSaved={(v) => onCopySaved(v, SOCMED_FIELD)}
-                      />,
+                      frozen ? (
+                        stageText(current[f.key])
+                      ) : (
+                        <CopyStatusRow
+                          postId={post.id}
+                          field={f}
+                          fieldKey={SOCMED_FIELD}
+                          value={typeof current[f.key] === "string" ? (current[f.key] as string) : null}
+                          onSaved={(v) => onCopySaved(v, SOCMED_FIELD)}
+                        />
+                      ),
                     )}
                   </div>
                 );
@@ -1463,15 +1487,26 @@ function PostView({
                   <div>
                     {row(
                       f.label,
-                      <ApprovalRow
-                        postId={post.id}
-                        field={f}
-                        kind={a.kind}
-                        value={typeof v === "string" ? v : null}
-                        note={approvalNote[a.kind]}
-                        locked={status === "scheduled" || status === "published"}
-                        onSaved={(next, n) => onApprovalSaved(a.kind, next, n)}
-                      />,
+                      frozen ? (
+                        <span className="space-y-0.5">
+                          <span className="block">
+                            {v === NOT_APPLICABLE ? "Not applicable" : typeof v === "string" && v ? v : none}
+                          </span>
+                          {v === GO_WITHOUT && approvalNote[a.kind] && (
+                            <span className="block text-xs text-muted-foreground">Note: {approvalNote[a.kind]}</span>
+                          )}
+                        </span>
+                      ) : (
+                        <ApprovalRow
+                          postId={post.id}
+                          field={f}
+                          kind={a.kind}
+                          value={typeof v === "string" ? v : null}
+                          note={approvalNote[a.kind]}
+                          locked={status === "scheduled" || status === "published"}
+                          onSaved={(next, n) => onApprovalSaved(a.kind, next, n)}
+                        />
+                      ),
                     )}
                   </div>
                 );
@@ -1527,12 +1562,16 @@ function PostView({
           {copyField &&
             row(
               copyField.label,
-              <CopyStatusRow
-                postId={post.id}
-                field={copyField}
-                value={typeof current[COPY_FIELD] === "string" ? (current[COPY_FIELD] as string) : null}
-                onSaved={onCopySaved}
-              />,
+              frozen ? (
+                stageText(current[COPY_FIELD])
+              ) : (
+                <CopyStatusRow
+                  postId={post.id}
+                  field={copyField}
+                  value={typeof current[COPY_FIELD] === "string" ? (current[COPY_FIELD] as string) : null}
+                  onSaved={onCopySaved}
+                />
+              ),
             )}
           {post.design_template ? (
             <>
@@ -1588,17 +1627,19 @@ function PostView({
               // The two buttons open up at the stages ticked in Settings (owner, Dec 17).
               <div className="space-y-2">
                 <span className="text-muted-foreground">No design request or template yet</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" disabled={!canFile} onClick={onFileRequest}>
-                    <FilePlus2Icon />
-                    File Design Request
-                  </Button>
-                  <Button size="sm" variant="outline" disabled={!designOk} onClick={onUseTemplate}>
-                    Use template
-                  </Button>
-                </div>
-                {!designOk && <p className="text-xs text-muted-foreground">{designHint}</p>}
-                {designOk && !canFile && (
+                {!frozen && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" disabled={!canFile} onClick={onFileRequest}>
+                      <FilePlus2Icon />
+                      File Design Request
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={!designOk} onClick={onUseTemplate}>
+                      Use template
+                    </Button>
+                  </div>
+                )}
+                {!frozen && !designOk && <p className="text-xs text-muted-foreground">{designHint}</p>}
+                {!frozen && designOk && !canFile && (
                   <p className="text-xs text-muted-foreground">To file a request, give the post a date first.</p>
                 )}
               </div>,

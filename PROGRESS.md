@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.112.2_
+_Last updated: Dec 17, 2026 · version 0.112.3_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.112.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.112.3 (owner, Dec 17; planner; staging): Scheduled, Published and Cancelled posts are read-only in their details: no pencil / Edit, approvals and both copy statuses shown as text, no File Design Request / Use template; only the status chips (and post links once published) can change. The server refuses edits too.
 - v0.112.2 (owner, Dec 17; planner; staging): post links can be copied: a copy icon per saved link, and "Copy all" in the Post links header copies "LinkedIn - link" lines (blank line between; other links as "Other - link").
 - v0.112.1 (owner, Dec 17; planner; staging → **live** via PR #32): platform icons always in one order on tiles, post details and post links: LinkedIn, Facebook, X, Instagram, TikTok, YouTube, Email, Google Chat (others after).
 - v0.112.0 (owner, Dec 17; planner; staging → **live** via PR #32, migration 0084): SocMed Copy Status (Not started · In progress · For review · For revision · Approved; dropdown like Artwork Copy Status, options editable in Settings with Not started and Approved fixed); new posts start at Not started; Scheduled / Published need it on Approved (existing Scheduled/Published posts set to Approved, the rest Not started); new weekday 8AM email listing posts 7 working days away or sooner still Not started, repeating until it moves; Planner Settings "Email reminders" became "Notifications" listing every planner email with what it covers, how often, and a tick per person (the new one starts with the same people); planner emails never go out on weekends.
