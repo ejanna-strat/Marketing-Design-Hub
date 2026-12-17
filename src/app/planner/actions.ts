@@ -18,6 +18,13 @@ import {
   type PlannerField,
   type PostDesign,
   toPlannerField,
+  linkPlatforms,
+  APPROVALS,
+  type ApprovalKind,
+  approvalOk,
+  FIXED_APPROVAL_OPTIONS,
+  GO_WITHOUT,
+  isApprovalField,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
 import { createClient } from "@/lib/supabase/server";
@@ -45,6 +52,11 @@ const postInput = z.object({
   publish_time: z.string().nullable(),
   content_finalized: z.boolean(),
   published_links: z.array(z.string()),
+  // A link per platform once published (owner, Dec 17).
+  platform_links: z.record(z.string(), z.string()).optional(),
+  // Why an approval is Go without approval (owner, Dec 17).
+  bu_approval_note: z.string().nullable().optional(),
+  lead_approval_note: z.string().nullable().optional(),
   // One design request per post, or a template the team uses themselves.
   design_request_id: z.uuid().nullable(),
   design_template: z.boolean(),
@@ -124,10 +136,12 @@ export async function savePost(input: PostInput): Promise<Result> {
 
   // Keep values of fields that were hidden from the form; replace the rest.
   let existing: Record<string, FieldValue> = {};
+  let oldStatus: string | null = null;
   if (p.id) {
-    const { data } = await supabase.from("social_posts").select("fields").eq("id", p.id).maybeSingle();
+    const { data } = await supabase.from("social_posts").select("fields, status").eq("id", p.id).maybeSingle();
     if (!data) return { ok: false, error: "This post no longer exists. Please refresh the page." };
     existing = (data.fields ?? {}) as Record<string, FieldValue>;
+    oldStatus = data.status;
   }
   const values: Record<string, FieldValue> = { ...existing };
   for (const field of fields) {
@@ -156,7 +170,41 @@ export async function savePost(input: PostInput): Promise<Result> {
     }
   }
 
+  // Platform links (owner, Dec 17): only for ticked platforms that get one,
+  // and only saved while the post is published (kept as they are otherwise).
+  const platformLinks: Record<string, string> = {};
+  const allowedPlatforms = linkPlatforms(values);
+  for (const [platform, raw] of Object.entries(p.platform_links ?? {})) {
+    const url = raw.trim();
+    if (!url || !allowedPlatforms.includes(platform)) continue;
+    if (!URL_RE.test(url) || url.length > 500)
+      return { ok: false, error: `The ${platform} link must start with http:// or https://.` };
+    platformLinks[platform] = url;
+  }
+
+  // Approvals (owner, Dec 17): answers of the two approval fields. Go without
+  // approval needs a note; becoming Scheduled / Published needs both in (only
+  // on the change, like the database rule, so older posts can still be edited).
+  const approvals: Record<string, string | null> = {};
+  for (const a of APPROVALS) {
+    const goWithout = values[a.key] === GO_WITHOUT;
+    const note = goWithout ? (p[`${a.kind}_approval_note`] ?? "").trim() : "";
+    if (goWithout && !note)
+      return { ok: false, error: `Please add a note on why ${a.short} is Go without approval.`, field: a.key };
+    if (note.length > 500) return { ok: false, error: "Please keep the approval note under 500 characters." };
+    approvals[`${a.kind}_approval_note`] = note || null;
+  }
+  const missing = APPROVALS.find((a) => !approvalOk(values[a.key]));
+  if ((p.status === "scheduled" || p.status === "published") && p.status !== oldStatus && missing)
+    return {
+      ok: false,
+      error: `${missing.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
+      field: missing.key,
+    };
+
   const row = {
+    ...approvals,
+    ...(p.status === "published" && p.platform_links ? { platform_links: platformLinks } : {}),
     title,
     status: p.status,
     publish_date: isIdea ? null : p.publish_date,
@@ -220,15 +268,90 @@ export async function movePost(id: string, date: string | null, time?: string | 
 
 // The ticks on the calendar (owner, Dec 16): Scheduled (queued in the
 // scheduling tool), then Published; unticking steps back.
-export async function setQuickStatus(id: string, status: "planned" | "scheduled" | "published"): Promise<Result> {
+// Also the status chips on a post's details (owner, Dec 17): any status but Idea.
+export async function setQuickStatus(
+  id: string,
+  status: "placeholder" | "planned" | "scheduled" | "published" | "cancelled",
+): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success || !["planned", "scheduled", "published"].includes(status))
+  if (
+    !z.uuid().safeParse(id).success ||
+    !["placeholder", "planned", "scheduled", "published", "cancelled"].includes(status)
+  )
     return { ok: false, error: "Post not found." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("social_posts").select("status").eq("id", id).maybeSingle();
   if (!post || post.status === "idea") return { ok: false, error: "Only posts on the calendar can be scheduled." };
   const { error } = await supabase.from("social_posts").update({ status }).eq("id", id);
+  if (error?.code === "P0001") return { ok: false, error: error.message };
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// One approval, saved from the post details (owner, Dec 17): an option of the
+// approval field, or null to clear it. Go without approval needs a note; a
+// post already Scheduled or Published keeps an approval that allows it.
+export async function setApproval(id: string, kind: ApprovalKind, value: string | null, note: string): Promise<Result> {
+  await requireStaff();
+  const a = APPROVALS.find((x) => x.kind === kind);
+  if (!z.uuid().safeParse(id).success || !a) return { ok: false, error: "Post not found." };
+  const supabase = await createClient();
+  const [{ data: post }, { data: field }] = await Promise.all([
+    supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle(),
+    supabase.from("social_fields").select("options, allow_na").eq("key", a.key).maybeSingle(),
+  ]);
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (
+    value !== null &&
+    !((field?.options ?? []) as string[]).includes(value) &&
+    !(value === NOT_APPLICABLE && field?.allow_na)
+  )
+    return { ok: false, error: "That option is no longer available. Please refresh the page." };
+  const clean = value === GO_WITHOUT ? note.trim() : "";
+  if (value === GO_WITHOUT && !clean)
+    return { ok: false, error: `Please add a note on why ${a.short} is Go without approval.` };
+  if (clean.length > 500) return { ok: false, error: "Please keep the note under 500 characters." };
+  if ((post.status === "scheduled" || post.status === "published") && !approvalOk(value ?? undefined))
+    return {
+      ok: false,
+      error: `This post is already ${post.status === "published" ? "Published" : "Scheduled"}. Set it back to Planned first to change ${a.short}.`,
+    };
+  const fields = { ...((post.fields ?? {}) as Record<string, FieldValue>) };
+  if (value === null) delete fields[a.key];
+  else fields[a.key] = value;
+  const { error } = await supabase
+    .from("social_posts")
+    .update(kind === "bu" ? { fields, bu_approval_note: clean || null } : { fields, lead_approval_note: clean || null })
+    .eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save that. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// One platform's post link, saved from the post details (owner, Dec 17).
+// An empty link removes it.
+export async function setPlatformLink(id: string, platform: string, link: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  const url = link.trim();
+  if (url && (!URL_RE.test(url) || url.length > 500))
+    return { ok: false, error: "The link must start with http:// or https://." };
+  const supabase = await createClient();
+  const { data: post } = await supabase
+    .from("social_posts")
+    .select("status, fields, platform_links")
+    .eq("id", id)
+    .maybeSingle();
+  if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
+  if (post.status !== "published") return { ok: false, error: "Post links can be added once the post is published." };
+  if (!linkPlatforms((post.fields ?? {}) as Record<string, FieldValue>).includes(platform))
+    return { ok: false, error: `${platform} isn't ticked under Platforms for this post.` };
+  const next = { ...((post.platform_links ?? {}) as Record<string, string>) };
+  if (url) next[platform] = url;
+  else delete next[platform];
+  const { error } = await supabase.from("social_posts").update({ platform_links: next }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the link. Please try again." };
   refresh();
   return { ok: true };
 }
@@ -382,6 +505,13 @@ export async function saveField(input: FieldInput): Promise<Result> {
       .eq("id", f.id)
       .maybeSingle();
     if (current && isTileField(current.key)) locked = current;
+    // The approval fields (owner, Dec 17): a visible dropdown keeping
+    // "Approved" and "Go without approval" (also enforced in the database).
+    if (current && isApprovalField(current.key)) {
+      if (FIXED_APPROVAL_OPTIONS.some((o) => !options.includes(o) || f.renames[o]))
+        return { ok: false, error: '"Approved" and "Go without approval" can\'t be removed or renamed.' };
+      locked = { label, field_type: "select", active: true };
+    }
   }
   const row = {
     label: locked?.label ?? label,
@@ -481,6 +611,8 @@ const dateInput = z.object({
   end_time: z.string().nullable(),
   location: z.string(),
   tentative: z.boolean(),
+  // Internal or External event (owner, Dec 17).
+  audience: z.enum(["internal", "external"]).nullable().optional(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -540,6 +672,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
     end_time: d.event_type ? d.end_time || null : null,
     location: d.event_type ? d.location.trim() || null : null,
     tentative: d.event_type ? d.tentative : false,
+    audience: d.event_type ? (d.audience ?? null) : null,
     note: d.note.trim() || null,
   };
   const { error } = d.id
@@ -646,6 +779,8 @@ export async function deleteField(id: string): Promise<Result> {
   if (!field) return { ok: false, error: "Field not found." };
   if (isTileField(field.key))
     return { ok: false, error: `${field.label} is shown on the calendar, so it can't be deleted.` };
+  if (isApprovalField(field.key))
+    return { ok: false, error: `Scheduling depends on ${field.label}, so it can't be deleted.` };
   const [{ count: used }, { count: children }] = await Promise.all([
     supabase.from("social_posts").select("id", { count: "exact", head: true }).not(`fields->${field.key}`, "is", null),
     supabase.from("social_fields").select("id", { count: "exact", head: true }).eq("depends_on", field.key),

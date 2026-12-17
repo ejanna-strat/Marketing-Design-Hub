@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowDownAZIcon, EyeOffIcon, GripVerticalIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  ArrowDownAZIcon,
+  EyeOffIcon,
+  GripVerticalIcon,
+  LockIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useDragOrder } from "@/components/form/useDragOrder";
@@ -17,7 +26,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { COLOR_FIELD, FIELD_TYPE_LABELS, isTileField, type PlannerField, type PlannerFieldType } from "@/lib/planner";
+import {
+  COLOR_FIELD,
+  FIELD_TYPE_LABELS,
+  FIXED_APPROVAL_OPTIONS,
+  isApprovalField,
+  isTileField,
+  type PlannerField,
+  type PlannerFieldType,
+} from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { deleteField, type FieldInput, reorderFields, saveField } from "../actions";
 import { ColorPick } from "./DatesEditor";
@@ -174,6 +191,10 @@ function FieldDialog({
   const hasOptions = type === "select" || type === "multi_select" || type === "suggest";
   // Tile fields (owner, Dec 16): name, response type and visibility are fixed.
   const locked = !!field && isTileField(field.key);
+  // The approval fields (owner, Dec 17): scheduling depends on them, so they
+  // stay visible dropdowns and keep "Approved" and "Go without approval".
+  const approval = !!field && isApprovalField(field.key);
+  const fixedOption = (o: { orig: string }) => approval && FIXED_APPROVAL_OPTIONS.includes(o.orig);
   const updateOption = (id: string, change: Partial<{ text: string; parent: string; help: string }>) =>
     setOptions((list) => list.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const removeOption = (id: string) =>
@@ -190,10 +211,13 @@ function FieldDialog({
         {type === "select" && (
           <ColorPick value={colors[o.text] ?? "#cbd5e1"} onChange={(c) => setColors((m) => ({ ...m, [o.text]: c }))} />
         )}
+        {fixedOption(o) && <LockIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Fixed option" />}
         <Input
           value={o.text}
           maxLength={80}
           aria-label={`Option ${i + 1}`}
+          disabled={fixedOption(o)}
+          title={fixedOption(o) ? "Fixed: scheduling depends on this option" : undefined}
           onChange={(e) => {
             const next = e.target.value;
             updateOption(o.id, { text: next });
@@ -210,7 +234,13 @@ function FieldDialog({
             + Description
           </Button>
         )}
-        <Button variant="ghost" size="icon" aria-label="Remove option" onClick={() => removeOption(o.id)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Remove option"
+          disabled={fixedOption(o)}
+          onClick={() => removeOption(o.id)}
+        >
           <XIcon />
         </Button>
       </div>
@@ -323,6 +353,14 @@ function FieldDialog({
                 change.
               </p>
             )}
+            {approval && (
+              <p className="text-xs text-muted-foreground">
+                Scheduling depends on this field: a post can be Scheduled or Published only when it&apos;s
+                &ldquo;Approved&rdquo;, &ldquo;Go without approval&rdquo; (which asks for a note) or, if allowed below,
+                &ldquo;Not applicable&rdquo;. Those two options are fixed and the field stays visible; the name, help
+                text and other options can change.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="field-help">Help text (optional)</Label>
@@ -333,7 +371,7 @@ function FieldDialog({
             <select
               id="field-type"
               value={type}
-              disabled={locked}
+              disabled={locked || approval}
               onChange={(e) => setType(e.target.value as PlannerFieldType)}
               className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
             >
@@ -344,7 +382,7 @@ function FieldDialog({
               ))}
             </select>
           </div>
-          {(type === "select" || type === "multi_select") && parentFields.length > 0 && (
+          {(type === "select" || type === "multi_select") && parentFields.length > 0 && !approval && (
             <div className="space-y-2">
               <Label htmlFor="field-depends">Show options based on (optional)</Label>
               <select
@@ -460,16 +498,19 @@ function FieldDialog({
               )}
             </div>
           )}
-          {(type === "select" || type === "multi_select") && (
+          {(type === "select" || type === "multi_select") && !approval && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowOther} onCheckedChange={(c) => setAllowOther(c === true)} />
               Allow &ldquo;Other: ___&rdquo; (people type their own answer)
             </label>
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
-            Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
-          </label>
+          {
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
+              Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
+              {approval && " (counts like Approved for scheduling)"}
+            </label>
+          }
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={required || field?.key === COLOR_FIELD}
@@ -481,7 +522,7 @@ function FieldDialog({
               <span className="text-xs text-muted-foreground">(always, even for ideas)</span>
             )}
           </label>
-          {!locked && (
+          {!locked && !approval && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={!active} onCheckedChange={(c) => setActive(c !== true)} />
               Hide from the form (answers already given are kept)
@@ -489,7 +530,7 @@ function FieldDialog({
           )}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
-          {field && !locked ? (
+          {field && !locked && !approval ? (
             confirmDelete ? (
               <div className="flex items-center gap-2">
                 <span className="text-sm">Delete this field?</span>

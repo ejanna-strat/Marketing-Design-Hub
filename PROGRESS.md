@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 17, 2026 · version 0.111.5_
+_Last updated: Dec 17, 2026 · version 0.111.15_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 17, 2026 · version 0.111.5_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.111.15 (owner, Dec 17, **live**, planner only; v0.111.6–0.111.15): renamed **Marketing Planner**; posts, holidays and events open read-only with a pencil to edit; typed 12-hour times with AM / PM suggestions; status chips in post details; every edit in Activity; reminder email with a calendar icon and Release · Post · Still needs columns; per-platform post links after publishing; Internal / External events and a compact event form; "Non-working holiday" wording; two approval fields (BU and Marketing Lead, editable in Settings with fixed Approved / Go without approval, optional Not applicable) that gate Scheduled / Published; phone / tablet fixes; File Design Request still opens the live request form in a new tab. Migrations 0077–0082 applied to production (BU approval allows Not applicable, as on staging).
 - v0.111.5 (owner, Dec 17, **live**, planner only): a linked design request shows its assigned designer(s), and "Not yet available" when there's no output link yet.
 - v0.111.3 (owner, Dec 17, **live**, planner only): darker Saturday and Sunday columns; the Reports year / month row stays in view.
 - v0.111.1 (owner, Dec 17, **live**, planner only): events drag to another day (confirm first) and can be Placeholders; the planner uses the full screen width; phones get a day-by-day list; Email and Google Chat platform icons. Migration 0076 applied to production.

@@ -1,3 +1,4 @@
+import { APPROVALS, APPROVED, GO_WITHOUT } from "@/lib/planner";
 import "server-only";
 import { TZDate } from "@date-fns/tz";
 import { theme } from "@/config/theme";
@@ -525,7 +526,7 @@ export async function sendOnHoldReminders(appUrl: string) {
   return results;
 }
 
-// Social Media Planner (owner, Dec 16) -------------------------------------------
+// Marketing Planner (owner, Dec 16) -----------------------------------------------
 
 // Every weekday at 8AM: one email to the people ticked for planner reminders,
 // listing posts going out today to 3 days from now that are still Planned
@@ -537,8 +538,10 @@ export async function sendPlannerReminders(appUrl: string) {
   const [{ data: posts, error }, { data: subs }] = await Promise.all([
     db
       .from("social_posts")
-      .select("title, status, publish_date, publish_time, fields")
-      .in("status", ["planned", "placeholder"])
+      .select(
+        "title, status, publish_date, publish_time, fields, design_template, template_status, request:requests!social_posts_design_request_id_fkey(status)",
+      )
+      .in("status", ["planned", "placeholder", "scheduled"])
       .gte("publish_date", today)
       .lte("publish_date", until)
       .order("publish_date")
@@ -550,8 +553,30 @@ export async function sendPlannerReminders(appUrl: string) {
   ]);
   if (error) throw new Error(error.message);
   const to = (subs ?? []).map((s) => s.profile?.email).filter((e): e is string => !!e);
-  if (!posts?.length || to.length === 0) return { sent: "nothing to send" };
-  const item = (p: (typeof posts)[number]): ReminderItem => {
+  // What each post still needs (owner, Dec 17): scheduling, a firm date, artwork.
+  const needs = (p: NonNullable<typeof posts>[number]): string[] => {
+    const list: string[] = [];
+    if (p.status === "placeholder") list.push("Still a placeholder");
+    if (p.status === "planned") list.push("Not yet scheduled");
+    // Approvals (owner, Dec 17); a Scheduled post already has both.
+    // Their wording comes from the field (e.g. "BU approval: Asked for revisions").
+    if (p.status !== "scheduled") {
+      const fields = (p.fields ?? {}) as Record<string, unknown>;
+      for (const a of APPROVALS) {
+        const v = fields[a.key];
+        if (v === APPROVED || v === GO_WITHOUT || v === "N/A") continue;
+        list.push(`${a.short}: ${typeof v === "string" && v ? v : "not set"}`);
+      }
+    }
+    if (p.design_template) {
+      if (p.template_status !== "ready") list.push("Template design not ready");
+    } else if (!p.request) list.push("No artwork yet");
+    else if (p.request.status !== "completed") list.push("Artwork in progress");
+    return list;
+  };
+  const due = (posts ?? []).filter((p) => needs(p).length > 0);
+  if (!due.length || to.length === 0) return { sent: "nothing to send" };
+  const item = (p: (typeof due)[number]): ReminderItem => {
     const [h, m] = (p.publish_time ?? "").split(":").map(Number);
     const time =
       p.publish_time !== null
@@ -562,18 +587,15 @@ export async function sendPlannerReminders(appUrl: string) {
       when: `${format(parseISO(p.publish_date!), "EEE, MMM d")}${time}`,
       title: p.title,
       campaign: typeof campaign === "string" ? campaign : null,
+      needs: needs(p),
     };
   };
   const result = await sendEmail({
     key: `PLANNER_REMINDER:${today}`,
     requestId: null,
     to,
-    subject: plannerReminderSubject(posts.length),
-    email: PlannerReminder({
-      notScheduled: posts.filter((p) => p.status === "planned").map(item),
-      placeholders: posts.filter((p) => p.status === "placeholder").map(item),
-      url: `${appUrl}/planner`,
-    }),
+    subject: plannerReminderSubject(due.length),
+    email: PlannerReminder({ items: due.map(item), url: `${appUrl}/planner` }),
   });
-  return { sent: result, posts: posts.length };
+  return { sent: result, posts: due.length };
 }

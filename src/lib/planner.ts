@@ -72,6 +72,11 @@ export type PlannerPost = {
   position: number;
   content_finalized: boolean;
   published_links: string[];
+  // A link per platform once published (owner, Dec 17): Platforms answer → URL.
+  platform_links: Record<string, string>;
+  // Why an approval is "Go without approval" (owner, Dec 17).
+  bu_approval_note: string | null;
+  lead_approval_note: string | null;
   created_at: string;
   design_request_id: string | null;
   design: PostDesign | null;
@@ -90,6 +95,39 @@ export const TEMPLATE_STATUS_LABELS: Record<TemplateStatus, string> = {
 
 // "Other: ___" answers are saved with this prefix.
 export const OTHER_PREFIX = "Other: ";
+
+// Approvals on every post and idea (owner, Dec 17): two post-form fields,
+// edited in Settings like Platforms. Scheduled and Published need both on
+// "Approved" or "Go without approval" (which needs a note); those two options
+// can't be removed or renamed.
+export type ApprovalKind = "bu" | "lead";
+export const APPROVED = "Approved";
+export const GO_WITHOUT = "Go without approval";
+export const FIXED_APPROVAL_OPTIONS = [APPROVED, GO_WITHOUT];
+export const APPROVALS: { kind: ApprovalKind; key: "bu_approval" | "lead_approval"; short: string }[] = [
+  { kind: "bu", key: "bu_approval", short: "BU approval" },
+  { kind: "lead", key: "lead_approval", short: "Marketing Lead's GO" },
+];
+export const isApprovalField = (key: string) => key === "bu_approval" || key === "lead_approval";
+export const approvalOf = (key: string) => APPROVALS.find((a) => a.key === key);
+// Not applicable (where the field allows it, owner Dec 17) counts like Approved.
+export const approvalOk = (v: FieldValue | undefined) => v === APPROVED || v === GO_WITHOUT || v === NOT_APPLICABLE;
+export const approvalsOk = (fields: Record<string, FieldValue>) => APPROVALS.every((a) => approvalOk(fields[a.key]));
+
+// The ticked platforms that get a post link once published (owner, Dec 17):
+// every one except Google Chat.
+export function linkPlatforms(fields: Record<string, FieldValue>): string[] {
+  const v = fields.platforms;
+  const list = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
+  return list.filter(
+    (x) =>
+      x !== "N/A" &&
+      !x
+        .toLowerCase()
+        .replace(/^other:\s*/, "")
+        .startsWith("google chat"),
+  );
+}
 export const isOther = (v: string) => v.startsWith(OTHER_PREFIX);
 
 // "Not applicable" answers (owner, Dec 16).
@@ -108,6 +146,14 @@ export function optionsFor(field: PlannerField, parentValue: FieldValue | undefi
 export type DateCategory = { id: string; name: string; color: string };
 
 export type EventType = "live" | "online" | "hybrid";
+export type EventAudience = "internal" | "external";
+export const AUDIENCE_LABELS: Record<EventAudience, string> = { internal: "Internal", external: "External" };
+// Tag colours on the calendar (owner, Dec 17).
+export const AUDIENCE_STYLES: Record<EventAudience, string> = {
+  internal: "bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200",
+  external: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
+};
+
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   live: "Live event",
   online: "Online event",
@@ -131,6 +177,8 @@ export type SocialDate = {
   location: string | null;
   // An event whose date isn't final yet (owner, Dec 17).
   tentative: boolean;
+  // Internal or External event (owner, Dec 17); null for holidays and older events.
+  audience: EventAudience | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.

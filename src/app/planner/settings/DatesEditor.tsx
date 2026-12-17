@@ -1,7 +1,9 @@
 "use client";
 
+import { format } from "date-fns";
 import { BanIcon, CalendarPlusIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
+import { TimeInput } from "@/components/planner/TimeInput";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,11 +23,15 @@ import {
   dateColor,
   type DateCategory,
   dateRuleText,
+  AUDIENCE_LABELS,
+  AUDIENCE_STYLES,
+  type EventAudience,
   EVENT_TYPE_LABELS,
   type EventType,
   MONTH_NAMES,
   OPTION_COLORS,
   type SocialDate,
+  timeText,
   WEEKDAY_NAMES,
 } from "@/lib/planner";
 import { cn } from "@/lib/utils";
@@ -77,7 +83,7 @@ export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; c
                       )}
                       {d.blocked && (
                         <span className="inline-flex items-center gap-1">
-                          <BanIcon className="size-3" /> Greys out the day
+                          <BanIcon className="size-3" /> Non-working holiday
                         </span>
                       )}
                     </p>
@@ -231,6 +237,7 @@ export function DateDialog({
   categories,
   preset,
   kind = "holiday",
+  viewFirst = false,
   onClose,
 }: {
   date: SocialDate | null;
@@ -240,8 +247,12 @@ export function DateDialog({
   // An event (owner, Dec 16): Live / Online / Hybrid, a post reminder, no
   // category and no greying out.
   kind?: "holiday" | "event";
+  // From the calendar a saved holiday or event opens read-only first; the
+  // pencil switches to editing (owner, Dec 17).
+  viewFirst?: boolean;
   onClose: () => void;
 }) {
+  const [editMode, setEditMode] = useState(!date || !viewFirst);
   const isEvent = date ? !!date.event_type : kind === "event";
   const [eventType, setEventType] = useState<EventType>(date?.event_type ?? "live");
   const [pending, startTransition] = useTransition();
@@ -282,6 +293,8 @@ export function DateDialog({
   const [endTime, setEndTime] = useState(date?.end_time?.slice(0, 5) ?? "");
   const [location, setLocation] = useState(date?.location ?? "");
   const [tentative, setTentative] = useState(date?.tentative ?? false);
+  // Internal or External (owner, Dec 17); new events start on External.
+  const [audience, setAudience] = useState<EventAudience | null>(date ? date.audience : "external");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -291,6 +304,7 @@ export function DateDialog({
     end_time: isEvent ? endTime || null : null,
     location: isEvent ? location : "",
     tentative: isEvent ? tentative : false,
+    audience: isEvent ? audience : null,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -302,7 +316,7 @@ export function DateDialog({
     blocked,
     note,
   });
-  const select = "h-9 w-full rounded-md border bg-transparent px-3 text-sm";
+  const select = "h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm";
   // Like posts (owner, Dec 16): a click outside or Escape asks first; Save
   // lights up only after a change.
   const [initial] = useState(() => JSON.stringify(input()));
@@ -313,304 +327,362 @@ export function DateDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && requestClose()}>
       <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-md"
+        // Events are wider so the form fits one screen (owner, Dec 17).
+        className={cn("max-h-[90vh] overflow-x-hidden overflow-y-auto", isEvent ? "sm:max-w-lg" : "sm:max-w-md")}
         onPointerDownOutside={(e) => {
           e.preventDefault();
-          setLeaving(true);
+          if (editMode) setLeaving(true);
+          else onClose();
         }}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          setLeaving(true);
+          if (editMode) setLeaving(true);
+          else onClose();
         }}
       >
+        {!editMode && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-2 right-10"
+            aria-label="Edit"
+            title="Edit"
+            onClick={() => setEditMode(true)}
+          >
+            <PencilIcon />
+          </Button>
+        )}
         <DialogHeader>
-          <DialogTitle>
-            {isEvent
-              ? date
-                ? "Edit event"
-                : "Add event"
-              : date
-                ? "Edit holiday or day"
-                : preset
-                  ? "Mark as holiday"
-                  : "Add holiday or day"}
+          <DialogTitle className="pr-16">
+            {!editMode && date
+              ? date.title
+              : isEvent
+                ? date
+                  ? "Edit event"
+                  : "Add event"
+                : date
+                  ? "Edit holiday or day"
+                  : preset
+                    ? "Mark as holiday"
+                    : "Add holiday or day"}
           </DialogTitle>
           <DialogDescription>
-            {isEvent
-              ? "Shows on the calendar with a reminder to post about it."
-              : "Holidays can grey out the day; posts can still be added there."}
+            {!editMode
+              ? isEvent
+                ? `${date?.tentative ? "Event placeholder" : "Event"} · click the pencil to edit.`
+                : "Holiday or day · click the pencil to edit."
+              : isEvent
+                ? "Shows on the calendar with a reminder to post about it."
+                : "Non-working holidays are greyed out on the calendar; posts can still be added there."}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="date-title">Name</Label>
-            <Input
-              id="date-title"
-              value={title}
-              maxLength={120}
-              autoFocus
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={isEvent ? "e.g. AWS Summit Manila" : "e.g. Independence Day"}
-            />
-          </div>
-          {isEvent ? (
+        {!editMode && date ? (
+          <DateView date={date} />
+        ) : (
+          <div className={cn("min-w-0", isEvent ? "space-y-3" : "space-y-4")}>
             <div className="space-y-2">
-              <Label>Type of event</Label>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Type of event">
-                {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="radio"
-                    aria-checked={eventType === t}
-                    onClick={() => setEventType(t)}
-                    className={cn(
-                      "rounded-lg border px-3 py-1.5 text-sm",
-                      eventType === t ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
-                    )}
-                  >
-                    {EVENT_TYPE_LABELS[t]}
-                  </button>
-                ))}
-              </div>
+              <Label htmlFor="date-title">Name</Label>
+              <Input
+                id="date-title"
+                value={title}
+                maxLength={120}
+                autoFocus
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={isEvent ? "e.g. AWS Summit Manila" : "e.g. Independence Day"}
+              />
             </div>
-          ) : (
-            <div className="space-y-2">
-              <Label htmlFor="date-category">Category</Label>
-              <select
-                id="date-category"
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className={select}
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {isEvent ? (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="event-date">Date</Label>
-                <Input
-                  id="event-date"
-                  type="date"
-                  className="w-44"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Time (optional)</Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="time"
-                    aria-label="From"
-                    className="w-36"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                  />
-                  <span className="text-sm text-muted-foreground">to</span>
-                  <Input
-                    type="time"
-                    aria-label="To"
-                    className="w-36"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="event-location">Location or platform (optional)</Label>
-                <Input
-                  id="event-location"
-                  value={location}
-                  maxLength={200}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. SMX Convention Center, Zoom"
-                />
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={tentative} onCheckedChange={(c) => setTentative(c === true)} />
-                Placeholder (the date isn&apos;t final yet)
-              </label>
-            </>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <Label>When</Label>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
-                  {(
-                    [
-                      ["date", "On a date"],
-                      ["nth_weekday", "On a weekday of the month"],
-                    ] as const
-                  ).map(([value, text]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={rule === value}
-                      onClick={() => setRule(value)}
-                      className={cn(
-                        "rounded-lg border px-3 py-1.5 text-sm",
-                        rule === value ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
-                      )}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
-                {rule === "date" ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <select
-                      aria-label="Month"
-                      value={month}
-                      onChange={(e) => setMonth(Number(e.target.value))}
-                      className={select}
-                    >
-                      {MONTH_NAMES.map((m, i) => (
-                        <option key={m} value={i + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Day"
-                      value={Math.min(day, daysIn)}
-                      onChange={(e) => setDay(Number(e.target.value))}
-                      className={select}
-                    >
-                      {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
+            {isEvent ? (
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div className="min-w-0 space-y-2">
+                  <Label>Type of event</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Type of event">
+                    {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        role="radio"
+                        aria-checked={eventType === t}
+                        onClick={() => setEventType(t)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-sm",
+                          eventType === t ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        {EVENT_TYPE_LABELS[t].replace(/ event$/, "")}
+                      </button>
+                    ))}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      aria-label="Which"
-                      value={nth}
-                      onChange={(e) => setNth(Number(e.target.value))}
-                      className={select}
-                    >
-                      {[
-                        [1, "1st"],
-                        [2, "2nd"],
-                        [3, "3rd"],
-                        [4, "4th"],
-                        [-1, "Last"],
-                      ].map(([v, t]) => (
-                        <option key={v} value={v}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Weekday"
-                      value={weekday}
-                      onChange={(e) => setWeekday(Number(e.target.value))}
-                      className={select}
-                    >
-                      {WEEKDAY_NAMES.map((w, i) => (
-                        <option key={w} value={i}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Month"
-                      value={month}
-                      onChange={(e) => setMonth(Number(e.target.value))}
-                      className={select}
-                    >
-                      {MONTH_NAMES.map((m, i) => (
-                        <option key={m} value={i + 1}>
-                          of {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={yearly} onCheckedChange={(c) => setYearly(c === true)} />
-                Every year
-              </label>
-              {!yearly && (
-                <div className="flex items-center gap-2 pl-6 text-sm">
-                  <Label htmlFor="date-year">Only in</Label>
-                  <Input
-                    id="date-year"
-                    type="number"
-                    min={2000}
-                    max={2100}
-                    className="w-24"
-                    value={year}
-                    onChange={(e) => setYear(Number(e.target.value))}
-                  />
                 </div>
-              )}
-            </>
-          )}
-          {!isEvent && (
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
-              Grey out the day (posts can still be added)
-            </label>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
-            Prepare a post
-          </label>
-          <div className="space-y-2">
-            <Label htmlFor="date-note">Note (optional)</Label>
-            <Input id="date-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-          </div>
-        </div>
-        <DialogFooter className="gap-2 sm:justify-between">
-          {date ? (
-            confirmDelete ? (
-              <div className="flex items-center gap-2">
-                <span className="text-sm">Delete it?</span>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => run(() => deleteDate(date.id), "Deleted")}
-                >
-                  Delete
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Keep
-                </Button>
+                {/* Internal or External (owner, Dec 17). */}
+                <div className="min-w-0 space-y-2">
+                  <Label>Internal or external</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Internal or external">
+                    {(Object.keys(AUDIENCE_LABELS) as EventAudience[]).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        role="radio"
+                        aria-checked={audience === a}
+                        onClick={() => setAudience(a)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 text-sm",
+                          audience === a ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        {AUDIENCE_LABELS[a]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
-              <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2Icon />
-                Delete
-              </Button>
-            )
-          ) : (
-            <span />
-          )}
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={requestClose}>
-              Cancel
-            </Button>
-            <Button
-              disabled={pending || !dirty || !title.trim() || (isEvent ? !eventDate : !categoryId)}
-              onClick={() => run(() => saveDate(input()), "Saved")}
-            >
-              Save
-            </Button>
+              <div className="space-y-2">
+                <Label htmlFor="date-category">Category</Label>
+                <select
+                  id="date-category"
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className={select}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {isEvent ? (
+              <>
+                {/* Date and time on one row from tablets up (owner, Dec 17). */}
+                <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  <div className="min-w-0 space-y-2">
+                    <Label htmlFor="event-date">Date</Label>
+                    <Input
+                      id="event-date"
+                      type="date"
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-2">
+                    <Label>Time (optional)</Label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                      <TimeInput label="From" value={startTime} onChange={setStartTime} />
+                      <span className="text-sm text-muted-foreground">to</span>
+                      <TimeInput label="To" value={endTime} onChange={setEndTime} />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="event-location">Location or platform (optional)</Label>
+                  <Input
+                    id="event-location"
+                    value={location}
+                    maxLength={200}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g. SMX Convention Center, Zoom"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={tentative} onCheckedChange={(c) => setTentative(c === true)} />
+                    Placeholder (date not final yet)
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
+                    Prepare a post
+                  </label>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label>When</Label>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When">
+                    {(
+                      [
+                        ["date", "On a date"],
+                        ["nth_weekday", "On a weekday of the month"],
+                      ] as const
+                    ).map(([value, text]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={rule === value}
+                        onClick={() => setRule(value)}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-sm",
+                          rule === value ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
+                        )}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                  {rule === "date" ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <select
+                        aria-label="Month"
+                        value={month}
+                        onChange={(e) => setMonth(Number(e.target.value))}
+                        className={select}
+                      >
+                        {MONTH_NAMES.map((m, i) => (
+                          <option key={m} value={i + 1}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Day"
+                        value={Math.min(day, daysIn)}
+                        onChange={(e) => setDay(Number(e.target.value))}
+                        className={select}
+                      >
+                        {Array.from({ length: daysIn }, (_, i) => i + 1).map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      <select
+                        aria-label="Which"
+                        value={nth}
+                        onChange={(e) => setNth(Number(e.target.value))}
+                        className={select}
+                      >
+                        {[
+                          [1, "1st"],
+                          [2, "2nd"],
+                          [3, "3rd"],
+                          [4, "4th"],
+                          [-1, "Last"],
+                        ].map(([v, t]) => (
+                          <option key={v} value={v}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Weekday"
+                        value={weekday}
+                        onChange={(e) => setWeekday(Number(e.target.value))}
+                        className={select}
+                      >
+                        {WEEKDAY_NAMES.map((w, i) => (
+                          <option key={w} value={i}>
+                            {w}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Month"
+                        value={month}
+                        onChange={(e) => setMonth(Number(e.target.value))}
+                        className={select}
+                      >
+                        {MONTH_NAMES.map((m, i) => (
+                          <option key={m} value={i + 1}>
+                            of {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={yearly} onCheckedChange={(c) => setYearly(c === true)} />
+                  Every year
+                </label>
+                {!yearly && (
+                  <div className="flex items-center gap-2 pl-6 text-sm">
+                    <Label htmlFor="date-year">Only in</Label>
+                    <Input
+                      id="date-year"
+                      type="number"
+                      min={2000}
+                      max={2100}
+                      className="w-24"
+                      value={year}
+                      onChange={(e) => setYear(Number(e.target.value))}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            {!isEvent && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={blocked} onCheckedChange={(c) => setBlocked(c === true)} />
+                Non-working holiday (can still add a post)
+              </label>
+            )}
+            {!isEvent && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={onCalendar} onCheckedChange={(c) => setOnCalendar(c === true)} />
+                Prepare a post
+              </label>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="date-note">Note (optional)</Label>
+              <Input id="date-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            </div>
           </div>
-        </DialogFooter>
+        )}
+        {!editMode ? (
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+            <Button onClick={() => setEditMode(true)}>
+              <PencilIcon />
+              Edit
+            </Button>
+          </DialogFooter>
+        ) : (
+          <DialogFooter className="gap-2 sm:justify-between">
+            {date ? (
+              confirmDelete ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">Delete it?</span>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => run(() => deleteDate(date.id), "Deleted")}
+                  >
+                    Delete
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
+                    Keep
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+                  <Trash2Icon />
+                  Delete
+                </Button>
+              )
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={requestClose}>
+                Cancel
+              </Button>
+              <Button
+                disabled={pending || !dirty || !title.trim() || (isEvent ? !eventDate : !categoryId)}
+                onClick={() => run(() => saveDate(input()), "Saved")}
+              >
+                Save
+              </Button>
+            </div>
+          </DialogFooter>
+        )}
       </DialogContent>
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent className="sm:max-w-sm">
@@ -631,5 +703,73 @@ export function DateDialog({
         </DialogContent>
       </Dialog>
     </Dialog>
+  );
+}
+
+// The read-only holiday / event details (owner, Dec 17).
+function DateView({ date }: { date: SocialDate }) {
+  const row = (label: string, body: React.ReactNode) => (
+    <div className="grid min-w-0 gap-1 sm:grid-cols-[9rem_1fr] sm:gap-3">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm break-words">{body}</dd>
+    </div>
+  );
+  const notSet = (what: string) => <span className="text-muted-foreground italic">({what} not set)</span>;
+  if (date.event_type) {
+    const day =
+      date.year && date.day
+        ? format(new Date(date.year, date.month - 1, date.day), "EEE, MMM d, yyyy")
+        : dateRuleText(date);
+    const time = date.start_time
+      ? `${timeText(date.start_time)}${date.end_time ? ` – ${timeText(date.end_time)}` : ""}`
+      : null;
+    return (
+      <dl className="space-y-3">
+        {row(
+          "Type of event",
+          <span className="inline-flex items-center gap-2">
+            <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: dateColor(date) }} />
+            {EVENT_TYPE_LABELS[date.event_type]}
+          </span>,
+        )}
+        {date.audience &&
+          row(
+            "Internal or external",
+            <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", AUDIENCE_STYLES[date.audience])}>
+              {AUDIENCE_LABELS[date.audience]}
+            </span>,
+          )}
+        {row(
+          "Date",
+          <>
+            {day}
+            {date.tentative && <span className="text-muted-foreground"> · placeholder, not final yet</span>}
+          </>,
+        )}
+        {row("Time", time ?? notSet("time"))}
+        {row("Location or platform", date.location || notSet("location"))}
+        {row("Prepare a post", date.on_calendar ? "Yes" : "No")}
+        {date.note && row("Note", date.note)}
+      </dl>
+    );
+  }
+  return (
+    <dl className="space-y-3">
+      {row(
+        "Category",
+        date.category ? (
+          <span className="inline-flex items-center gap-2">
+            <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: dateColor(date) }} />
+            {date.category.name}
+          </span>
+        ) : (
+          "—"
+        ),
+      )}
+      {row("Date", dateRuleText(date))}
+      {row("Non-working holiday", date.blocked ? "Yes (greyed out; posts can still be added)" : "No")}
+      {row("Prepare a post", date.on_calendar ? "Yes" : "No")}
+      {date.note && row("Note", date.note)}
+    </dl>
   );
 }
