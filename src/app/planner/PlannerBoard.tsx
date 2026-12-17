@@ -46,6 +46,7 @@ import {
   dateMatches,
   datesOn,
   approvalsOk,
+  socmedOk,
   matchesSearch,
   searchWords,
   AUDIENCE_LABELS,
@@ -400,6 +401,11 @@ export function PlannerBoard({
       toast.error(
         "Set BU approval and Marketing Lead's GO to Approved, Go without approval or Not applicable first (open the post).",
       );
+      return;
+    }
+    // SocMed copy approved too (owner, Dec 17).
+    if (status !== "planned" && !socmedOk(p.fields)) {
+      toast.error("Set SocMed Copy Status to Approved first (open the post).");
       return;
     }
     setPosts((list) => list.map((x) => (x.id === p.id ? { ...x, status } : x)));

@@ -1,4 +1,6 @@
-import { APPROVALS, APPROVED, GO_WITHOUT } from "@/lib/planner";
+import { APPROVALS, APPROVED, GO_WITHOUT, SOCMED_DONE, SOCMED_FIELD, SOCMED_START } from "@/lib/planner";
+import { SOCMED_REMINDER_DAYS } from "@/lib/planner-notifications";
+import { workingDaysUntil } from "@/lib/tiers";
 import "server-only";
 import { TZDate } from "@date-fns/tz";
 import { theme } from "@/config/theme";
@@ -22,7 +24,13 @@ import { N18DatesAccepted, n18Subject } from "@/emails/N18DatesAccepted";
 import { N19RevisionsRequested, n19Subject } from "@/emails/N19RevisionsRequested";
 import { N20ReviewFollowUp, n20Subject } from "@/emails/N20ReviewFollowUp";
 import { N21AutoCompleted, n21Subject } from "@/emails/N21AutoCompleted";
-import { PlannerReminder, plannerReminderSubject, type ReminderItem } from "@/emails/PlannerReminder";
+import {
+  PlannerReminder,
+  plannerReminderSubject,
+  type ReminderItem,
+  SocmedCopyReminder,
+  socmedCopySubject,
+} from "@/emails/PlannerReminder";
 import { addDays, format, parseISO } from "date-fns";
 import { formatDate, todayInManila } from "@/lib/dates";
 import {
@@ -924,9 +932,21 @@ export async function sendReviewFollowUps(appUrl: string) {
 // Every weekday at 8AM: one email to the people ticked for planner reminders,
 // listing posts going out today to 3 days from now that are still Planned
 // (not yet scheduled) or Placeholders. Once a day (key per date).
+// Planner emails never go out on Saturdays or Sundays (owner, Dec 17); the
+// cron already runs Monday to Friday, this is a second guard.
+const isWeekendDay = (day: string) => [0, 6].includes(parseISO(day).getDay());
+
+// "Mon, Jan 5 · 9:30 AM" for a post's release.
+function releaseText(date: string, time: string | null) {
+  const [h, m] = (time ?? "").split(":").map(Number);
+  const t = time !== null ? ` · ${((h! + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h! < 12 ? "AM" : "PM"}` : "";
+  return `${format(parseISO(date), "EEE, MMM d")}${t}`;
+}
+
 export async function sendPlannerReminders(appUrl: string) {
   const db = createAdminClient();
   const today = todayInManila();
+  if (isWeekendDay(today)) return { sent: "weekend" };
   const until = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
   const [{ data: posts, error }, { data: subs }] = await Promise.all([
     db
@@ -960,6 +980,9 @@ export async function sendPlannerReminders(appUrl: string) {
         if (v === APPROVED || v === GO_WITHOUT || v === "N/A") continue;
         list.push(`${a.short}: ${typeof v === "string" && v ? v : "not set"}`);
       }
+      // SocMed copy (owner, Dec 17): also needed before Scheduled.
+      const copy = fields[SOCMED_FIELD];
+      if (copy !== SOCMED_DONE) list.push(`SocMed copy: ${typeof copy === "string" && copy ? copy : "not set"}`);
     }
     if (p.design_template) {
       if (p.template_status !== "ready") list.push("Template design not ready");
@@ -989,6 +1012,59 @@ export async function sendPlannerReminders(appUrl: string) {
     to,
     subject: plannerReminderSubject(due.length),
     email: PlannerReminder({ items: due.map(item), url: `${appUrl}/planner` }),
+  });
+  return { sent: result, posts: due.length };
+}
+
+// SocMed copy reminder (owner, Dec 17): posts 7 working days away or sooner
+// (weekends not counted) whose SocMed Copy Status is still Not started (or
+// empty); one email per weekday to the people ticked for it, until it moves.
+export async function sendSocmedCopyReminders(appUrl: string) {
+  const db = createAdminClient();
+  const today = todayInManila();
+  if (isWeekendDay(today)) return { sent: "weekend" };
+  // 7 working days is at most 11 calendar days ahead.
+  const until = format(addDays(parseISO(today), SOCMED_REMINDER_DAYS + 4), "yyyy-MM-dd");
+  const [{ data: posts, error }, { data: subs }] = await Promise.all([
+    db
+      .from("social_posts")
+      .select("title, publish_date, publish_time, fields")
+      .in("status", ["planned", "placeholder", "scheduled"])
+      .gte("publish_date", today)
+      .lte("publish_date", until)
+      .order("publish_date")
+      .order("publish_time", { nullsFirst: false }),
+    db
+      .from("notification_subscriptions")
+      .select("profile:profiles!notification_subscriptions_user_id_fkey(email)")
+      .eq("topic", "planner_socmed_copy"),
+  ]);
+  if (error) throw new Error(error.message);
+  const to = (subs ?? []).map((s) => s.profile?.email).filter((e): e is string => !!e);
+  const due = (posts ?? []).filter((p) => {
+    const v = (p.fields as Record<string, unknown> | null)?.[SOCMED_FIELD];
+    return (
+      (v === undefined || v === null || v === SOCMED_START) &&
+      workingDaysUntil(p.publish_date!, today) <= SOCMED_REMINDER_DAYS
+    );
+  });
+  if (!due.length || to.length === 0) return { sent: "nothing to send" };
+  const items: ReminderItem[] = due.map((p) => {
+    const left = workingDaysUntil(p.publish_date!, today);
+    const campaign = (p.fields as Record<string, unknown> | null)?.campaign;
+    return {
+      when: releaseText(p.publish_date!, p.publish_time),
+      title: p.title,
+      campaign: typeof campaign === "string" ? campaign : null,
+      needs: [left === 0 ? "Goes out today" : `${left} working day${left === 1 ? "" : "s"} left`],
+    };
+  });
+  const result = await sendEmail({
+    key: `PLANNER_SOCMED:${today}`,
+    requestId: null,
+    to,
+    subject: socmedCopySubject(due.length),
+    email: SocmedCopyReminder({ items, url: `${appUrl}/planner`, days: SOCMED_REMINDER_DAYS }),
   });
   return { sent: result, posts: due.length };
 }

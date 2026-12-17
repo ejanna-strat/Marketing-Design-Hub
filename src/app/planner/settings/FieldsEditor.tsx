@@ -30,6 +30,8 @@ import {
   COLOR_FIELD,
   FIELD_TYPE_LABELS,
   FIXED_APPROVAL_OPTIONS,
+  FIXED_SOCMED_OPTIONS,
+  isSocmedField,
   isApprovalField,
   isCopyField,
   isTileField,
@@ -195,12 +197,16 @@ function FieldDialog({
   // The approval fields (owner, Dec 17): scheduling depends on them, so they
   // stay visible dropdowns and keep "Approved" and "Go without approval".
   const approval = !!field && isApprovalField(field.key);
-  const fixedOption = (o: { orig: string }) => approval && FIXED_APPROVAL_OPTIONS.includes(o.orig);
+  // SocMed Copy Status (owner, Dec 17): "Not started" (reminder) and
+  // "Approved" (scheduling) are fixed.
+  const socmed = !!field && isSocmedField(field.key);
+  const fixedOption = (o: { orig: string }) =>
+    (approval && FIXED_APPROVAL_OPTIONS.includes(o.orig)) || (socmed && FIXED_SOCMED_OPTIONS.includes(o.orig));
   // Artwork Copy Status (owner, Dec 17): each option can allow a design
   // request / template at that stage. Fields the planner depends on stay
   // visible dropdowns and can't be deleted.
   const copy = !!field && isCopyField(field.key);
-  const system = approval || copy;
+  const system = approval || copy || socmed;
   const [designOpts, setDesignOpts] = useState<string[]>(field?.design_options ?? []);
   const updateOption = (id: string, change: Partial<{ text: string; parent: string; help: string }>) =>
     setOptions((list) => list.map((x) => (x.id === id ? { ...x, ...change } : x)));
@@ -224,7 +230,7 @@ function FieldDialog({
           maxLength={80}
           aria-label={`Option ${i + 1}`}
           disabled={fixedOption(o)}
-          title={fixedOption(o) ? "Fixed: scheduling depends on this option" : undefined}
+          title={fixedOption(o) ? "Fixed: the planner depends on this option" : undefined}
           onChange={(e) => {
             const next = e.target.value;
             updateOption(o.id, { text: next });
@@ -384,6 +390,14 @@ function FieldDialog({
                 field stays visible.
               </p>
             )}
+            {socmed && (
+              <p className="text-xs text-muted-foreground">
+                New posts start at &ldquo;Not started&rdquo;; from 7 working days before the post, a daily reminder
+                email goes out while it&apos;s still Not started (Planner Settings → Notifications). A post can be
+                Scheduled or Published only when it&apos;s &ldquo;Approved&rdquo;. Those two options are fixed and the
+                field stays visible; the name, help text and other options can change.
+              </p>
+            )}
             {approval && (
               <p className="text-xs text-muted-foreground">
                 Scheduling depends on this field: a post can be Scheduled or Published only when it&apos;s
@@ -535,7 +549,7 @@ function FieldDialog({
               Allow &ldquo;Other: ___&rdquo; (people type their own answer)
             </label>
           )}
-          {!copy && (
+          {!copy && !socmed && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={allowNa} onCheckedChange={(c) => setAllowNa(c === true)} />
               Allow &ldquo;Not applicable&rdquo; (e.g. for holiday posts or executive greetings)
