@@ -531,6 +531,8 @@ const dateInput = z.object({
   end_time: z.string().nullable(),
   location: z.string(),
   tentative: z.boolean(),
+  // Internal or External event (owner, Dec 17).
+  audience: z.enum(["internal", "external"]).nullable().optional(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -590,6 +592,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
     end_time: d.event_type ? d.end_time || null : null,
     location: d.event_type ? d.location.trim() || null : null,
     tentative: d.event_type ? d.tentative : false,
+    audience: d.event_type ? (d.audience ?? null) : null,
     note: d.note.trim() || null,
   };
   const { error } = d.id
