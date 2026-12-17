@@ -1205,7 +1205,9 @@ export function PlannerBoard({
         </>
       )}
 
-      {editingDate && <DateDialog date={editingDate} categories={categories} onClose={() => setEditingDate(null)} />}
+      {editingDate && (
+        <DateDialog date={editingDate} categories={categories} viewFirst onClose={() => setEditingDate(null)} />
+      )}
       {marking && (
         <DateDialog
           date={null}

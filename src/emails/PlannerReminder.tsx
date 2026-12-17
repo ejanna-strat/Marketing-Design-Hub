@@ -6,7 +6,7 @@ import { EmailLayout, Paragraph } from "./Layout";
 // Placeholders; repeats until each is scheduled, published, moved later or
 // deleted.
 export const plannerReminderSubject = (count: number) =>
-  `Social Media Planner: ${count} post${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} attention`;
+  `Marketing Planner: ${count} post${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} attention`;
 
 export type ReminderItem = { when: string; title: string; campaign: string | null };
 
@@ -20,7 +20,7 @@ export function PlannerReminder(p: { notScheduled: ReminderItem[]; placeholders:
     <EmailLayout
       preview="Posts in the next 3 days that still need scheduling"
       label="Social Media Reminder"
-      hub="Social Media Planner"
+      hub="Marketing Planner"
       details={[...rows(p.notScheduled, "not yet scheduled"), ...rows(p.placeholders, "still a placeholder")]}
       button={{ text: "Open the Planner", href: p.url }}
       footer="You're receiving this because you're ticked for planner reminders in"
