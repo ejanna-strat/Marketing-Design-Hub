@@ -6,7 +6,7 @@ export const PLANNER_TOPICS = [
   {
     topic: "planner_reminders",
     name: "Entries that still need something",
-    what: "Entries going out in the next 3 days that are still a placeholder, not yet scheduled, waiting on an approval, or without finished artwork.",
+    what: "Entries going out in the next 3 working days (weekends and greyed-out holidays not counted) that are still a placeholder, not yet scheduled, waiting on an approval, or without finished artwork.",
     often:
       "Every weekday at 8AM, one email listing all of them. It repeats daily until each entry is sorted, moved, cancelled or deleted. No email when nothing needs attention.",
   },

@@ -52,6 +52,7 @@ import {
   dateColor,
   dateMatches,
   datesOn,
+  plannerWorkingDayEnd,
   approvalsOk,
   socmedOk,
   matchesSearch,
@@ -1201,6 +1202,7 @@ export function PlannerBoard({
             open={(p) => setEditing({ post: p, date: p.publish_date })}
             oldIdeas={ideas.filter((p) => p.created_at.slice(0, 10) < monthAgo)}
             placeholders={placeholders}
+            dates={dates}
             onDelete={(ids) => setBulk(ids)}
           />
           <aside
@@ -1643,8 +1645,10 @@ function Reminders({
   oldIdeas,
   onDelete,
   placeholders,
+  dates,
 }: {
   today: string;
+  dates: SocialDate[];
   posts: PlannerPost[];
   open: (p: PlannerPost) => void;
   oldIdeas: PlannerPost[];
@@ -1657,7 +1661,12 @@ function Reminders({
   const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
   const thisWeekEnd = fmt(addDays(weekStart, 6));
   const nextWeekEnd = fmt(addDays(weekStart, 13));
-  const soon = fmt(addDays(parseISO(today), 5));
+  // The next 5 working days (owner, Dec 17): weekends and greyed-out holidays don't count.
+  const soon = plannerWorkingDayEnd(
+    today,
+    5,
+    dates.filter((d) => d.blocked),
+  );
   const live = posts
     .filter((p) => p.publish_date && p.publish_date >= today && p.status !== "published" && p.status !== "cancelled")
     .sort((a, b) =>
@@ -1699,7 +1708,9 @@ function Reminders({
       </div>
       {attention.length > 0 && (
         <div className="space-y-1 rounded-lg bg-red-50 p-2 dark:bg-red-500/10">
-          <p className="px-2 text-xs font-semibold text-red-800 dark:text-red-200">Needs attention (next 5 days)</p>
+          <p className="px-2 text-xs font-semibold text-red-800 dark:text-red-200">
+            Needs attention (next 5 working days)
+          </p>
           <ul>
             {attention.map((p) =>
               row(p, [

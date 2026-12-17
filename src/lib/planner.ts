@@ -360,6 +360,24 @@ export function plannerWorkingDaysUntil(
   }
 }
 
+// The last day of a window of `n` working days after `today` (owner, Dec 17):
+// e.g. 3 working days from Fri Dec 18, with Dec 24–25 greyed out, end Wed Dec 23.
+export function plannerWorkingDayEnd(
+  today: string,
+  n: number,
+  greyed: Pick<SocialDate, "year" | "month" | "rule" | "day" | "nth" | "weekday">[],
+): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  let count = 0;
+  while (count < n) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const day = d.toISOString().slice(0, 10);
+    const weekday = d.getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && !greyed.some((x) => dateMatches(x, day))) count++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export function datesOn(days: string[], dates: SocialDate[]): Map<string, SocialDate[]> {
   const out = new Map<string, SocialDate[]>();
   for (const d of days) {
