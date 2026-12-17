@@ -27,9 +27,13 @@ import {
   isApprovalField,
   isCopyField,
   isSystemField,
+  matchesSearch,
+  type PlannerPost,
+  searchWords,
   COPY_FIELD,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
+import { POST_COLUMNS, toPost } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Social Media Planner (owner, Dec 16): the Marketing team adds, edits, moves
@@ -892,4 +896,55 @@ export async function moveEvent(id: string, date: string): Promise<Result> {
   }
   refresh();
   return { ok: true };
+}
+
+// Search across every post, ideas included (owner, Dec 17): the calendar
+// filters what's loaded; this finds matches in other months. The first word
+// narrows the read (title, any field answer or the Request ID); every word must
+// then match the same text the calendar searches.
+export async function searchPosts(q: string): Promise<PlannerPost[]> {
+  await requireStaff();
+  const words = searchWords(q.slice(0, 100));
+  if (!words.length) return [];
+  // Characters with a meaning in the filter syntax are dropped from the read.
+  // Words only found in the status or the date (e.g. "planned", "dec", "17")
+  // don't narrow the read; the longest other word does (or none: read all).
+  const loose =
+    /^(idea|placeholder|planned|scheduled|published|cancelled|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)/;
+  const first = words
+    .map((w) => w.replace(/[,()*%\\:."']/g, ""))
+    .filter((w) => w.length > 1 && !loose.test(w) && !/^\d{1,2}(\/\d{1,2})?$/.test(w))
+    .reduce((a, b) => (b.length > a.length ? b : a), "");
+  const supabase = await createClient();
+  const [fields, { data: requests }] = await Promise.all([
+    activeFields(supabase),
+    first
+      ? supabase.from("requests").select("id").ilike("request_code", `%${first}%`).limit(50)
+      : Promise.resolve({ data: [] as { id: string }[] }),
+  ]);
+  let query = supabase.from("social_posts").select(POST_COLUMNS).limit(300);
+  if (first) {
+    const ors = [`title.ilike.%${first}%`, ...fields.map((f) => `fields->>${f.key}.ilike.%${first}%`)];
+    if (requests?.length) ors.push(`design_request_id.in.(${requests.map((r) => r.id).join(",")})`);
+    query = query.or(ors.join(","));
+  }
+  const { data, error } = await query;
+  if (error) {
+    console.error("searchPosts failed", error);
+    return [];
+  }
+  const found = (data ?? []).map(toPost).filter((p) => matchesSearch(p, words));
+  // Upcoming first, then past (latest first), then ideas.
+  const today = new Date().toISOString().slice(0, 10);
+  const rank = (p: PlannerPost) => (!p.publish_date ? 2 : p.publish_date >= today ? 0 : 1);
+  return found
+    .sort((a, b) => {
+      const r = rank(a) - rank(b);
+      if (r) return r;
+      if (!a.publish_date || !b.publish_date) return 0;
+      return rank(a) === 0
+        ? a.publish_date.localeCompare(b.publish_date)
+        : b.publish_date.localeCompare(a.publish_date);
+    })
+    .slice(0, 30);
 }
