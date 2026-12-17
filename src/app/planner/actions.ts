@@ -31,8 +31,14 @@ import {
   type PlannerPost,
   searchWords,
   COPY_FIELD,
+  FIXED_SOCMED_OPTIONS,
+  isSocmedField,
+  SOCMED_DONE,
+  SOCMED_FIELD,
+  startingStages,
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
+import { PLANNER_TOPICS, type PlannerTopic } from "@/lib/planner-notifications";
 import { POST_COLUMNS, toPost } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -166,11 +172,8 @@ export async function savePost(input: PostInput): Promise<Result> {
   }
   // A new post starts at "Not started" (or the first stage) for Artwork Copy
   // Status (owner, Dec 17).
-  if (!p.id && values[COPY_FIELD] === undefined) {
-    const copy = fields.find((f) => f.key === COPY_FIELD);
-    const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
-    if (start) values[COPY_FIELD] = start;
-  }
+  // SocMed Copy Status too (owner, Dec 17).
+  if (!p.id) for (const [k, v] of Object.entries(startingStages(fields))) if (values[k] === undefined) values[k] = v;
   // Connected fields: an answer must sit under the parent's answer.
   for (const field of fields.filter((f) => f.depends_on)) {
     const v = values[field.key];
@@ -217,6 +220,17 @@ export async function savePost(input: PostInput): Promise<Result> {
       ok: false,
       error: `${missing.short} must be Approved, Go without approval or Not applicable before the post can be Scheduled or Published.`,
       field: missing.key,
+    };
+  // SocMed copy approved too (owner, Dec 17).
+  if (
+    (p.status === "scheduled" || p.status === "published") &&
+    p.status !== oldStatus &&
+    values[SOCMED_FIELD] !== SOCMED_DONE
+  )
+    return {
+      ok: false,
+      error: "SocMed Copy Status must be Approved before the post can be Scheduled or Published.",
+      field: SOCMED_FIELD,
     };
 
   const row = {
@@ -361,22 +375,33 @@ export async function setApproval(id: string, kind: ApprovalKind, value: string 
   return { ok: true };
 }
 
-// Artwork Copy Status, saved from the post details (owner, Dec 17): an option
-// of the field, or null to clear it.
-export async function setCopyStatus(id: string, value: string | null): Promise<Result> {
+// Artwork Copy Status or SocMed Copy Status (owner, Dec 17), saved from the
+// post details: an option of the field, or null to clear it.
+export async function setCopyStatus(
+  id: string,
+  value: string | null,
+  key: typeof COPY_FIELD | typeof SOCMED_FIELD = COPY_FIELD,
+): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Post not found." };
+  if (!z.uuid().safeParse(id).success || (key !== COPY_FIELD && key !== SOCMED_FIELD))
+    return { ok: false, error: "Post not found." };
   const supabase = await createClient();
   const [{ data: post }, { data: field }] = await Promise.all([
-    supabase.from("social_posts").select("fields").eq("id", id).maybeSingle(),
-    supabase.from("social_fields").select("options").eq("key", COPY_FIELD).maybeSingle(),
+    supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle(),
+    supabase.from("social_fields").select("options").eq("key", key).maybeSingle(),
   ]);
   if (!post) return { ok: false, error: "This post no longer exists. Please refresh the page." };
   if (value !== null && !((field?.options ?? []) as string[]).includes(value))
     return { ok: false, error: "That option is no longer available. Please refresh the page." };
+  // Like the approvals: a Scheduled / Published post keeps its approved copy.
+  if (key === SOCMED_FIELD && value !== SOCMED_DONE && (post.status === "scheduled" || post.status === "published"))
+    return {
+      ok: false,
+      error: `This post is already ${post.status === "published" ? "Published" : "Scheduled"}. Set it back to Planned first to change SocMed Copy Status.`,
+    };
   const fields = { ...((post.fields ?? {}) as Record<string, FieldValue>) };
-  if (value === null) delete fields[COPY_FIELD];
-  else fields[COPY_FIELD] = value;
+  if (value === null) delete fields[key];
+  else fields[key] = value;
   const { error } = await supabase.from("social_posts").update({ fields }).eq("id", id);
   if (error) return { ok: false, error: "We couldn't save that. Please try again." };
   refresh();
@@ -570,6 +595,12 @@ export async function saveField(input: FieldInput): Promise<Result> {
     }
     // Artwork Copy Status (owner, Dec 17): a visible dropdown; options editable.
     if (current && isCopyField(current.key)) locked = { label, field_type: "select", active: true };
+    // SocMed Copy Status (owner, Dec 17): "Not started" and "Approved" stay.
+    if (current && isSocmedField(current.key)) {
+      if (FIXED_SOCMED_OPTIONS.some((o) => !options.includes(o) || f.renames[o]))
+        return { ok: false, error: '"Not started" and "Approved" can\'t be removed or renamed.' };
+      locked = { label, field_type: "select", active: true };
+    }
   }
   const row = {
     label: locked?.label ?? label,
@@ -812,9 +843,9 @@ export async function deleteCategory(id: string): Promise<Result> {
 }
 
 // Settings: who gets which reminder emails (owner, Dec 16). Topics can grow.
-export async function setSubscription(userId: string, topic: "planner_reminders", on: boolean): Promise<Result> {
+export async function setSubscription(userId: string, topic: PlannerTopic, on: boolean): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(userId).success || topic !== "planner_reminders")
+  if (!z.uuid().safeParse(userId).success || !PLANNER_TOPICS.some((t) => t.topic === topic))
     return { ok: false, error: "We couldn't save that." };
   const supabase = await createClient();
   const { error } = on

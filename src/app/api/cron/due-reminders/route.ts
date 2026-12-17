@@ -7,6 +7,7 @@ import {
   sendPlannerReminders,
   sendReviewFollowUps,
   sendRushApprovalReminders,
+  sendSocmedCopyReminders,
   sendUnassignedReminders,
 } from "@/lib/email/notifications";
 
@@ -15,7 +16,7 @@ import {
 // On hold reminder (Nov 24), plus (Dec 14) the RUSH approval reminder to
 // Marketing Leads and the proposed-dates follow-up to requesters, and
 // (Release 3) the review follow-ups and automatic completion, and the Social
-// Media Planner reminder (Dec 16). Vercel
+// Media Planner reminder (Dec 16) and SocMed copy reminder (Dec 17). Vercel
 // sends "Authorization: Bearer <CRON_SECRET>", so nobody else can trigger it.
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const appUrl = await getAppUrl();
-  const [due, unassigned, onHold, rush, dates, review, planner] = await Promise.all([
+  const [due, unassigned, onHold, rush, dates, review, planner, socmed] = await Promise.all([
     sendDueReminders(appUrl),
     sendUnassignedReminders(appUrl),
     sendOnHoldReminders(appUrl),
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
     sendDatesFollowUps(appUrl),
     sendReviewFollowUps(appUrl),
     sendPlannerReminders(appUrl),
+    sendSocmedCopyReminders(appUrl),
   ]);
-  return NextResponse.json({ ok: true, sent: due, unassigned, onHold, rush, dates, review, planner });
+  return NextResponse.json({ ok: true, sent: due, unassigned, onHold, rush, dates, review, planner, socmed });
 }
