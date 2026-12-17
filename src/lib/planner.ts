@@ -125,6 +125,14 @@ export function optionsFor(field: PlannerField, parentValue: FieldValue | undefi
 export type DateCategory = { id: string; name: string; color: string };
 
 export type EventType = "live" | "online" | "hybrid";
+export type EventAudience = "internal" | "external";
+export const AUDIENCE_LABELS: Record<EventAudience, string> = { internal: "Internal", external: "External" };
+// Tag colours on the calendar (owner, Dec 17).
+export const AUDIENCE_STYLES: Record<EventAudience, string> = {
+  internal: "bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200",
+  external: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
+};
+
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   live: "Live event",
   online: "Online event",
@@ -148,6 +156,8 @@ export type SocialDate = {
   location: string | null;
   // An event whose date isn't final yet (owner, Dec 17).
   tentative: boolean;
+  // Internal or External event (owner, Dec 17); null for holidays and older events.
+  audience: EventAudience | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
