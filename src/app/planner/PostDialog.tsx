@@ -3,6 +3,7 @@
 import { format, parseISO } from "date-fns";
 import {
   CheckIcon,
+  ChevronDownIcon,
   ExternalLinkIcon,
   FilePlus2Icon,
   HistoryIcon,
@@ -29,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -253,7 +255,14 @@ export function PostDialog({
   );
   const [links, setLinks] = useState<string[]>(post?.published_links.length ? post.published_links : [""]);
   const [platformLinks, setPlatformLinks] = useState<Record<string, string>>(post?.platform_links ?? {});
-  const [values, setValues] = useState<Record<string, FieldValue>>(post?.fields ?? {});
+  // A new post starts at "Not started" (or the first stage) for Artwork Copy
+  // Status (owner, Dec 17).
+  const [values, setValues] = useState<Record<string, FieldValue>>(() => {
+    if (post) return post.fields;
+    const copy = fields.find((f) => f.key === COPY_FIELD);
+    const start = copy?.options.includes("Not started") ? "Not started" : copy?.options[0];
+    return start ? { [COPY_FIELD]: start } : {};
+  });
   // Approvals (owner, Dec 17): two fields; their notes are kept here.
   const [approvalNote, setApprovalNote] = useState<Record<ApprovalKind, string>>({
     bu: post?.bu_approval_note ?? "",
@@ -848,9 +857,11 @@ export function PostDialog({
                   <div className="space-y-2">
                     <Label>{copyField.label}</Label>
                     {copyField.help_text && <p className="text-xs text-muted-foreground">{copyField.help_text}</p>}
-                    <OptionChips
+                    <OptionSelect
+                      label={copyField.label}
                       options={copyField.options}
                       highlight={copyField.design_options}
+                      highlightNote="Design requests can be filed at this stage"
                       value={typeof values[COPY_FIELD] === "string" ? (values[COPY_FIELD] as string) : null}
                       onPick={(v) =>
                         v === null
@@ -1838,50 +1849,94 @@ function ApprovalRow({
   );
 }
 
-// Chips for a dropdown field (owner, Dec 17): click the picked one again to
-// clear it. Options in `highlight` (e.g. stages that allow a design request)
-// show a small green dot.
-function OptionChips({
+// A compact dropdown for a field (owner, Dec 17: chips looked cluttered).
+// Options in `highlight` (stages that allow a design request) keep a green dot,
+// in the list and on the button; "Clear" empties it.
+function OptionSelect({
   options,
   highlight = [],
+  highlightNote,
   value,
   onPick,
   disabled,
+  label,
 }: {
   options: string[];
   highlight?: string[];
+  highlightNote?: string;
   value: string | null;
   onPick: (v: string | null) => void;
   disabled?: boolean;
+  label: string;
 }) {
+  const [open, setOpen] = useState(false);
   const list = value && !options.includes(value) ? [...options, value] : options;
+  const dot = (v: string) =>
+    highlight.includes(v) ? (
+      <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-label="Design requests allowed" />
+    ) : (
+      <span className="size-2 shrink-0" aria-hidden />
+    );
   return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup">
-      {list.map((v) => (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <button
-          key={v}
           type="button"
-          role="radio"
-          aria-checked={value === v}
-          title={
-            value === v
-              ? "Click again to clear"
-              : highlight.includes(v)
-                ? "Design requests can be filed at this stage"
-                : undefined
-          }
           disabled={disabled}
-          onClick={() => onPick(value === v ? null : v)}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50",
-            value === v ? "border-brand bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-muted",
-          )}
+          aria-label={label}
+          className="inline-flex h-9 w-full max-w-xs min-w-0 items-center gap-2 rounded-md border bg-transparent px-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {highlight.includes(v) && <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />}
-          {v}
+          {value ? dot(value) : null}
+          <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>
+            {value ?? "Not set yet"}
+          </span>
+          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
         </button>
-      ))}
-    </div>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        <div role="listbox" aria-label={label}>
+          {list.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="option"
+              aria-selected={value === v}
+              onClick={() => {
+                setOpen(false);
+                if (v !== value) onPick(v);
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
+                value === v && "bg-brand-soft font-medium text-brand",
+              )}
+            >
+              {dot(v)}
+              <span className="flex-1">{v}</span>
+              {value === v && <CheckIcon className="size-4" />}
+            </button>
+          ))}
+          {value && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onPick(null);
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded border-t px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+            >
+              <span className="size-2 shrink-0" aria-hidden />
+              Clear
+            </button>
+          )}
+          {highlightNote && (
+            <p className="flex items-center gap-2 border-t px-2 pt-2 pb-1 text-xs text-muted-foreground">
+              <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+              {highlightNote}
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -1901,10 +1956,11 @@ function CopyStatusRow({
   const [pending, startTransition] = useTransition();
   return (
     <div className="space-y-1.5">
-      {!value && <p className="text-xs text-muted-foreground">Not set yet.</p>}
-      <OptionChips
+      <OptionSelect
+        label={field.label}
         options={field.options}
         highlight={field.design_options}
+        highlightNote="Design requests can be filed at this stage"
         value={value}
         disabled={pending}
         onPick={(v) => {
@@ -1919,12 +1975,6 @@ function CopyStatusRow({
           });
         }}
       />
-      {field.design_options.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          <span className="mr-1 inline-block size-1.5 rounded-full bg-emerald-500 align-middle" aria-hidden />
-          Design requests can be filed at {field.design_options.join(" or ")}.
-        </p>
-      )}
     </div>
   );
 }
