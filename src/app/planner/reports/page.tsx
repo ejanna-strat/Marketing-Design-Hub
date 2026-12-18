@@ -2,11 +2,18 @@ import Link from "next/link";
 import { BarList, type BarDatum } from "@/components/charts/BarList";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { todayInManila } from "@/lib/dates";
-import { COLOR_FIELD, type FieldValue, timeText } from "@/lib/planner";
+import { foldShares } from "@/components/charts/palette";
+import { COLOR_FIELD, type FieldValue, isOther, NOT_APPLICABLE, timeText } from "@/lib/planner";
 import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { DaysSection } from "./DaysSection";
+import { NOT_ANSWERED, ShareCard, type Slice } from "./ShareCard";
 import { cn } from "@/lib/utils";
+
+// The single-answer questions shown as pies (owner, Dec 18), in this order.
+// Their names come from Planner Settings, so renames show here too.
+const PIE_FIELDS = [COLOR_FIELD, "industry", "content_type", "asset_type"];
+const MUTED = "#d1d5db";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -14,27 +21,31 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 // year or one month (by date to publish): how many are published, planned or
 // placeholders; shares by campaign, asset type, content promoted and
 // platform; and the usual posting time, overall and per campaign.
+// Easier to read (owner, Dec 18): Key points in plain words on top, the
+// single-answer questions (campaign, industry, content, artwork type) as pies
+// with a takeaway each, and a switch to count only what was published.
 export default async function PlannerReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string; month?: string }>;
+  searchParams: Promise<{ year?: string; month?: string; show?: string }>;
 }) {
   const sp = await searchParams;
   const thisYear = Number(todayInManila().slice(0, 4));
   const year = /^\d{4}$/.test(sp.year ?? "") ? Number(sp.year) : thisYear;
   const month = /^(0?[1-9]|1[0-2])$/.test(sp.month ?? "") ? Number(sp.month) : null;
   const from = `${year}-${String(month ?? 1).padStart(2, "0")}-01`;
+  const publishedOnly = sp.show === "published";
   const to = month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : `${year}-12-31`;
 
   const supabase = await createClient();
-  const [{ data, error }, { count: ideas }, { data: field }, dates] = await Promise.all([
+  const [{ data, error }, { count: ideas }, { data: pieFields }, dates] = await Promise.all([
     supabase
       .from("social_posts")
       .select("status, publish_date, publish_time, fields, design_request_id")
       .gte("publish_date", from)
       .lte("publish_date", to),
     supabase.from("social_posts").select("id", { count: "exact", head: true }).eq("status", "idea"),
-    supabase.from("social_fields").select("option_colors").eq("key", COLOR_FIELD).maybeSingle(),
+    supabase.from("social_fields").select("key, label, option_colors").in("key", PIE_FIELDS),
     loadDates(supabase),
   ]);
   if (error) throw new Error(error.message);
@@ -45,7 +56,46 @@ export default async function PlannerReportsPage({
   const posts = loaded.filter((p) => p.status !== "cancelled");
   const total = posts.length;
   const count = (s: string) => posts.filter((p) => p.status === s).length;
-  const colors = (field?.option_colors ?? {}) as Record<string, string>;
+  const colors = (pieFields?.find((f) => f.key === COLOR_FIELD)?.option_colors ?? {}) as Record<string, string>;
+  // What the share charts count: everything on the calendar, or only what
+  // went out (Published).
+  const counted = publishedOnly ? posts.filter((p) => p.status === "published") : posts;
+
+  // One pie per question: answers largest first (past 7, "All others"), then
+  // Not applicable and Not answered in grey. Typed-in "Other: …" answers are
+  // grouped. Campaign slices keep their calendar colours when every one has one.
+  const pie = (key: string): Slice[] => {
+    const m = new Map<string, number>();
+    let na = 0;
+    let none = 0;
+    for (const p of counted) {
+      const v = p.fields[key];
+      const list = (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
+      if (list.length === 0) none++;
+      for (const x of list) {
+        if (x === NOT_APPLICABLE) na++;
+        else {
+          const label = isOther(x) ? "Other (typed in)" : x;
+          m.set(label, (m.get(label) ?? 0) + 1);
+        }
+      }
+    }
+    const folded = foldShares(
+      [...m.entries()].map(([label, value]) => ({ label, value })),
+      undefined,
+      "All others",
+    );
+    const own = key === COLOR_FIELD && folded.every((d) => colors[d.label]);
+    return [
+      ...folded.map((d) => ({ ...d, color: own ? colors[d.label] : d.color })),
+      ...(na ? [{ label: "Not applicable", value: na, color: MUTED, muted: true }] : []),
+      ...(none ? [{ label: NOT_ANSWERED, value: none, color: MUTED, muted: true }] : []),
+    ];
+  };
+  const pies = PIE_FIELDS.flatMap((key) => {
+    const f = pieFields?.find((x) => x.key === key);
+    return f ? [{ key, label: f.label, slices: pie(key) }] : [];
+  });
 
   const shares = (key: string): BarDatum[] => {
     const m = new Map<string, number>();
@@ -87,13 +137,40 @@ export default async function PlannerReportsPage({
       label,
       total: list.length,
       published: list.filter((p) => p.status === "published").length,
+      scheduled: list.filter((p) => p.status === "scheduled").length,
       planned: list.filter((p) => p.status === "planned").length,
       placeholder: list.filter((p) => p.status === "placeholder").length,
     };
   });
 
   const period = month ? `${MONTHS[month - 1]} ${year}` : String(year);
-  const link = (y: number, m: number | null) => `/planner/reports?year=${y}${m ? `&month=${m}` : ""}`;
+  const link = (y: number, m: number | null, show = publishedOnly) =>
+    `/planner/reports?year=${y}${m ? `&month=${m}` : ""}${show ? "&show=published" : ""}`;
+  const share = (v: number, of: number) => (of ? `${Math.round((v / of) * 100)}%` : "0%");
+
+  // Key points: one short sentence per finding, in plain words.
+  const platformTop = shares("platforms").filter((d) => d.label !== "Not set" && d.label !== NOT_APPLICABLE)[0];
+  const points: string[] = [];
+  const published = count("published");
+  if (total === 0) points.push(`No entries are on the calendar for ${period} yet.`);
+  else {
+    const left = total - published;
+    points.push(
+      `${total} ${total === 1 ? "entry is" : "entries are"} on the calendar for ${period}. ` +
+        `${published} ${published === 1 ? "is" : "are"} published (${share(published, total)})` +
+        (left ? `, ${left} still to go.` : "."),
+    );
+    for (const p of pies) {
+      const top = p.slices.find((x) => !x.muted);
+      if (top)
+        points.push(
+          `${p.label}: mostly ${top.label} (${top.value} of ${counted.length}${publishedOnly ? " published" : ""}, ${share(top.value, counted.length)}).`,
+        );
+    }
+    if (platformTop)
+      points.push(`Most used platform: ${platformTop.label} (on ${platformTop.value} of ${total} entries).`);
+    if (overall) points.push(`Usual posting time: ${overall.time}.`);
+  }
   const pill = (on: boolean) =>
     cn(
       "rounded-md px-2.5 py-1 text-sm",
@@ -122,10 +199,11 @@ export default async function PlannerReportsPage({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {[
           ["On the calendar", total, "bg-muted/60"],
           ["Published", count("published"), "bg-emerald-50 dark:bg-emerald-500/10"],
+          ["Scheduled", count("scheduled"), "bg-sky-50 dark:bg-sky-500/10"],
           ["Planned", count("planned"), "bg-brand-soft"],
           ["Placeholders", count("placeholder"), "bg-slate-100 dark:bg-slate-800/60"],
           ["Cancelled", cancelled, "bg-slate-50 opacity-80 dark:bg-slate-800/40"],
@@ -149,108 +227,122 @@ export default async function PlannerReportsPage({
         ))}
       </div>
       <p className="text-sm text-muted-foreground">
-        By date to publish, {period}. Ideas not yet on the calendar: {ideas ?? 0}.
+        Counted by the entry&apos;s date to publish, {period}. Cancelled entries are left out of everything else. Ideas
+        not yet on the calendar: {ideas ?? 0}.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Campaign share</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-3 text-xs">
-              {Object.entries(colors).map(([name, c]) => (
-                <span key={name} className="inline-flex items-center gap-1">
-                  <span className="size-2.5 rounded-full" style={{ backgroundColor: c }} />
-                  {name}
-                </span>
-              ))}
-            </div>
-            <BarList data={shares(COLOR_FIELD)} unit="entries" total={total} emptyText="No entries in this period." />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Artwork type share</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <BarList data={shares("asset_type")} unit="entries" total={total} emptyText="No entries in this period." />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Type of content promoted</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              data={shares("content_type")}
-              unit="entries"
-              total={total}
-              emptyText="No entries in this period."
+      <Card>
+        <CardHeader>
+          <CardTitle>Key points</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            {points.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">What we&apos;re releasing</h2>
+            <p className="text-sm text-muted-foreground">
+              Each chart shows how the {counted.length} {publishedOnly ? "published " : ""}
+              {counted.length === 1 ? "entry" : "entries"} split by one question. Hover a slice for its number.
+            </p>
+          </div>
+          <div className="flex rounded-lg bg-muted p-1 text-sm">
+            <Link href={link(year, month, false)} className={pill(!publishedOnly)}>
+              Everything on the calendar
+            </Link>
+            <Link href={link(year, month, true)} className={pill(publishedOnly)}>
+              Published only
+            </Link>
+          </div>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {pies.map((p) => (
+            <ShareCard
+              key={p.key}
+              title={p.label}
+              description={`Share of the ${counted.length} ${publishedOnly ? "published " : ""}entries in ${period}.`}
+              slices={p.slices}
+              total={counted.length}
             />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Platforms</CardTitle>
-            <CardDescription>An entry on two platforms counts for each.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarList data={shares("platforms")} unit="entries" total={total} emptyText="No entries in this period." />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Usual posting time</CardTitle>
-            <CardDescription>
-              {overall
-                ? `Most used: ${overall.time} (${overall.times} of ${timed.length} entries with a time).`
-                : "No release times yet."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarList data={hours} unit="entries" total={timed.length} emptyText="No release times yet." />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Usual time per campaign</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {perCampaign.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No release times yet.</p>
-            ) : (
-              <table className="zebra w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">Campaign</th>
-                    <th className="px-3 py-2 font-medium">Most used time</th>
-                    <th className="px-3 py-2 text-right font-medium">Entries with a time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {perCampaign.map((c) => (
-                    <tr key={c.campaign} className="border-b last:border-0">
-                      <td className="px-3 py-2">
-                        <span className="inline-flex items-center gap-1.5">
-                          {colors[c.campaign] && (
-                            <span className="size-2.5 rounded-full" style={{ backgroundColor: colors[c.campaign] }} />
-                          )}
-                          {c.campaign}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2">
-                        {c.time} <span className="text-muted-foreground">({c.times}×)</span>
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{c.posts}</td>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold">Where and when</h2>
+          <p className="text-sm text-muted-foreground">Platforms and posting times for everything on the calendar.</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Platforms</CardTitle>
+              <CardDescription>An entry on two platforms counts for each.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <BarList data={shares("platforms")} unit="entries" total={total} emptyText="No entries in this period." />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Usual posting time</CardTitle>
+              <CardDescription>
+                {overall
+                  ? `Most used: ${overall.time} (${overall.times} of ${timed.length} entries with a time).`
+                  : "No release times yet."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <BarList data={hours} unit="entries" total={timed.length} emptyText="No release times yet." />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Usual time per campaign</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {perCampaign.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">No release times yet.</p>
+              ) : (
+                <table className="zebra w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="px-3 py-2 font-medium">Campaign</th>
+                      <th className="px-3 py-2 font-medium">Most used time</th>
+                      <th className="px-3 py-2 text-right font-medium">Entries with a time</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                  </thead>
+                  <tbody>
+                    {perCampaign.map((c) => (
+                      <tr key={c.campaign} className="border-b last:border-0">
+                        <td className="px-3 py-2">
+                          <span className="inline-flex items-center gap-1.5">
+                            {colors[c.campaign] && (
+                              <span className="size-2.5 rounded-full" style={{ backgroundColor: colors[c.campaign] }} />
+                            )}
+                            {c.campaign}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          {c.time} <span className="text-muted-foreground">({c.times}×)</span>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{c.posts}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </section>
 
       {month === null && (
         <Card>
@@ -264,6 +356,7 @@ export default async function PlannerReportsPage({
                   <th className="px-3 py-2 text-left font-medium">Month</th>
                   <th className="px-3 py-2 font-medium">On the calendar</th>
                   <th className="px-3 py-2 font-medium">Published</th>
+                  <th className="px-3 py-2 font-medium">Scheduled</th>
                   <th className="px-3 py-2 font-medium">Planned</th>
                   <th className="px-3 py-2 font-medium">Placeholders</th>
                 </tr>
@@ -278,6 +371,7 @@ export default async function PlannerReportsPage({
                     </td>
                     <td className="px-3 py-2">{m.total}</td>
                     <td className="px-3 py-2">{m.published}</td>
+                    <td className="px-3 py-2">{m.scheduled}</td>
                     <td className="px-3 py-2">{m.planned}</td>
                     <td className="px-3 py-2">{m.placeholder}</td>
                   </tr>
