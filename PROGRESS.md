@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 18, 2026 · version 0.112.9_
+_Last updated: Dec 18, 2026 · version 0.113.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 18, 2026 · version 0.112.9_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.113.0 (owner, Dec 18; planner; staging): feat: easier Marketing Planner Reports. Key points in plain words on top; Campaign, Industry, Type of Content Promoted and Artwork Type as pie charts with a "Most entries" line and a count / share table (Not applicable and Not answered in grey); an "Everything on the calendar / Published only" switch for those charts; a Scheduled tile and month column; Platforms and posting times grouped under "Where and when". No migrations.
 - v0.112.9 (owner, Dec 18; planner; staging → **live** via PR #36): fix: the pinned Save bar sits flush with the bottom of the box (it stopped above the box's inner padding, so fields showed underneath).
 - v0.112.8 (owner, Dec 18; planner; staging → **live** via PR #36): the entry form's Delete / Cancel / Save bar stays pinned at the bottom of the box while scrolling (also in the event / holiday form); Ctrl+S (⌘S on Mac) saves an entry while editing.
 - v0.112.7 (owner, Dec 17; planner; staging → **live** via PR #35): the "Entries that still need something" email now covers the next 3 working days and the Reminders panel's "Needs attention" the next 5 working days (weekends and greyed-out holidays not counted); the calendar loads upcoming entries at least 3 weeks ahead for it.

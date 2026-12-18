@@ -6,12 +6,18 @@ const OTHER_COLOR = "#9ca3af";
 export type Share = { label: string; value: number };
 
 // Largest first; beyond `max - 1` categories, the rest become "Other".
-export function foldShares(data: Share[], max = CATEGORY_COLORS.length): (Share & { color: string })[] {
+// otherLabel: the folded slice's name (the planner report uses "All others",
+// because "Other" is also an answer there).
+export function foldShares(
+  data: Share[],
+  max = CATEGORY_COLORS.length,
+  otherLabel = "Other",
+): (Share & { color: string })[] {
   const sorted = [...data].filter((d) => d.value > 0).sort((a, b) => b.value - a.value);
   const kept = sorted.length > max ? sorted.slice(0, max - 1) : sorted;
   const rest = sorted.slice(kept.length).reduce((n, d) => n + d.value, 0);
   return [
     ...kept.map((d, i) => ({ ...d, color: CATEGORY_COLORS[i] })),
-    ...(rest ? [{ label: "Other", value: rest, color: OTHER_COLOR }] : []),
+    ...(rest ? [{ label: otherLabel, value: rest, color: OTHER_COLOR }] : []),
   ];
 }
