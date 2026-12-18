@@ -487,6 +487,12 @@ export function PostDialog({
           if (editMode) setLeaving(true);
           else onClose();
         }}
+        // Ctrl+S / ⌘S saves while editing (owner, Dec 18).
+        onKeyDown={(e) => {
+          if (!editMode || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "s") return;
+          e.preventDefault();
+          if (!pending && title.trim() && dirty) save();
+        }}
       >
         {!editMode && !frozen && (
           <Button
@@ -1209,7 +1215,9 @@ export function PostDialog({
             )}
           </DialogFooter>
         ) : (
-          <DialogFooter className="gap-2 sm:justify-between">
+          // Pinned to the bottom of the box (owner, Dec 18), so Save is always in
+          // reach without scrolling down.
+          <DialogFooter className="sticky -bottom-4 z-10 gap-2 bg-muted sm:justify-between">
             {post ? (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
