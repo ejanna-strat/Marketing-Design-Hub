@@ -1,8 +1,10 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 // href: optional page the row opens (e.g. that status's list).
 // muted: a grey bar (e.g. Returned and Cancelled, owner Oct 24).
-export type BarDatum = { label: string; value: number; href?: string; muted?: boolean };
+// icon: shown before the name (e.g. platform badges on planner reports, owner Dec 18).
+export type BarDatum = { label: string; value: number; href?: string; muted?: boolean; icon?: ReactNode };
 
 // Horizontal bars in one hue (magnitude). Full category names wrap instead of
 // being shortened (owner, Oct 21); the value (and share) sits at the bar end.
@@ -36,7 +38,10 @@ export function BarList({
               {d.label}
             </Link>
           ) : (
-            <span className="text-right text-xs leading-snug text-muted-foreground">{d.label}</span>
+            <span className="flex items-center justify-end gap-1.5 text-right text-xs leading-snug text-muted-foreground">
+              {d.icon}
+              {d.label}
+            </span>
           )}
           {d.href ? (
             // The bar opens the same list as its name (owner, Nov 20); the
