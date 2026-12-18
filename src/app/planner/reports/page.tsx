@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 // The single-answer questions shown as pies (owner, Dec 18), in this order.
 // Their names come from Planner Settings, so renames show here too.
 // Service (owner, Dec 18) takes several answers per entry: see ShareCard multi.
-const PIE_FIELDS = [COLOR_FIELD, "industry", "service", "content_type", "asset_type"];
+const PIE_FIELDS = [COLOR_FIELD, "service", "industry", "content_type", "asset_type"];
 const MUTED = "#d1d5db";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
