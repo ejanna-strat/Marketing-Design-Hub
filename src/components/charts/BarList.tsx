@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 
 // href: optional page the row opens (e.g. that status's list).
 // muted: a grey bar (e.g. Returned and Cancelled, owner Oct 24).
-// icon: shown before the name (e.g. platform badges on planner reports, owner Dec 18).
+// icon: shown after the name, next to the bar, so the icons form one straight
+// column (e.g. platform badges on planner reports, owner Dec 18). When any row
+// has one, rows without keep an empty slot of the same size.
 export type BarDatum = { label: string; value: number; href?: string; muted?: boolean; icon?: ReactNode };
 
 // Horizontal bars in one hue (magnitude). Full category names wrap instead of
@@ -24,6 +26,7 @@ export function BarList({
     return <p className="py-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
   }
   const max = Math.max(...data.map((d) => d.value));
+  const icons = data.some((d) => d.icon);
   const pct = (v: number) => (total ? ` (${Math.round((v / total) * 100)}%)` : "");
   return (
     <ul className="space-y-2.5">
@@ -39,8 +42,8 @@ export function BarList({
             </Link>
           ) : (
             <span className="flex items-center justify-end gap-1.5 text-right text-xs leading-snug text-muted-foreground">
-              {d.icon}
-              {d.label}
+              <span>{d.label}</span>
+              {icons && <span className="flex w-5 shrink-0 justify-center">{d.icon}</span>}
             </span>
           )}
           {d.href ? (
