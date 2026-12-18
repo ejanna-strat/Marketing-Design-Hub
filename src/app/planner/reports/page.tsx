@@ -6,6 +6,7 @@ import { foldShares } from "@/components/charts/palette";
 import { COLOR_FIELD, type FieldValue, isOther, NOT_APPLICABLE, timeText } from "@/lib/planner";
 import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
+import { PlatformIcon } from "@/components/planner/PlatformIcon";
 import { DaysSection } from "./DaysSection";
 import { NOT_ANSWERED, ShareCard, type Slice } from "./ShareCard";
 import { cn } from "@/lib/utils";
@@ -295,7 +296,16 @@ export default async function PlannerReportsPage({
               <CardDescription>An entry on two platforms counts for each.</CardDescription>
             </CardHeader>
             <CardContent>
-              <BarList data={shares("platforms")} unit="entries" total={total} emptyText="No entries in this period." />
+              <BarList
+                data={shares("platforms").map((d) =>
+                  d.label === "Not set" || d.label === NOT_APPLICABLE
+                    ? d
+                    : { ...d, icon: <PlatformIcon name={d.label} size={18} /> },
+                )}
+                unit="entries"
+                total={total}
+                emptyText="No entries in this period."
+              />
             </CardContent>
           </Card>
           <Card>
