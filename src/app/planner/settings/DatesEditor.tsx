@@ -677,7 +677,7 @@ export function DateDialog({
             </Button>
           </DialogFooter>
         ) : (
-          <DialogFooter className="gap-2 sm:justify-between">
+          <DialogFooter className="sticky bottom-0 z-10 gap-2 bg-muted sm:justify-between">
             {date ? (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
