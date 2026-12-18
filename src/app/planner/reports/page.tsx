@@ -6,13 +6,15 @@ import { foldShares } from "@/components/charts/palette";
 import { COLOR_FIELD, type FieldValue, isOther, NOT_APPLICABLE, timeText } from "@/lib/planner";
 import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
+import { PlatformIcon } from "@/components/planner/PlatformIcon";
 import { DaysSection } from "./DaysSection";
 import { NOT_ANSWERED, ShareCard, type Slice } from "./ShareCard";
 import { cn } from "@/lib/utils";
 
 // The single-answer questions shown as pies (owner, Dec 18), in this order.
 // Their names come from Planner Settings, so renames show here too.
-const PIE_FIELDS = [COLOR_FIELD, "industry", "content_type", "asset_type"];
+// Service (owner, Dec 18) takes several answers per entry: see ShareCard multi.
+const PIE_FIELDS = [COLOR_FIELD, "service", "industry", "content_type", "asset_type"];
 const MUTED = "#d1d5db";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -32,7 +34,13 @@ export default async function PlannerReportsPage({
   const sp = await searchParams;
   const thisYear = Number(todayInManila().slice(0, 4));
   const year = /^\d{4}$/.test(sp.year ?? "") ? Number(sp.year) : thisYear;
-  const month = /^(0?[1-9]|1[0-2])$/.test(sp.month ?? "") ? Number(sp.month) : null;
+  // Opens on the current month (owner, Dec 18); Whole year is month=all.
+  const month =
+    sp.month === "all"
+      ? null
+      : /^(0?[1-9]|1[0-2])$/.test(sp.month ?? "")
+        ? Number(sp.month)
+        : Number(todayInManila().slice(5, 7));
   const from = `${year}-${String(month ?? 1).padStart(2, "0")}-01`;
   const publishedOnly = sp.show === "published";
   const to = month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : `${year}-12-31`;
@@ -45,7 +53,7 @@ export default async function PlannerReportsPage({
       .gte("publish_date", from)
       .lte("publish_date", to),
     supabase.from("social_posts").select("id", { count: "exact", head: true }).eq("status", "idea"),
-    supabase.from("social_fields").select("key, label, option_colors").in("key", PIE_FIELDS),
+    supabase.from("social_fields").select("key, label, field_type, option_colors").in("key", PIE_FIELDS),
     loadDates(supabase),
   ]);
   if (error) throw new Error(error.message);
@@ -94,7 +102,7 @@ export default async function PlannerReportsPage({
   };
   const pies = PIE_FIELDS.flatMap((key) => {
     const f = pieFields?.find((x) => x.key === key);
-    return f ? [{ key, label: f.label, slices: pie(key) }] : [];
+    return f ? [{ key, label: f.label, multi: f.field_type === "multi_select", slices: pie(key) }] : [];
   });
 
   const shares = (key: string): BarDatum[] => {
@@ -145,7 +153,7 @@ export default async function PlannerReportsPage({
 
   const period = month ? `${MONTHS[month - 1]} ${year}` : String(year);
   const link = (y: number, m: number | null, show = publishedOnly) =>
-    `/planner/reports?year=${y}${m ? `&month=${m}` : ""}${show ? "&show=published" : ""}`;
+    `/planner/reports?year=${y}&month=${m ?? "all"}${show ? "&show=published" : ""}`;
   const share = (v: number, of: number) => (of ? `${Math.round((v / of) * 100)}%` : "0%");
 
   // Key points: one short sentence per finding, in plain words.
@@ -164,7 +172,7 @@ export default async function PlannerReportsPage({
       const top = p.slices.find((x) => !x.muted);
       if (top)
         points.push(
-          `${p.label}: mostly ${top.label} (${top.value} of ${counted.length}${publishedOnly ? " published" : ""}, ${share(top.value, counted.length)}).`,
+          `${p.label}: mostly ${top.label} (${p.multi ? "on " : ""}${top.value} of ${counted.length}${publishedOnly ? " published" : ""} entries, ${share(top.value, counted.length)}).`,
         );
     }
     if (platformTop)
@@ -270,6 +278,7 @@ export default async function PlannerReportsPage({
               description={`Share of the ${counted.length} ${publishedOnly ? "published " : ""}entries in ${period}.`}
               slices={p.slices}
               total={counted.length}
+              multi={p.multi}
             />
           ))}
         </div>
@@ -287,7 +296,16 @@ export default async function PlannerReportsPage({
               <CardDescription>An entry on two platforms counts for each.</CardDescription>
             </CardHeader>
             <CardContent>
-              <BarList data={shares("platforms")} unit="entries" total={total} emptyText="No entries in this period." />
+              <BarList
+                data={shares("platforms").map((d) =>
+                  d.label === "Not set" || d.label === NOT_APPLICABLE
+                    ? d
+                    : { ...d, icon: <PlatformIcon name={d.label} size={18} /> },
+                )}
+                unit="entries"
+                total={total}
+                emptyText="No entries in this period."
+              />
             </CardContent>
           </Card>
           <Card>
