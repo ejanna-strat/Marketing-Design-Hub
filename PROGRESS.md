@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 18, 2026 · version 0.115.1_
+_Last updated: Dec 18, 2026 · version 0.115.2_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 18, 2026 · version 0.115.1_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.115.2 (owner, Dec 18; planner; staging): fix: Reports shows the Service pie before Industry (Key points follow). No migrations.
 - v0.115.1 (owner, Dec 18; planner; staging): fix: the Platforms chart's icons sit after the name, in one straight column next to the bars (rows without an icon keep the space). No migrations.
 - v0.115.0 (owner, Dec 18; planner; staging): feat: the Reports Platforms chart shows each platform's icon beside its name (`BarDatum.icon`). No migrations.
 - v0.114.0 (owner, Dec 18; planner; staging): feat: Reports adds a Service pie (an entry with several services counts for each; shares are of entries, so they can pass 100%) and opens on the current month (Whole year is `month=all`). No migrations.
