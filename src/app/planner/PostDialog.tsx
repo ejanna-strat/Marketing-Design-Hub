@@ -1235,7 +1235,7 @@ export function PostDialog({
         ) : (
           // Pinned to the bottom of the box (owner, Dec 18), so Save is always in
           // reach without scrolling down.
-          <DialogFooter className="sticky bottom-0 z-10 gap-2 bg-muted sm:justify-between">
+          <DialogFooter className="sticky -bottom-4 z-10 gap-2 bg-muted sm:justify-between">
             {post ? (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
