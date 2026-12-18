@@ -4,8 +4,18 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { Share } from "./palette";
 
 // Donut showing each category's share; the table beside it is the legend.
-export function ShareDonut({ data, unit = "requests" }: { data: (Share & { color: string })[]; unit?: string }) {
-  const total = data.reduce((n, d) => n + d.value, 0);
+// total: the number in the middle and the base of the hover %, when it isn't
+// the sum of the slices (a question with several answers per entry).
+export function ShareDonut({
+  data,
+  unit = "requests",
+  total: given,
+}: {
+  data: (Share & { color: string })[];
+  unit?: string;
+  total?: number;
+}) {
+  const total = given ?? data.reduce((n, d) => n + d.value, 0);
   return (
     <div className="relative mx-auto size-44 shrink-0" aria-hidden>
       {/* The total sits under the chart so the hover pop-up covers it, not the other way round. */}
@@ -32,7 +42,14 @@ export function ShareDonut({ data, unit = "requests" }: { data: (Share & { color
           </Pie>
           <Tooltip
             formatter={(v, name) => [`${v} ${unit} (${Math.round((Number(v) / total) * 100)}%)`, name]}
-            contentStyle={{ borderRadius: 8, borderColor: "var(--border)", backgroundColor: "var(--popover)", color: "var(--popover-foreground)", fontSize: 13, whiteSpace: "nowrap" }}
+            contentStyle={{
+              borderRadius: 8,
+              borderColor: "var(--border)",
+              backgroundColor: "var(--popover)",
+              color: "var(--popover-foreground)",
+              fontSize: 13,
+              whiteSpace: "nowrap",
+            }}
             wrapperStyle={{ zIndex: 10 }}
             allowEscapeViewBox={{ x: true, y: true }}
           />

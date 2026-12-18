@@ -8,16 +8,20 @@ const pct = (v: number, total: number) => (total ? `${Math.round((v / total) * 1
 // One "share" question as a pie (owner, Dec 18): a plain-language takeaway on
 // top, the donut, and the legend as a table with count and share. Muted slices
 // (Not applicable, Not answered) are listed last and left out of the takeaway.
+// multi: entries may pick several answers (Service), so each answer counts once
+// per entry and the shares can add up to more than 100%.
 export function ShareCard({
   title,
   description,
   slices,
   total,
+  multi = false,
 }: {
   title: string;
   description: string;
   slices: Slice[];
   total: number;
+  multi?: boolean;
 }) {
   const top = slices.find((s) => !s.muted);
   const unanswered = slices.find((s) => s.label === NOT_ANSWERED)?.value ?? 0;
@@ -34,11 +38,12 @@ export function ShareCard({
           <>
             {top && (
               <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm">
-                Most entries: <strong>{top.label}</strong> ({top.value} of {total}, {pct(top.value, total)})
+                {multi ? "Most picked" : "Most entries"}: <strong>{top.label}</strong> ({multi ? "on " : ""}
+                {top.value} of {total} entries, {pct(top.value, total)})
               </p>
             )}
             <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-              <ShareDonut data={slices} unit="entries" />
+              <ShareDonut data={slices} unit="entries" total={total} />
               <table className="zebra w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-muted-foreground">
@@ -63,6 +68,11 @@ export function ShareCard({
                 </tbody>
               </table>
             </div>
+            {multi && (
+              <p className="text-xs text-muted-foreground">
+                An entry with more than one answer counts once for each, so the shares can add up to more than 100%.
+              </p>
+            )}
             {unanswered > 0 && (
               <p className="text-xs text-muted-foreground">
                 {unanswered} {unanswered === 1 ? "entry has" : "entries have"} no answer yet. Fill them in for a truer
