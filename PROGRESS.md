@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 21, 2026 · version 0.116.0_
+_Last updated: Dec 21, 2026 · version 0.117.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 21, 2026 · version 0.116.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.117.0 (owner, Dec 21; Creative Hub; staging): feat: the RUSH check skips greyed-out holidays too (owner: no work is done on them). Migration 0085 (`is_holiday()`, `off_days()` security definer, dates only, so requesters' forms can check; `working_days_until()` skips them, so `is_rush_for()` follows). The form, its server check and the Tier picker get the dates through `loadTierData()` / `loadOffDayList()`. A planner entry's File Design Request deadline is the last working day before publishing. Tier wording says holidays don't count. Applied to staging.
 - v0.116.0 (owner, Dec 21; Creative Hub + planner; staging): feat: the planner's greyed-out holidays are days off for the whole hub. The daily reminder run sends nothing on them (Creative Hub and planner); the Final Delivery Deadline reminder goes out 3 working days before ("Due in 3 Working Days"); the new-request reminder's second check and the review follow-ups / auto-complete count working days without them; turnaround, waiting time and review time on the Dashboard, Analytics and the report download leave them out. The RUSH check and tier turnaround are unchanged. No migrations. Owner wants the reminder + analytics part on live ahead of the Creative Hub releases.
 - v0.115.2 (owner, Dec 18; planner; staging → **live** via PR #38): fix: Reports shows the Service pie before Industry (Key points follow). No migrations.
 - v0.115.1 (owner, Dec 18; planner; staging → **live** via PR #38): fix: the Platforms chart's icons sit after the name, in one straight column next to the bars (rows without an icon keep the space). No migrations.

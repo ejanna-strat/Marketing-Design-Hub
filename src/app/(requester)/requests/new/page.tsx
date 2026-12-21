@@ -1,4 +1,4 @@
-import { format, parseISO, subBusinessDays } from "date-fns";
+import { previousWorkingDay } from "@/lib/holidays";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { loadFixedFields, loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
@@ -45,7 +45,7 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
       t.name.toLowerCase().startsWith(dynamic ? "social media materials (dynamic)" : "social media materials (static)"),
     );
     const today = todayInManila();
-    const dayBefore = post.publish_date ? format(subBusinessDays(parseISO(post.publish_date), 1), "yyyy-MM-dd") : "";
+    const dayBefore = post.publish_date ? previousWorkingDay(post.publish_date, new Set(tierData.offDays)) : "";
     const overview = [
       `For the social media post "${post.title}"${post.publish_date ? ` going out on ${post.publish_date}` : ""}.`,
       fields.campaign ? `Campaign: ${String(fields.campaign)}.` : "",
@@ -70,6 +70,7 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
       questions={questions}
       tiers={tierData.tiers}
       mapping={tierData.mapping}
+      offDays={tierData.offDays}
       recentApprovers={approvers}
       recentBuHeads={buHeads}
       fixed={fixed}

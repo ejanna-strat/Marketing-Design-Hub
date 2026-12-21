@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
+import { NO_OFF_DAYS, type OffDays } from "@/lib/holidays";
 import { estimateTier, isRush, type Tier, type TierMapping } from "@/lib/tiers";
 
 // Shared by the New Design Request form (browser) and the submit action
@@ -98,6 +99,8 @@ export type RequestSchemaOptions = {
   // For the tier estimate and RUSH (BU Head required when RUSH).
   tiers?: Tier[];
   mapping?: TierMapping[];
+  // Greyed-out holidays ahead, skipped by the RUSH check (owner, Dec 21).
+  offDays?: string[];
   // New requests: the Requester Acknowledgement must be ticked.
   requireAck?: boolean;
   // Business units whose rush requests need no BU Head (Marketing, owner Dec 14).
@@ -106,7 +109,16 @@ export type RequestSchemaOptions = {
 
 // `questions`: the chosen type's questions plus the general ones.
 export function buildRequestSchema(questions: FormQuestion[], today: string, options: RequestSchemaOptions = {}) {
-  const { keepDate, keepFirstDraft, tiers = [], mapping = [], requireAck = false, marketingTeamIds = [] } = options;
+  const {
+    keepDate,
+    keepFirstDraft,
+    tiers = [],
+    mapping = [],
+    offDays = [],
+    requireAck = false,
+    marketingTeamIds = [],
+  } = options;
+  const off = new Set(offDays);
   return z
     .object({
       requester_name: z.string().trim().min(1, "Please enter your name.").max(200),
@@ -161,7 +173,7 @@ export function buildRequestSchema(questions: FormQuestion[], today: string, opt
           message: "Please read and tick the acknowledgement before submitting.",
         });
       }
-      if (requestIsRush(v, questions, tiers, mapping, today) && !marketingTeamIds.includes(v.team_id)) {
+      if (requestIsRush(v, questions, tiers, mapping, today, off) && !marketingTeamIds.includes(v.team_id)) {
         if (!v.bu_head_name) {
           ctx.addIssue({ code: "custom", path: ["bu_head_name"], message: "Please enter the BU Head's name." });
         }
@@ -274,9 +286,10 @@ export function requestIsRush(
   tiers: Tier[],
   mapping: TierMapping[],
   today: string,
+  off: OffDays = NO_OFF_DAYS,
 ): boolean {
   const tier = estimatedTier(values, questions, tiers, mapping);
-  return isRush(tier, values.first_draft_due, values.date_needed, today);
+  return isRush(tier, values.first_draft_due, values.date_needed, today, off);
 }
 
 // Non-empty, trimmed answer items ("" and [] count as not answered).

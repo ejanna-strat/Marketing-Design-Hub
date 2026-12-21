@@ -53,6 +53,7 @@ export function NewRequestForm({
   questions,
   tiers,
   mapping,
+  offDays = [],
   fixed,
   edit,
   recentApprovers = [],
@@ -67,6 +68,8 @@ export function NewRequestForm({
   questions: FormQuestion[];
   tiers: Tier[];
   mapping: TierMapping[];
+  // Greyed-out holidays ahead: the RUSH check skips them (owner, Dec 21).
+  offDays?: string[];
   // The fixed fields' wording (Hub settings → Request form, owner Dec 15).
   fixed: FixedFields;
   edit?: { requestId: string; code: string; values: RequestFormValues };
@@ -102,11 +105,12 @@ export function NewRequestForm({
           keepFirstDraft: edit?.values.first_draft_due || undefined,
           tiers,
           mapping,
+          offDays,
           requireAck: !edit,
           marketingTeamIds,
         }),
       )(values, context, options) as ReturnType<Resolver<RequestFormValues>>,
-    [questionsByType, generalQuestions, today, edit, tiers, mapping, marketingTeamIds],
+    [questionsByType, generalQuestions, today, edit, tiers, mapping, offDays, marketingTeamIds],
   );
 
   const {
@@ -157,7 +161,8 @@ export function NewRequestForm({
   // them out again when the request is saved.
   const progress = { request_type_id: typeId, answers, first_draft_due: firstDraftDue, date_needed: dateNeeded };
   const tier = estimatedTier(progress, questions, tiers, mapping);
-  const rush = requestIsRush(progress, questions, tiers, mapping, today);
+  const off = useMemo(() => new Set(offDays), [offDays]);
+  const rush = requestIsRush(progress, questions, tiers, mapping, today, off);
   // Marketing's own requests are still RUSH, but need no BU Head (owner, Dec 14).
   const fromMarketing = marketingTeamIds.includes(watch("team_id"));
 

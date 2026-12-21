@@ -28,6 +28,8 @@ export type TierContext = {
   isRush: boolean;
   firstDraftDue: string | null;
   dateNeeded: string;
+  // Greyed-out holidays ahead: the RUSH check skips them (owner, Dec 21).
+  offDays: string[];
 };
 
 // The tier choice the designers make on Accept & assign, Take, Accept, or
@@ -39,7 +41,7 @@ export function useTierChoice(ctx: TierContext) {
   const [tier, setTier] = useState<number | null>(ctx.tier);
   const [answer, setAnswer] = useState<"" | "rush" | "not_rush">("");
   const picked = ctx.tiers.find((t) => t.id === tier);
-  const fits = !isRush(picked, ctx.firstDraftDue ?? "", ctx.dateNeeded, todayInManila());
+  const fits = !isRush(picked, ctx.firstDraftDue ?? "", ctx.dateNeeded, todayInManila(), new Set(ctx.offDays));
   // Only asked when the deadlines and the RUSH tag disagree.
   const question = !picked ? null : ctx.isRush && fits ? "remove" : !ctx.isRush && !fits ? "add" : null;
   const ready = !!picked && (question === null || answer !== "");
@@ -155,7 +157,8 @@ export function TierEditor({ requestId, ctx, canEdit }: { requestId: string; ctx
   const today = todayInManila();
   // The hint only makes sense while the Final Delivery Deadline is ahead.
   const upcoming = ctx.dateNeeded >= today;
-  const tooSoon = upcoming && !!picked && isRush(picked, ctx.firstDraftDue ?? "", ctx.dateNeeded, today);
+  const tooSoon =
+    upcoming && !!picked && isRush(picked, ctx.firstDraftDue ?? "", ctx.dateNeeded, today, new Set(ctx.offDays));
   const unchanged = choice.tier === ctx.tier && rush === ctx.isRush;
   function save() {
     startTransition(async () => {

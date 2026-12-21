@@ -30,7 +30,7 @@ export function TierGuide({ tiers }: { tiers: Tier[] }) {
           <DialogTitle>Deliverable tiers and turnaround</DialogTitle>
           <DialogDescription>
             The Marketing Brand Team assigns the final tier when your request is accepted. All timelines are in working
-            days (Monday to Friday).
+            days (Monday to Friday, not counting holidays).
           </DialogDescription>
         </DialogHeader>
         <div className="overflow-x-auto">

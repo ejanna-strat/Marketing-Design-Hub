@@ -45,6 +45,7 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
       questions={questions}
       tiers={tierData.tiers}
       mapping={tierData.mapping}
+      offDays={tierData.offDays}
       recentApprovers={approvers}
       recentBuHeads={buHeads}
       fixed={fixed}

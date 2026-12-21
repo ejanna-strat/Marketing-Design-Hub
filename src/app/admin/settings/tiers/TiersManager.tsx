@@ -105,8 +105,9 @@ function TiersTable({ tiers, canEdit }: { tiers: Tier[]; canEdit: boolean }) {
       <CardHeader>
         <CardTitle>Tiers</CardTitle>
         <CardDescription>
-          Turnaround in working days (Monday to Friday). Revision rounds are the rounds after the 1st draft; V4 is the
-          last review round. WIP points count toward a designer&apos;s workload.
+          Turnaround in working days (Monday to Friday, not counting the holidays greyed out in Marketing Planner).
+          Revision rounds are the rounds after the 1st draft; V4 is the last review round. WIP points count toward a
+          designer&apos;s workload.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -21,7 +21,8 @@ import { RevisionsBox } from "@/components/requests/RevisionsBox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
-import { formatDate, formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime, todayInManila } from "@/lib/dates";
+import { loadOffDayList } from "@/lib/holidays";
 import { type EmailLogEntry, loadEmailLog } from "@/lib/email/log";
 import { one } from "@/lib/feedback";
 import { getRequestByCode } from "@/lib/requests/detail";
@@ -49,7 +50,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   const supabase = await createClient();
   // All three load at once: the activity log is matched by request code, so
   // it doesn't have to wait for the request itself.
-  const [request, { data: designers }, { data: log }, { data: teams }, { data: tiers }, { data: openWork }] =
+  const [request, { data: designers }, { data: log }, { data: teams }, { data: tiers }, { data: openWork }, offDays] =
     await Promise.all([
       getRequestByCode(supabase, code),
       supabase.from("designers").select("id, display_name, active").order("display_name"),
@@ -67,6 +68,8 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         .from("requests")
         .select("designer_ids, status, tier")
         .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
+      // Greyed-out holidays ahead, for the RUSH check (owner, Dec 21).
+      loadOffDayList(supabase, todayInManila()),
     ]);
   if (!request) notFound();
   const [{ data: returnedBy }, { data: cancelledBy }, { data: proposedBy }, { data: rushDecider }, emails, revisions] =
@@ -112,6 +115,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
     isRush: request.is_rush,
     firstDraftDue: request.first_draft_due,
     dateNeeded: request.date_needed,
+    offDays,
   };
   const canChangeTier =
     !adminOnly(viewer) &&
