@@ -34,6 +34,7 @@ import {
 import { addDays, format, parseISO } from "date-fns";
 import { formatDate, todayInManila } from "@/lib/dates";
 import { OPEN_WORK_STATUSES, statusLabel } from "@/lib/statuses";
+import { addWorkingDays, isWorkingDay, NO_OFF_DAYS, type OffDays } from "@/lib/holidays";
 import { type OutputLinkFields, outputLinks } from "@/lib/links";
 import { accepted, joinNames, type RequestDesigner, sortDesigners } from "@/lib/requests/designers";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -288,11 +289,12 @@ const REMIND_STATUSES = ["new_request", ...OPEN_WORK_STATUSES] as const;
 // N10 — run every weekday at 8AM (Manila) by Vercel Cron. Sends once per
 // request and Final Deadline (Date Needed) to Lead Designers, "Copy me on Lead Designer
 // emails" members (owner, Oct 30) + every designer on it (Nov 12), for requests due
-// within the next 3 days (so weekends aren't skipped). A changed Final Deadline
-// gets its own reminder.
-export async function sendDueReminders(appUrl: string) {
+// within the next 3 working days (owner, Dec 21: weekends and greyed-out holidays
+// don't count, so on Mon Dec 21, 2026 a Dec 28 deadline is in: Dec 22, 23, 28).
+// A changed Final Deadline gets its own reminder.
+export async function sendDueReminders(appUrl: string, off: OffDays = NO_OFF_DAYS) {
   const today = todayInManila();
-  const until = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
+  const until = addWorkingDays(today, 3, off);
   const { data, error } = await createAdminClient()
     .from("requests")
     .select(
@@ -357,7 +359,7 @@ export async function notifyCancelled(requestId: string, appUrl: string) {
 // removed / asked to reassign) — e.g. filed Mon 10PM → Wed 8AM — then one
 // every weekday until a designer is assigned. Goes to Lead Designers, "Copy
 // me on Lead Designer emails" members and every designer, who can take it (owner, Oct 22).
-export async function sendUnassignedReminders(appUrl: string) {
+export async function sendUnassignedReminders(appUrl: string, off: OffDays = NO_OFF_DAYS) {
   const db = createAdminClient();
   const { data, error } = await db
     .from("requests")
@@ -393,7 +395,7 @@ export async function sendUnassignedReminders(appUrl: string) {
   const today = todayInManila();
   for (const r of data) {
     const since = [r.created_at, lastUnassigned.get(r.id) ?? ""].sort().at(-1)!;
-    if (today < secondCheckDay(since)) continue;
+    if (today < secondCheckDay(since, off)) continue;
     const hours = (now - new Date(since).getTime()) / 36e5;
     results[r.request_code] = await sendEmail({
       // One per request per day.
@@ -419,15 +421,15 @@ export async function sendUnassignedReminders(appUrl: string) {
 
 // The Manila date of the second weekday 8AM check after `since`: the first
 // check after filing is skipped so every request gets at least one full
-// working morning before anyone is reminded (owner, Oct 22).
-export function secondCheckDay(since: string) {
+// working morning before anyone is reminded (owner, Oct 22). Greyed-out
+// holidays aren't checks (owner, Dec 21).
+export function secondCheckDay(since: string, off: OffDays = NO_OFF_DAYS) {
   const start = new Date(since).getTime();
   let day = format(new TZDate(start, theme.timeZone), "yyyy-MM-dd");
   let found = 0;
   for (let i = 0; i < 14; i++) {
     const check = new TZDate(`${day}T08:00:00`, theme.timeZone);
-    const weekday = check.getDay();
-    if (weekday !== 0 && weekday !== 6 && check.getTime() > start) {
+    if (isWorkingDay(day, off) && check.getTime() > start) {
       found += 1;
       if (found === 2) return day;
     }

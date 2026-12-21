@@ -20,6 +20,7 @@ import {
 } from "@/lib/statuses";
 import { MetricRows } from "@/components/MetricRows";
 import { turnaroundRow } from "@/components/turnaroundRow";
+import { loadOffDays } from "@/lib/holidays";
 import { average, deadlineStats, workingDays } from "@/lib/turnaround";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -42,28 +43,32 @@ export default async function DashboardPage() {
   const yearRange = `from=${year}-01-01&to=${todayInManila()}`;
   const yearStart = manilaDayStart(`${year}-01-01`);
 
-  const [{ data: requests, error }, { data: open }, { data: feedback }, { data: acceptedLog }] = await Promise.all([
-    supabase
-      .from("requests")
-      .select(
-        "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
-      )
-      .gte("created_at", yearStart),
-    supabase.from("requests").select("status").in("status", PENDING_STATUSES),
-    supabase
-      .from("feedback")
-      .select("process_rating, output_rating, request:requests(team:teams(is_marketing))")
-      .gte("submitted_at", yearStart),
-    // This year's requests that ever reached Designer assigned or later, so
-    // Accepted also counts ones later put on hold, returned or cancelled
-    // (same rule as Analytics).
-    supabase
-      .from("activity_log")
-      .select("request_id, request:requests!inner(created_at)")
-      .eq("action", "status")
-      .in("to_value", [...ACCEPTED])
-      .gte("request.created_at", yearStart),
-  ]);
+  const [{ data: requests, error }, { data: open }, { data: feedback }, { data: acceptedLog }, off] = await Promise.all(
+    [
+      supabase
+        .from("requests")
+        .select(
+          "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
+        )
+        .gte("created_at", yearStart),
+      supabase.from("requests").select("status").in("status", PENDING_STATUSES),
+      supabase
+        .from("feedback")
+        .select("process_rating, output_rating, request:requests(team:teams(is_marketing))")
+        .gte("submitted_at", yearStart),
+      // This year's requests that ever reached Designer assigned or later, so
+      // Accepted also counts ones later put on hold, returned or cancelled
+      // (same rule as Analytics).
+      supabase
+        .from("activity_log")
+        .select("request_id, request:requests!inner(created_at)")
+        .eq("action", "status")
+        .in("to_value", [...ACCEPTED])
+        .gte("request.created_at", yearStart),
+      // Greyed-out holidays don't count as working days (owner, Dec 21).
+      loadOffDays(supabase),
+    ],
+  );
   if (error) throw new Error(error.message);
   const rows = requests ?? [];
 
@@ -99,11 +104,11 @@ export default async function DashboardPage() {
   }));
   const totalPending = pendingCounts.reduce((n, t) => n + t.count, 0);
 
-  // Working days (Mon–Fri) from request date to date completed.
+  // Working days (Mon–Fri, minus greyed-out holidays) from request date to date completed.
   const done = rows.filter((r) => r.status === "completed" && r.date_completed);
-  const turnaround = average(done.map((r) => workingDays(r.created_at, r.date_completed!)));
+  const turnaround = average(done.map((r) => workingDays(r.created_at, r.date_completed!, off)));
   // 1st drafts and deadlines for this year's requests (owner, Nov 26).
-  const deadlines = deadlineStats(rows, (ts) => !!ts);
+  const deadlines = deadlineStats(rows, (ts) => !!ts, off);
   // Review rounds of this year's completed requests that went through review.
   const reviewed = done.filter((r) => r.review_round > 0);
   const rounds = { avg: average(reviewed.map((r) => r.review_round)), of: reviewed.length };

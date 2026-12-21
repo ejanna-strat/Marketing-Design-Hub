@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 18, 2026 · version 0.115.2_
+_Last updated: Dec 21, 2026 · version 0.116.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 18, 2026 · version 0.115.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.116.0 (owner, Dec 21, **live**, Creative Hub reminders + analytics only): the planner's greyed-out holidays are days off. The daily reminder run sends nothing on them; the Final Deadline reminder goes out 3 working days before ("Due in 3 Working Days"); the new-request reminder's second check skips them; turnaround and review time on the Dashboard and Analytics leave them out. Hand-ported from v0.116.0 onto live's older Creative Hub code (no dates settled, review follow-ups, RUSH or tiers on live). No migrations.
 - v0.115.2 (owner, Dec 18, **live**, planner only): Reports adds a Service pie (before Industry; an entry with several services counts for each), opens on the current month, and shows platform icons after each name on the Platforms chart. No migrations.
 - v0.113.0 (owner, Dec 18, **live**, planner only): easier Reports: Key points in plain words; Campaign, Industry, Type of Content Promoted and Artwork Type as pie charts with a takeaway and a count / share table; Everything on the calendar / Published only switch; Scheduled tile and month column; Where and when section. No migrations.
 - v0.112.9 (owner, Dec 18, **live**, planner only): the entry and event / holiday forms keep Delete / Cancel / Save pinned at the bottom of the box; Ctrl+S / ⌘S saves an entry while editing. No migrations.
