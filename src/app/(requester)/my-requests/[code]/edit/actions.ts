@@ -40,13 +40,14 @@ export async function updateMyRequest(requestId: string, values: unknown): Promi
   } catch {
     return { error: "We couldn't load the form. Please try again." };
   }
-  const [questions, { tiers, mapping }, marketingTeamIds] = loaded;
+  const [questions, { tiers, mapping, offDays }, marketingTeamIds] = loaded;
 
   const parsed = buildRequestSchema(questions, todayInManila(), {
     keepDate: request.date_needed,
     keepFirstDraft: request.first_draft_due ?? undefined,
     tiers,
     mapping,
+    offDays,
     marketingTeamIds,
   }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };

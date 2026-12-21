@@ -1439,6 +1439,8 @@ export type Database = {
       is_rush_for: { Args: { p_final: string; p_first: string; p_tier: number }; Returns: boolean };
       keep_alive: { Args: never; Returns: string };
       working_days_until: { Args: { p_date: string }; Returns: number };
+      is_holiday: { Args: { p_day: string }; Returns: boolean };
+      off_days: { Args: { p_from: string; p_to: string }; Returns: string[] };
       keep_on_hold: { Args: { p_request_id: string }; Returns: Json };
       log_archive_export: { Args: { p_count: number; p_year: number }; Returns: undefined };
       resume_request: { Args: { p_request_id: string }; Returns: Json };

@@ -1,3 +1,4 @@
+import { type OffDays, NO_OFF_DAYS, workingDaysBetween } from "@/lib/holidays";
 import { addDays, format, parseISO } from "date-fns";
 
 // Tiers (owner, Dec 14, from the Creative Brief): the team's turnaround per
@@ -28,22 +29,28 @@ export function estimateTier(mapping: TierMapping[], typeId: string, output: str
   return (exact ?? forType.find((m) => m.option === ""))?.tier ?? null;
 }
 
-// Working days (Mon–Fri) after `today` up to and including `date`.
-export function workingDaysUntil(date: string, today: string): number {
-  let count = 0;
-  for (let d = addDays(parseISO(today), 1); format(d, "yyyy-MM-dd") <= date; d = addDays(d, 1)) {
-    const weekday = d.getDay();
-    if (weekday !== 0 && weekday !== 6) count++;
-  }
-  return count;
+// Working days after `today` up to and including `date`: Monday to Friday,
+// minus the planner's greyed-out holidays (owner, Dec 21). Same as
+// working_days_until() in the database (0085).
+export function workingDaysUntil(date: string, today: string, off: OffDays = NO_OFF_DAYS): number {
+  if (!date || date <= today) return 0;
+  const from = format(addDays(parseISO(today), 1), "yyyy-MM-dd");
+  const to = format(addDays(parseISO(date), 1), "yyyy-MM-dd");
+  return workingDaysBetween(from, to, off);
 }
 
 // RUSH: either deadline is sooner than the tier's turnaround.
-export function isRush(tier: Tier | undefined, firstDraft: string, final: string, today: string): boolean {
+export function isRush(
+  tier: Tier | undefined,
+  firstDraft: string,
+  final: string,
+  today: string,
+  off: OffDays = NO_OFF_DAYS,
+): boolean {
   if (!tier || !final) return false;
   return (
-    (!!firstDraft && workingDaysUntil(firstDraft, today) < tier.first_draft_days) ||
-    workingDaysUntil(final, today) < tier.final_days
+    (!!firstDraft && workingDaysUntil(firstDraft, today, off) < tier.first_draft_days) ||
+    workingDaysUntil(final, today, off) < tier.final_days
   );
 }
 
