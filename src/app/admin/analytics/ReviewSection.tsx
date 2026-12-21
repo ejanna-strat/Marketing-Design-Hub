@@ -38,8 +38,8 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
       </div>
       <p className="text-xs text-muted-foreground">
         For the {t.reviewed} request{t.reviewed === 1 ? "" : "s"} completed in this period that went through review.
-        Working days (Mon–Fri) with fractions, so a review that took a morning counts as part of a day. On hold time
-        counts in the whole stretch only.
+        Working days (Mon–Fri, not counting greyed-out holidays) with fractions, so a review that took a morning counts
+        as part of a day. On hold time counts in the whole stretch only.
       </p>
 
       {mom && (

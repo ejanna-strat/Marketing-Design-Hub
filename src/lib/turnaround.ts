@@ -1,6 +1,7 @@
 import { TZDate } from "@date-fns/tz";
-import { differenceInBusinessDays, format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { theme } from "@/config/theme";
+import { isWorkingDay, NO_OFF_DAYS, type OffDays, workingDaysBetween } from "@/lib/holidays";
 
 // Turnaround and deadlines (owner, Nov 26), shared by the Dashboard and
 // Analytics:
@@ -21,23 +22,24 @@ const MANILA_OFFSET = 8 * 3_600_000;
 
 export const manilaDay = (ts: string) => format(new TZDate(new Date(ts).getTime(), theme.timeZone), "yyyy-MM-dd");
 
-// Whole working days (Mon–Fri) between two moments, by Manila calendar date.
-export const workingDays = (from: string, to: string) =>
-  Math.max(0, differenceInBusinessDays(parseISO(manilaDay(to)), parseISO(manilaDay(from))));
+// Whole working days between two moments, by Manila calendar date: Mon–Fri,
+// minus the greyed-out holidays in `off` (owner, Dec 21: designers don't work
+// on them, so turnaround and reminders don't count them).
+export const workingDays = (from: string, to: string, off: OffDays = NO_OFF_DAYS) =>
+  workingDaysBetween(manilaDay(from), manilaDay(to), off);
 
 export const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
 // Working time between two moments in days, with fractions: only Mon–Fri
 // (Manila) count, so a 3-hour review on a Tuesday is 0.125 days and a weekend
-// adds nothing. Used for the review back-and-forth, where many steps take
-// less than a day.
-export function workingTime(from: string, to: string): number {
+// or greyed-out holiday adds nothing. Used for the review back-and-forth,
+// where many steps take less than a day.
+export function workingTime(from: string, to: string, off: OffDays = NO_OFF_DAYS): number {
   const start = new Date(from).getTime() + MANILA_OFFSET;
   const end = new Date(to).getTime() + MANILA_OFFSET;
   let total = 0;
   for (let day = Math.floor(start / DAY) * DAY; day < end; day += DAY) {
-    const weekday = new Date(day).getUTCDay();
-    if (weekday === 0 || weekday === 6) continue;
+    if (!isWorkingDay(new Date(day).toISOString().slice(0, 10), off)) continue;
     total += Math.max(0, Math.min(end, day + DAY) - Math.max(start, day));
   }
   return total / DAY;
@@ -59,11 +61,14 @@ export const turnaroundStart = (r: { created_at: string; dates_settled_at: strin
   r.dates_settled_at && r.dates_settled_at > r.created_at ? r.dates_settled_at : r.created_at;
 
 // Working days from the start to Completed.
-export const daysToComplete = (r: {
-  created_at: string;
-  dates_settled_at: string | null;
-  date_completed: string | null;
-}) => workingDays(turnaroundStart(r), r.date_completed!);
+export const daysToComplete = (
+  r: {
+    created_at: string;
+    dates_settled_at: string | null;
+    date_completed: string | null;
+  },
+  off: OffDays = NO_OFF_DAYS,
+) => workingDays(turnaroundStart(r), r.date_completed!, off);
 
 // When a request stopped waiting: dates settled, or (never settled) returned
 // or cancelled. Closed requests can't be edited, so `updated_at` is when they
@@ -92,15 +97,19 @@ export type DeadlineStats = {
 // `within`: whether a moment is in the period. A 1st draft counts in the
 // period it was sent; a completion in the period it was completed; a wait in
 // the period it ended.
-export function deadlineStats(rows: DeadlineRow[], within: (ts: string | null) => boolean): DeadlineStats {
+export function deadlineStats(
+  rows: DeadlineRow[],
+  within: (ts: string | null) => boolean,
+  off: OffDays = NO_OFF_DAYS,
+): DeadlineStats {
   const drafts = rows.filter((r) => within(r.first_draft_at));
   const dueDrafts = drafts.filter((r) => r.first_draft_due);
   const done = rows.filter((r) => r.status === "completed" && within(r.date_completed));
   const waited = rows.filter((r) => within(waitEnd(r)));
   return {
-    avgWaiting: average(waited.map((r) => workingTime(r.created_at, waitEnd(r)!))),
+    avgWaiting: average(waited.map((r) => workingTime(r.created_at, waitEnd(r)!, off))),
     waited: waited.length,
-    avgFirstDraft: average(drafts.map((r) => workingDays(turnaroundStart(r), r.first_draft_at!))),
+    avgFirstDraft: average(drafts.map((r) => workingDays(turnaroundStart(r), r.first_draft_at!, off))),
     firstDrafts: drafts.length,
     firstOnTime: dueDrafts.filter((r) => manilaDay(r.first_draft_at!) <= r.first_draft_due!).length,
     firstOnTimeOf: dueDrafts.length,

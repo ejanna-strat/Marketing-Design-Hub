@@ -53,5 +53,9 @@ export function turnaroundRow(
       href,
     },
   ];
-  return { label: "Turnaround", basis: "working days (Mon–Fri) · on time = by the Final Delivery Deadline", tiles };
+  return {
+    label: "Turnaround",
+    basis: "working days (Mon–Fri, minus greyed-out holidays) · on time = by the Final Delivery Deadline",
+    tiles,
+  };
 }

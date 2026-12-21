@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAppUrl } from "@/lib/app-url";
+import { todayInManila } from "@/lib/dates";
+import { isWorkingDay, loadOffDays } from "@/lib/holidays";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   sendDatesFollowUps,
   sendDueReminders,
@@ -18,6 +21,9 @@ import {
 // (Release 3) the review follow-ups and automatic completion, and the Social
 // Media Planner reminder (Dec 16) and SocMed copy reminder (Dec 17). Vercel
 // sends "Authorization: Bearer <CRON_SECRET>", so nobody else can trigger it.
+// No reminders go out on greyed-out holidays in Marketing Planner Settings
+// (owner, Dec 21); they pick up on the next working day, and the senders count
+// working days without those holidays.
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
@@ -25,14 +31,16 @@ export async function GET(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const off = await loadOffDays(createAdminClient());
+  if (!isWorkingDay(todayInManila(), off)) return NextResponse.json({ ok: true, skipped: "non-working day" });
   const appUrl = await getAppUrl();
   const [due, unassigned, onHold, rush, dates, review, planner, socmed] = await Promise.all([
-    sendDueReminders(appUrl),
-    sendUnassignedReminders(appUrl),
+    sendDueReminders(appUrl, off),
+    sendUnassignedReminders(appUrl, off),
     sendOnHoldReminders(appUrl),
     sendRushApprovalReminders(appUrl),
     sendDatesFollowUps(appUrl),
-    sendReviewFollowUps(appUrl),
+    sendReviewFollowUps(appUrl, off),
     sendPlannerReminders(appUrl),
     sendSocmedCopyReminders(appUrl),
   ]);

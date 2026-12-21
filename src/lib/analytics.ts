@@ -3,6 +3,7 @@ import { addDays, addMonths, format, parseISO } from "date-fns";
 import { manilaDayStart } from "@/lib/dates";
 import { one } from "@/lib/feedback";
 import { ACCEPTED_STATUSES, OPEN_WORK_STATUSES, REVIEW_STATUSES } from "@/lib/statuses";
+import { loadOffDays } from "@/lib/holidays";
 import { average, daysToComplete, deadlineStats, type DeadlineStats, manilaDay, workingTime } from "@/lib/turnaround";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -154,7 +155,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
 
   // Every request filed before the end: filed, completed and still-open
   // counts all come from this list.
-  const [requests, history, feedback, designers] = await Promise.all([
+  const [requests, history, feedback, designers, off] = await Promise.all([
     readAll((a, b) =>
       supabase
         .from("requests")
@@ -185,6 +186,8 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
         .range(a, b),
     ),
     supabase.from("designers").select("id, display_name, active").order("display_name"),
+    // Greyed-out holidays don't count as working days (owner, Dec 21).
+    loadOffDays(supabase),
   ]);
 
   // Status changes per request, oldest first.
@@ -223,8 +226,8 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
     const list = (changes.get(r.id) ?? []).filter((c) => c.at >= r.first_draft_at!);
     list.forEach((c, i) => {
       const until = list[i + 1]?.at ?? r.date_completed!;
-      if (REVIEW.has(c.status)) requester += workingTime(c.at, until);
-      else if (c.status === "for_revision" || c.status === "in_progress") designer += workingTime(c.at, until);
+      if (REVIEW.has(c.status)) requester += workingTime(c.at, until, off);
+      else if (c.status === "for_revision" || c.status === "in_progress") designer += workingTime(c.at, until, off);
     });
     return { requester, designer };
   };
@@ -233,7 +236,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
     const splits = reviewed.map(reviewSplit);
     return {
       reviewed: reviewed.length,
-      avgReviewDays: average(reviewed.map((r) => workingTime(r.first_draft_at!, r.date_completed!))),
+      avgReviewDays: average(reviewed.map((r) => workingTime(r.first_draft_at!, r.date_completed!, off))),
       avgRequesterDays: average(splits.map((x) => x.requester)),
       avgDesignerDays: average(splits.map((x) => x.designer)),
       avgRounds: average(reviewed.map((r) => r.review_round)),
@@ -250,7 +253,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
     const deals = filed.filter(isDeal);
     const inactiveDeals = filed.filter((r) => r.is_deal && !isDeal(r));
     return {
-      ...deadlineStats(requests, within),
+      ...deadlineStats(requests, within, off),
       ...reviewStats(done),
       feedbackProcess: average(fb.map((f) => f.process_rating)),
       feedbackOutput: average(fb.map((f) => f.output_rating)),
@@ -267,7 +270,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
       // Of this period's requests (owner, Oct 24: its own tile).
       waitingAtEnd: filed.filter((r) => statusAt(r.id, e) === "new_request").length,
       onHoldAccepted: filed.filter((r) => everAccepted(r) && statusAt(r.id, e) === "on_hold").length,
-      avgTurnaround: average(done.map((r) => daysToComplete(r))),
+      avgTurnaround: average(done.map((r) => daysToComplete(r, off))),
       dealRequests: deals.length,
       dealSize: deals.reduce((n, r) => n + (r.deal_size ?? 0), 0),
       feedbackRating: overall(fb),
@@ -350,7 +353,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
         active: d.active,
         handled: filed.filter((r) => onIt(r, d.id)).length,
         completed: done.length,
-        avgTurnaround: average(done.map((r) => daysToComplete(r))),
+        avgTurnaround: average(done.map((r) => daysToComplete(r, off))),
         feedbackRating: overall(counted.filter((f) => credited(one(f.request)).includes(d.id))),
         completedByMonth: months.map(
           (m) => done.filter((r) => manilaDay(r.date_completed!).startsWith(m.month)).length,
@@ -394,7 +397,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
         total: done.length,
         openAtEnd: requests.filter((r) => onIt(r, d.id) && r.created_at < end && !closed.has(statusAt(r.id, end)))
           .length,
-        avgTurnaround: average(done.map((r) => daysToComplete(r))),
+        avgTurnaround: average(done.map((r) => daysToComplete(r, off))),
         feedbackRating: p === null || o === null ? null : (p + o) / 2,
         feedbackCount: rated.length,
         feedbackOutOf: outside.length,
@@ -405,7 +408,7 @@ export async function loadAnalytics(supabase: Supabase, from: string, to: string
   // Turnaround per type of request, in the range and (Month on Month) per
   // month, in the form's type order (owner, Oct 23).
   const typeOrder = new Map(requests.map((r) => [r.request_type?.name ?? "—", r.request_type?.sort_order ?? 99]));
-  const days = (list: Req[]) => average(list.map((r) => daysToComplete(r)));
+  const days = (list: Req[]) => average(list.map((r) => daysToComplete(r, off)));
   const typeTurnaround: TypeTurnaroundByMonth[] = [...new Set(doneInPeriod.map((r) => r.request_type?.name ?? "—"))]
     .sort((x, y) => (typeOrder.get(x) ?? 99) - (typeOrder.get(y) ?? 99))
     .map((label) => {
