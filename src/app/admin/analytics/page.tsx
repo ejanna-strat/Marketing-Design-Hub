@@ -448,8 +448,8 @@ export default async function AnalyticsPage({
                               <CardTitle>Monthly Pipeline Summary</CardTitle>
                               <CardDescription>
                                 Arrows compare Requests In with the month before. Turnaround counts working days
-                                (Mon–Fri) for requests completed that month; feedback leaves out Marketing team
-                                requesters.
+                                (Mon–Fri, not counting greyed-out holidays) for requests completed that month; feedback
+                                leaves out Marketing team requesters.
                               </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-3">
@@ -1252,8 +1252,8 @@ function TurnaroundByType({ a, mom, year }: { a: Analytics; mom: boolean; year: 
       <CardHeader>
         <CardTitle>Turnaround per type of request</CardTitle>
         <CardDescription>
-          Working days (Mon–Fri) from the dates being settled to completed, for requests completed{" "}
-          {mom ? "each month" : "in this period"}. A basis for SLAs.
+          Working days (Mon–Fri, not counting greyed-out holidays) from the dates being settled to completed, for
+          requests completed {mom ? "each month" : "in this period"}. A basis for SLAs.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -1,7 +1,8 @@
 import { EmailLayout, FOOTERS, Paragraph } from "./Layout";
 
-// N10 — to Jerome + the assigned designer, once, 3 days before the Final Delivery Deadline (Date Needed).
-export const n10Subject = () => "Design Request Due in 3 Days";
+// N10 — to Jerome + the assigned designer, once, 3 working days before the Final Delivery Deadline (Date
+// Needed). Working days skip weekends and greyed-out holidays (owner, Dec 21).
+export const n10Subject = () => "Design Request Due in 3 Working Days";
 
 export function N10DueSoon(p: {
   title: string;
@@ -27,7 +28,7 @@ export function N10DueSoon(p: {
       footer={FOOTERS.reminder}
     >
       <Paragraph>
-        Just a friendly reminder that a design task is due in <strong>3 days</strong>.
+        Just a friendly reminder that a design task is due in <strong>3 working days</strong>.
       </Paragraph>
       <Paragraph>
         Please check the status of the task and ensure it remains on track for completion on or before the due date.
