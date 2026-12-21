@@ -1,4 +1,4 @@
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { dateMatches } from "@/lib/planner";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
@@ -32,6 +32,17 @@ export async function loadOffDays(db: Db, fromYear = 2026): Promise<OffDays> {
   return off;
 }
 
+// The greyed-out holiday dates from `from` for about two years, through
+// off_days() in the database (0085), which anyone signed in may call: the
+// request form checks RUSH in the requester's browser, and requesters can't
+// read the planner's dates themselves.
+export async function loadOffDayList(db: Db, from: string): Promise<string[]> {
+  const to = format(addDays(parseISO(from), 800), "yyyy-MM-dd");
+  const { data, error } = await db.rpc("off_days", { p_from: from, p_to: to });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as string[];
+}
+
 const nextDay = (day: string) => format(addDays(parseISO(day), 1), "yyyy-MM-dd");
 
 export const isWeekend = (day: string) => [0, 6].includes(parseISO(day).getDay());
@@ -47,6 +58,13 @@ export function addWorkingDays(day: string, n: number, off: OffDays): string {
     d = nextDay(d);
     if (isWorkingDay(d, off)) left--;
   }
+  return d;
+}
+
+// The last working day before `day`.
+export function previousWorkingDay(day: string, off: OffDays): string {
+  let d = format(subDays(parseISO(day), 1), "yyyy-MM-dd");
+  while (!isWorkingDay(d, off)) d = format(subDays(parseISO(d), 1), "yyyy-MM-dd");
   return d;
 }
 

@@ -32,11 +32,12 @@ export async function submitRequest(values: unknown, socialPostId?: string): Pro
   } catch {
     return { error: "We couldn't load the form. Please try again." };
   }
-  const [questions, { tiers, mapping }, marketingTeamIds] = loaded;
+  const [questions, { tiers, mapping, offDays }, marketingTeamIds] = loaded;
 
   const parsed = buildRequestSchema(questions, todayInManila(), {
     tiers,
     mapping,
+    offDays,
     requireAck: true,
     marketingTeamIds,
   }).safeParse(values);

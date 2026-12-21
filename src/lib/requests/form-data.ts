@@ -1,4 +1,6 @@
 import "server-only";
+import { todayInManila } from "@/lib/dates";
+import { loadOffDayList } from "@/lib/holidays";
 import { toFixedFields } from "@/lib/requests/fixed-fields";
 import { QUESTION_COLUMNS, toFormQuestion } from "@/lib/requests/schema";
 import type { createClient } from "@/lib/supabase/server";
@@ -23,15 +25,19 @@ export async function loadMarketingTeamIds(supabase: Supabase): Promise<string[]
   return data.map((t) => t.id);
 }
 
-// Tiers and the Output Needed → tier mapping (Hub settings → Tiers).
-export async function loadTierData(supabase: Supabase): Promise<{ tiers: Tier[]; mapping: TierMapping[] }> {
-  const [tiers, mapping] = await Promise.all([
+// Tiers, the Output Needed → tier mapping (Hub settings → Tiers) and the
+// greyed-out holidays ahead, which the RUSH check skips (owner, Dec 21).
+export async function loadTierData(
+  supabase: Supabase,
+): Promise<{ tiers: Tier[]; mapping: TierMapping[]; offDays: string[] }> {
+  const [tiers, mapping, offDays] = await Promise.all([
     supabase.from("tiers").select(TIER_COLUMNS).order("id"),
     supabase.from("tier_mapping").select("request_type_id, option, tier"),
+    loadOffDayList(supabase, todayInManila()),
   ]);
   const error = tiers.error ?? mapping.error;
   if (error) throw new Error(error.message);
-  return { tiers: tiers.data ?? [], mapping: mapping.data ?? [] };
+  return { tiers: tiers.data ?? [], mapping: mapping.data ?? [], offDays };
 }
 
 // The fixed fields' wording (Hub settings → Request form).
