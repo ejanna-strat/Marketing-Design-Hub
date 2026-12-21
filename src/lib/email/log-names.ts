@@ -14,7 +14,7 @@ const NAMES: Record<string, string> = {
   N7_FOR_REVIEW_V3: "Design Output for Review (V3)",
   N7_FOR_REVIEW_V4: "Design Output for Review (V4)",
   N8_FINAL_OUTPUT: "Final Design Output Ready",
-  N10_DUE_SOON: "Due in 3 Days Reminder",
+  N10_DUE_SOON: "Due in 3 Working Days Reminder",
   N11_CANCELLED: "Design Request Cancelled",
   N12_FEEDBACK: "New Feedback Received",
   N13_ON_HOLD: "On Hold for 30+ Days",
