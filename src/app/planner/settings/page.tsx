@@ -4,7 +4,7 @@ import { DatesEditor } from "./DatesEditor";
 import { FieldsEditor } from "./FieldsEditor";
 import { NotificationsEditor } from "./NotificationsEditor";
 
-const STAFF_ROLES = ["super_admin", "admin", "lead_designer", "designer"] as const;
+const STAFF_ROLES = ["super_admin", "admin", "marketing_lead", "lead_designer", "designer"] as const;
 
 // Social Media Planner settings (owner, Dec 16): the whole Marketing team edits
 // the post form, the holidays / awareness days list and who gets reminders.

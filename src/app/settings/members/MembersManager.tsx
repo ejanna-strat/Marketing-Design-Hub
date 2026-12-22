@@ -2,7 +2,8 @@
 
 import { MailIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +35,7 @@ export type Member = {
 const TAG_STYLES: Record<string, string> = {
   super_admin: "bg-slate-900 text-white dark:bg-white dark:text-slate-900",
   admin: "bg-brand text-white",
+  marketing_lead: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300",
   lead_designer: "bg-brand-soft text-brand",
   designer: "bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300",
 };
@@ -312,10 +314,16 @@ function MemberDialog({
     });
   }
 
+  // Unsaved changes ask before the pop-up closes or the page is left (owner, Dec 22).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [initial] = useState(() => JSON.stringify(member));
+  const dirty = JSON.stringify(form) !== initial;
+  const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="sm:max-w-lg">
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{isNew ? "Add member" : `Edit ${member.fullName}`}</DialogTitle>
             <DialogDescription>
@@ -374,17 +382,20 @@ function MemberDialog({
             {MEMBER_ROLES.map((r) => {
               const locked =
                 (r.value === "admin" && (!canGrantAdmin || (isMe && member.roles.includes("admin")))) ||
-                (r.value === "super_admin" && !canGrantSuper);
+                (r.value === "super_admin" && !canGrantSuper) ||
+                (r.value === "marketing_lead" && !canGrantSuper);
               const note =
-                r.value === "admin" && !canGrantAdmin
-                  ? " Only Super Admins and Admins can give this tag."
-                  : r.value === "admin" && isMe && member.roles.includes("admin")
-                    ? " You can't remove your own Admin tag."
-                    : r.value === "super_admin" && !canGrantSuper
-                      ? " Only Super Admins can give this tag."
-                      : r.value === "super_admin" && isMe && member.roles.includes("super_admin")
-                        ? " You can step down once someone else is a Super Admin."
-                        : "";
+                r.value === "marketing_lead" && !canGrantSuper
+                  ? " Only Super Admins can give this tag."
+                  : r.value === "admin" && !canGrantAdmin
+                    ? " Only Super Admins and Admins can give this tag."
+                    : r.value === "admin" && isMe && member.roles.includes("admin")
+                      ? " You can't remove your own Admin tag."
+                      : r.value === "super_admin" && !canGrantSuper
+                        ? " Only Super Admins can give this tag."
+                        : r.value === "super_admin" && isMe && member.roles.includes("super_admin")
+                          ? " You can step down once someone else is a Super Admin."
+                          : "";
               return (
                 <div key={r.value} className="flex items-start gap-2.5">
                   <Checkbox
@@ -479,7 +490,7 @@ function MemberDialog({
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending || !hasTag || badEmail}>
@@ -487,6 +498,7 @@ function MemberDialog({
             </Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   );

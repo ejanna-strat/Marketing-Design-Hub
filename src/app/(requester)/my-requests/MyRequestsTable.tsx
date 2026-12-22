@@ -25,7 +25,7 @@ const columns = col.columns([
   }),
   col.accessor("created_at", { header: "Request Date", cell: (info) => formatDate(info.getValue()) }),
   col.accessor("first_draft_due", { header: "First Draft", cell: (info) => formatDate(info.getValue()) }),
-  col.accessor("date_needed", { header: "Final Deadline", cell: (info) => formatDate(info.getValue()) }),
+  col.accessor("date_needed", { header: "Final Delivery", cell: (info) => formatDate(info.getValue()) }),
   col.accessor("title", { header: "Request Title", cell: (info) => <Highlight text={info.getValue()} /> }),
   col.accessor((r) => r.request_type?.name ?? "", {
     id: "type",
@@ -35,7 +35,20 @@ const columns = col.columns([
   col.accessor("output_needed", { header: "Output Needed", cell: (info) => <Highlight text={info.getValue()} /> }),
   col.accessor("status", {
     header: "Status",
-    cell: (info) => <StatusBadge status={info.getValue()} audience="requester" />,
+    // On hold shows the team's reason under the tag (owner, Dec 15).
+    cell: (info) => {
+      const reason = info.getValue() === "on_hold" ? info.row.original.on_hold_reason : null;
+      return (
+        <div className="space-y-1">
+          <StatusBadge status={info.getValue()} audience="requester" />
+          {reason && (
+            <p className="line-clamp-3 max-w-56 text-xs whitespace-normal text-muted-foreground" title={reason}>
+              Reason: {reason}
+            </p>
+          )}
+        </div>
+      );
+    },
   }),
   // Designers who have accepted, e.g. "Sofia, Dasha"; anyone still to accept
   // isn't shown to the requester yet (owner, Nov 12).

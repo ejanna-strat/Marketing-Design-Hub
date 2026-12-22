@@ -7,6 +7,7 @@ import {
   LayoutDashboardIcon,
   MessageSquareHeartIcon,
   SettingsIcon,
+  ZapIcon,
 } from "lucide-react";
 import { cache, Suspense } from "react";
 import type { CurrentUser } from "@/lib/auth";
@@ -17,22 +18,27 @@ import { NavLink } from "./NavLink";
 import { PendingsMenu } from "./PendingsMenu";
 import { PipelineMenu } from "./PipelineMenu";
 
-type MenuItem = { title: string; icon: typeof ClipboardListIcon; href?: string } | "pipeline" | "pendings";
+type MenuItem =
+  { title: string; icon: typeof ClipboardListIcon; href?: string; count?: number } | "pipeline" | "pendings";
 
-// Later phases show as disabled "Coming soon" items. Hub settings (Requester
-// FAQs) is for Super Admins and Lead Designers; Members and Announcements are
-// in the Marketing Support Hub's Settings (profile menu, owner Nov 20).
-function menuFor(isManager: boolean): MenuItem[] {
+// Later phases show as disabled "Coming soon" items. Hub settings is for the
+// whole team; its tabs follow Settings → Access (owner, Dec 15); Members and Announcements are in the Marketing
+// Support Hub's Settings (profile menu, owner Nov 20).
+// Rush Approvals (owner, Dec 14): Marketing Leads, and Super Admins to see it.
+function menuFor(rushCount: number | null): MenuItem[] {
   return [
     { title: "Dashboard", icon: LayoutDashboardIcon, href: "/admin/dashboard" },
     "pipeline",
     "pendings",
+    ...(rushCount === null
+      ? []
+      : [{ title: "Rush Approvals", icon: ZapIcon, href: "/admin/rush-approvals", count: rushCount }]),
     { title: "Completed Requests", icon: CircleCheckBigIcon, href: "/admin/completed" },
     { title: "Deal Requests", icon: BriefcaseBusinessIcon, href: "/admin/deals" },
     { title: "Inactive Requests", icon: ArchiveIcon, href: "/admin/inactive" },
     { title: "Feedback", icon: MessageSquareHeartIcon, href: "/admin/feedback" },
     { title: "Analytics", icon: BarChart3Icon, href: "/admin/analytics" },
-    ...(isManager ? [{ title: "Hub settings", icon: SettingsIcon, href: "/admin/settings/faqs" }] : []),
+    { title: "Hub settings", icon: SettingsIcon, href: "/admin/settings" },
   ];
 }
 
@@ -43,12 +49,15 @@ const labelClass = "group-data-[collapsed=true]/side:sr-only";
 
 // Open work counts for the menu, loaded once per page even though the menu
 // shows twice (left sidebar and the ☰ menu on phones).
-const loadMenuData = cache(async (myId: string | null) => {
+const loadMenuData = cache(async (myId: string | null, showRush: boolean) => {
   const supabase = await createClient();
   // Open work (the Pendings statuses), counted per status and per designer.
-  const [{ data: open }, { data: designers }] = await Promise.all([
+  const [{ data: open }, { data: designers }, rush] = await Promise.all([
     supabase.from("requests").select("status, designer_ids").in("status", PENDING_STATUSES),
     supabase.from("designers").select("id, display_name").eq("active", true).order("display_name"),
+    showRush
+      ? supabase.from("requests").select("id", { count: "exact", head: true }).eq("rush_status", "pending")
+      : Promise.resolve({ count: null }),
   ]);
   const pendingTabs = PENDING_TABS.map((t) => ({
     ...t,
@@ -69,16 +78,19 @@ const loadMenuData = cache(async (myId: string | null) => {
     ),
   ];
 
-  return { pendingTabs, pipelineItems };
+  return { pendingTabs, pipelineItems, rushCount: showRush ? (rush.count ?? 0) : null };
 });
 
 // The Marketing team menu items (owner's menu; the left sidebar and the ☰
 // menu on phones, owner Oct 24).
 export async function StaffMenu({ user }: { user: CurrentUser }) {
-  const { pendingTabs, pipelineItems } = await loadMenuData(user.designerId);
+  const { pendingTabs, pipelineItems, rushCount } = await loadMenuData(
+    user.designerId,
+    user.isMarketingLead || user.isSuperAdmin,
+  );
   return (
     <>
-      {menuFor(user.isManager).map((item) =>
+      {menuFor(rushCount).map((item) =>
         item === "pipeline" ? (
           <Suspense key="pipeline">
             <PipelineMenu items={pipelineItems} />
@@ -95,7 +107,14 @@ export async function StaffMenu({ user }: { user: CurrentUser }) {
             activeClassName="bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand"
           >
             <item.icon className="size-4 shrink-0" />
-            <span className={labelClass}>{item.title}</span>
+            <span className={`flex-1 ${labelClass}`}>{item.title}</span>
+            {!!item.count && (
+              <span
+                className={`rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white tabular-nums ${labelClass}`}
+              >
+                {item.count}
+              </span>
+            )}
             <MenuTip>{item.title}</MenuTip>
           </NavLink>
         ) : (

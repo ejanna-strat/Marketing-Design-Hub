@@ -1,11 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { getAppUrl } from "@/lib/app-url";
+import { notifyRushApproval } from "@/lib/email/notifications";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { canRequesterEdit } from "@/lib/requests/detail";
-import { buildRequestSchema, QUESTION_COLUMNS, toFormQuestion, toSubmitPayload } from "@/lib/requests/schema";
+import { loadFormQuestions, loadMarketingTeamIds, loadTierData } from "@/lib/requests/form-data";
+import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 
 // Saves the requester's changes to their own request, while it is not yet
@@ -26,21 +30,26 @@ export async function updateMyRequest(requestId: string, values: unknown): Promi
     return { error: "This request has already been accepted, so it can no longer be edited." };
   }
 
-  const { data: rows, error: questionsError } = await supabase
-    .from("form_questions")
-    .select(QUESTION_COLUMNS)
-    .eq("request_type_id", request.request_type_id)
-    .eq("active", true)
-    .order("sort_order");
-  if (questionsError) return { error: "We couldn't load the form. Please try again." };
-  const questions = rows.map(toFormQuestion);
+  let loaded;
+  try {
+    loaded = await Promise.all([
+      loadFormQuestions(supabase, request.request_type_id),
+      loadTierData(supabase),
+      loadMarketingTeamIds(supabase),
+    ]);
+  } catch {
+    return { error: "We couldn't load the form. Please try again." };
+  }
+  const [questions, { tiers, mapping, offDays }, marketingTeamIds] = loaded;
 
-  const parsed = buildRequestSchema(
-    questions,
-    todayInManila(),
-    request.date_needed,
-    request.first_draft_due ?? undefined,
-  ).safeParse(values);
+  const parsed = buildRequestSchema(questions, todayInManila(), {
+    keepDate: request.date_needed,
+    keepFirstDraft: request.first_draft_due ?? undefined,
+    tiers,
+    mapping,
+    offDays,
+    marketingTeamIds,
+  }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
   if (parsed.data.request_type_id !== request.request_type_id) {
     return { error: "The type of request can't be changed. Please submit a new request instead." };
@@ -54,6 +63,9 @@ export async function updateMyRequest(requestId: string, values: unknown): Promi
     console.error("update_request failed", error);
     return { error: error.code === "P0001" ? error.message : "We couldn't save your changes. Please try again." };
   }
+  // An edit that makes it RUSH asks the Marketing Leads (once per request).
+  const appUrl = await getAppUrl();
+  after(() => notifyRushApproval(request.id, appUrl));
 
   redirect(`/my-requests/${request.request_code}?saved=1`);
 }

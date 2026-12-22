@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { columnHelper, DataTable, type TableColumn } from "@/components/data-table/DataTable";
 import { Highlight } from "@/components/data-table/Highlight";
 import { StarsDisplay } from "@/components/feedback/Stars";
@@ -14,7 +14,8 @@ import { one, overallRating } from "@/lib/feedback";
 import { formatPeso } from "@/lib/money";
 import { designerNames, joinNames, myRow, pending } from "@/lib/requests/designers";
 import type { RequestListRow } from "@/lib/requests/list";
-import { adminOnly, designerAccess, type DesignerViewer } from "@/lib/statuses";
+import { adminOnly, designerAccess, type DesignerViewer, lastReviewRound } from "@/lib/statuses";
+import { RushTag } from "@/components/requests/RushTag";
 
 const col = columnHelper<RequestListRow>();
 const INACTIVE = new Set(["cancelled", "rejected"]);
@@ -52,6 +53,10 @@ export function PipelineTable({
   // With deals view).
   dealColumns?: boolean;
 }) {
+  // Keep the same objects while their content is the same (see useSame).
+  viewer = useSame(viewer);
+  designers = useSame(designers);
+  closedBy = useSame(closedBy);
   const columns = useMemo(() => {
     const dealColumns: TableColumn<RequestListRow>[] =
       extra === "deal" || withDeals
@@ -116,15 +121,18 @@ export function PipelineTable({
       col.accessor("request_code", {
         header: "Request ID",
         cell: (info) => (
-          <Link href={`/admin/requests/${info.getValue()}`} className="font-mono font-medium text-foreground">
-            <Highlight text={info.getValue()} />
-          </Link>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Link href={`/admin/requests/${info.getValue()}`} className="font-mono font-medium text-foreground">
+              <Highlight text={info.getValue()} />
+            </Link>
+            {info.row.original.is_rush && <RushTag />}
+          </span>
         ),
       }),
       col.accessor("created_at", { header: "Request Date", cell: (info) => formatDate(info.getValue()) }),
-      // Both deadlines (owner, Nov 26); "Date Needed" is the Final Deadline.
+      // Both deadlines (owner, Nov 26); "Date Needed" is the Final Delivery Deadline.
       col.accessor("first_draft_due", { header: "First Draft", cell: (info) => formatDate(info.getValue()) }),
-      col.accessor("date_needed", { header: "Final Deadline", cell: (info) => formatDate(info.getValue()) }),
+      col.accessor("date_needed", { header: "Final Delivery", cell: (info) => formatDate(info.getValue()) }),
       col.accessor("title", { header: "Request Title", cell: (info) => <Highlight text={info.getValue()} /> }),
       ...dealColumns,
       col.accessor((r) => r.request_type?.name ?? "", {
@@ -133,16 +141,30 @@ export function PipelineTable({
         cell: (info) => <Highlight text={info.getValue()} />,
       }),
       col.accessor("output_needed", { header: "Output Needed", cell: (info) => <Highlight text={info.getValue()} /> }),
+      // The request's tier (owner, Dec 16), from Output Needed or set by the team.
+      col.accessor("tier", {
+        header: "Tier",
+        cell: (info) => {
+          const tier = info.getValue();
+          return tier === null ? "—" : <span className="whitespace-nowrap">Tier {tier}</span>;
+        },
+      }),
       col.accessor("status", {
         header: "Status",
         cell: (info) => {
           const r = info.row.original;
           const waiting = pending(r.request_designers).map((d) => d.designer?.display_name ?? "a designer");
-          const note = waiting.length
-            ? `Waiting for ${joinNames(waiting)} to accept`
-            : r.designer_ids.length === 0 && r.status === "new_request" && r.reassign_reason
-              ? `Reassignment requested: ${r.reassign_reason}`
-              : null;
+          // RUSH approval and proposed dates come first (owner, Dec 14).
+          const note =
+            r.rush_status === "pending" && r.status === "new_request"
+              ? "Waiting for a Marketing Lead to approve the RUSH"
+              : r.proposed_date_needed
+                ? "Waiting for the requester to accept new dates"
+                : waiting.length
+                  ? `Waiting for ${joinNames(waiting)} to accept`
+                  : r.designer_ids.length === 0 && r.status === "new_request" && r.reassign_reason
+                    ? `Reassignment requested: ${r.reassign_reason}`
+                    : null;
           return (
             <div className="space-y-1">
               {readOnly ? (
@@ -156,6 +178,7 @@ export function PipelineTable({
                   accepted={r.designer_response === "accepted"}
                   designTeamOnly={adminOnly(viewer)}
                   reviewRound={r.review_round}
+                  lastRound={lastReviewRound(one(r.tier_info)?.revision_rounds)}
                   canCorrectRound={
                     viewer.isManager || myRow(r.request_designers, viewer.designerId)?.response === "accepted"
                   }
@@ -219,6 +242,7 @@ export function PipelineTable({
         "date_needed",
         "title",
         "output_needed",
+        "tier",
         "status",
         "requester_name",
         "deal_name",
@@ -234,4 +258,17 @@ export function PipelineTable({
       }}
     />
   );
+}
+
+// Any call to the server refreshes the page (it renews the activity cookie),
+// and the page's data comes back as new objects. New objects rebuilt the
+// columns, which made React draw every cell again from scratch and closed any
+// pop-up opened from a cell (Lead Designer, Dec 22: the WIP limit pop-up on
+// the Design Pipeline). This keeps the previous object while the content is
+// unchanged, so the columns are only rebuilt when something really changed.
+function useSame<T>(value: T): T {
+  const key = JSON.stringify(value) ?? "";
+  const [kept, setKept] = useState({ key, value });
+  if (kept.key !== key) setKept({ key, value });
+  return kept.key === key ? kept.value : value;
 }

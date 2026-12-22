@@ -24,7 +24,10 @@ export default async function InactiveRequestsPage({
     listRequests(supabase, params, options),
     facetsInView(supabase, params, options),
     supabase.from("designers").select("id, display_name, active").order("display_name"),
-    supabase.from("requests").select("status, is_deal, deal_size").in("status", [...INACTIVE_STATUSES]),
+    supabase
+      .from("requests")
+      .select("status, is_deal, deal_size")
+      .in("status", [...INACTIVE_STATUSES]),
   ]);
   // Who cancelled or returned each request on this page: the latest
   // Returned / Cancelled entry in its activity log (owner, Oct 21).
@@ -32,7 +35,10 @@ export default async function InactiveRequestsPage({
     ? await supabase
         .from("activity_log")
         .select("request_id, created_at, actor:profiles(full_name)")
-        .in("request_id", rows.map((r) => r.id))
+        .in(
+          "request_id",
+          rows.map((r) => r.id),
+        )
         .or("action.in.(returned,cancelled),and(action.eq.status,to_value.in.(cancelled,rejected))")
         .order("created_at", { ascending: false })
     : { data: [] };
@@ -82,7 +88,12 @@ export default async function InactiveRequestsPage({
         page={params.page}
         pageSize={params.pageSize}
         designers={(designers.data ?? []).map((d) => ({ id: d.id, name: d.display_name, active: d.active }))}
-        viewer={{ designerId: user.designerId, isManager: user.isManager, isAdmin: user.isAdmin }}
+        viewer={{
+          designerId: user.designerId,
+          isManager: user.isManager,
+          isAdmin: user.isAdmin,
+          isMarketingLead: user.isMarketingLead,
+        }}
         extra="inactive"
         // With deals: Deal Name and Deal Size after Request Title (owner, Oct 23).
         dealColumns={params.deal === "yes"}

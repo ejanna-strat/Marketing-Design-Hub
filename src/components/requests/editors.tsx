@@ -5,7 +5,15 @@ import { CalendarIcon, PencilIcon, PlusIcon, UsersIcon, XIcon } from "lucide-rea
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { cancelRequest, type RequestPatch, setDesigners, updateRequest } from "@/app/admin/actions";
+import {
+  cancelRequest,
+  checkWipStart,
+  putOnHold,
+  type RequestPatch,
+  setDesigners,
+  updateRequest,
+  type WipOver,
+} from "@/app/admin/actions";
 import { ConfirmLeaveDialog } from "@/components/form/UnsavedChangesGuard";
 import { OutputLinkList, OutputLinksCell } from "@/components/LinkifiedText";
 import { Button } from "@/components/ui/button";
@@ -37,7 +45,16 @@ import {
 } from "@/lib/links";
 import { digitsOnly } from "@/lib/money";
 import { type RequestDesigner, sortDesigners } from "@/lib/requests/designers";
-import { LINK_REQUIRED, NEEDS_DESIGNER, reviewLock, STATUSES, statusBadgeClass } from "@/lib/statuses";
+import {
+  LINK_REQUIRED,
+  NEEDS_DESIGNER,
+  reviewLock,
+  reviewStage,
+  STATUSES,
+  statusBadgeClass,
+  statusLabel,
+} from "@/lib/statuses";
+import { WIP_CAP, WIP_STATUSES } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 
 // Inline editors for pipeline fields, used in the Pipeline table and on the
@@ -101,6 +118,7 @@ export function StatusSelect({
   awaitingMe = false,
   reviewRound = 0,
   canCorrectRound = false,
+  lastRound = 3,
 }: {
   requestId: string;
   value: string;
@@ -115,11 +133,14 @@ export function StatusSelect({
   // The viewer is a designer on the request who hasn't accepted yet: no
   // status changes until they do (owner, Nov 12).
   awaitingMe?: boolean;
-  // The request's latest review round (0–3) and whether the viewer may move
+  // The request's latest review round (0–4) and whether the viewer may move
   // it back a round: Super Admins, Lead Designers and the request's own
   // designers (owner, Nov 27).
   reviewRound?: number;
   canCorrectRound?: boolean;
+  // The tier's last review round (`lastReviewRound`): V3, or V4 for Tiers
+  // 4–5 (owner, Dec 14). Later rounds aren't listed.
+  lastRound?: number;
 }) {
   const { save, pending } = useSave(requestId);
   const [current, setCurrent] = useState(value);
@@ -129,8 +150,19 @@ export function StatusSelect({
     setCurrent(value);
   }
   useStatusUpdates(requestId, setCurrent);
-  // Cancelling asks for a note first (owner, Oct 22).
+  // Cancelling asks for a note first (owner, Oct 22); On hold for a reason
+  // (owner, Dec 14).
   const [cancelling, setCancelling] = useState(false);
+  const [holding, setHolding] = useState(false);
+  // WIP cap (Lead Designer, Dec 22): starting work checks the designers'
+  // WIP points first and explains when it would go over.
+  const [wip, setWip] = useState<{ next: string; over: WipOver[] } | null>(null);
+  const [checking, startCheck] = useTransition();
+  function change(next: string) {
+    const previous = current;
+    setCurrent(next);
+    save({ status: next as RequestPatch["status"] }, "Status updated", () => setCurrent(previous));
+  }
 
   return (
     <>
@@ -143,17 +175,45 @@ export function StatusSelect({
           setCurrent("cancelled");
         }}
       />
+      <OnHoldDialog
+        requestId={requestId}
+        open={holding}
+        onClose={() => setHolding(false)}
+        onDone={() => {
+          setHolding(false);
+          setCurrent("on_hold");
+        }}
+      />
+      <WipCapDialog
+        requestId={requestId}
+        check={wip}
+        onClose={() => setWip(null)}
+        onStart={(next) => {
+          setWip(null);
+          change(next);
+        }}
+      />
       <Select
         value={current}
-        disabled={pending || awaitingMe || designTeamOnly}
+        disabled={pending || checking || awaitingMe || designTeamOnly}
         onValueChange={(next) => {
           if (next === "cancelled") {
             setCancelling(true);
             return;
           }
-          const previous = current;
-          setCurrent(next);
-          save({ status: next as RequestPatch["status"] }, "Status updated", () => setCurrent(previous));
+          if (next === "on_hold") {
+            setHolding(true);
+            return;
+          }
+          if (WIP_STATUSES.has(next) && !WIP_STATUSES.has(current)) {
+            startCheck(async () => {
+              const { over } = await checkWipStart(requestId, next);
+              if (over.length) setWip({ next, over });
+              else change(next);
+            });
+            return;
+          }
+          change(next);
         }}
       >
         <SelectTrigger
@@ -171,12 +231,12 @@ export function StatusSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          {STATUSES.map((s) => {
+          {STATUSES.filter((s) => s.value === current || (reviewStage(s.value) ?? 0) <= lastRound).map((s) => {
             const reason =
               s.value === current
                 ? null
                 : (lockReason(s.value, hasDesigner, hasLink, accepted) ??
-                  reviewLock(s.value, reviewRound, canCorrectRound));
+                  reviewLock(s.value, reviewRound, canCorrectRound, lastRound));
             return (
               <SelectItem key={s.value} value={s.value} disabled={!!reason}>
                 {s.label}
@@ -186,6 +246,108 @@ export function StatusSelect({
           })}
         </SelectContent>
       </Select>
+    </>
+  );
+}
+
+// Starting this request would take a designer over the WIP cap: shows their
+// active work, lets them put an In progress request on hold, then re-checks.
+// Otherwise the request stays as it is (Not started).
+function WipCapDialog({
+  requestId,
+  check,
+  onClose,
+  onStart,
+}: {
+  requestId: string;
+  check: { next: string; over: WipOver[] } | null;
+  onClose: () => void;
+  onStart: (next: string) => void;
+}) {
+  const [over, setOver] = useState<WipOver[]>([]);
+  const [shown, setShown] = useState<typeof check>(null);
+  if (check !== shown) {
+    setShown(check);
+    if (check) setOver(check.over);
+  }
+  const [holdId, setHoldId] = useState<string | null>(null);
+  const [checking, startCheck] = useTransition();
+  const fits = over.length === 0;
+  function recheck() {
+    if (!check) return;
+    startCheck(async () => setOver((await checkWipStart(requestId, check.next)).over));
+  }
+  return (
+    <>
+      <Dialog open={!!check && !holdId} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{fits ? "Ready to start" : "Over the WIP limit"}</DialogTitle>
+            <DialogDescription>
+              {fits
+                ? `This request now fits within the ${WIP_CAP}-point limit.`
+                : `A designer can have at most ${WIP_CAP} WIP points of active work. Put an In progress request on hold or finish one first, or leave this request as Not started for now.`}
+            </DialogDescription>
+          </DialogHeader>
+          {!fits && (
+            <div className="max-h-[50vh] space-y-4 overflow-y-auto">
+              {over.map((d) => (
+                <div key={d.name} className="space-y-2">
+                  <p className="text-sm">
+                    Starting this would put <span className="font-medium">{d.name}</span> at{" "}
+                    <span className="font-medium text-red-600 dark:text-red-400">
+                      {d.total} of {WIP_CAP}
+                    </span>{" "}
+                    WIP points.
+                  </p>
+                  <ul className="divide-y rounded-md border text-sm">
+                    {d.work.map((w) => (
+                      <li key={w.id} className="flex items-center gap-2 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <a
+                            href={`/admin/requests/${w.code}`}
+                            target="_blank"
+                            rel="noopener"
+                            className="font-medium text-brand hover:underline"
+                          >
+                            {w.code}
+                          </a>{" "}
+                          <span className="text-muted-foreground">· {w.title}</span>
+                          <div className="text-xs text-muted-foreground">
+                            {statusLabel(w.status)} · {w.points} WIP {w.points === 1 ? "point" : "points"}
+                          </div>
+                        </div>
+                        {w.status === "in_progress" && (
+                          <Button size="sm" variant="outline" onClick={() => setHoldId(w.id)} disabled={checking}>
+                            Put on hold
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              {fits ? "Not now" : "Keep as Not started"}
+            </Button>
+            <Button disabled={!fits || checking} onClick={() => check && onStart(check.next)}>
+              Start this request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <OnHoldDialog
+        requestId={holdId ?? ""}
+        open={!!holdId}
+        onClose={() => setHoldId(null)}
+        onDone={() => {
+          setHoldId(null);
+          recheck();
+        }}
+      />
     </>
   );
 }
@@ -245,6 +407,69 @@ export function CancelDialog({
           </Button>
           <Button variant="destructive" disabled={!note.trim() || pending} onClick={confirm}>
             Cancel request
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// On hold needs a reason, which the requester sees (owner, Dec 14).
+export function OnHoldDialog({
+  requestId,
+  open,
+  onClose,
+  onDone,
+}: {
+  requestId: string;
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [reason, setReason] = useState("");
+  const [pending, startTransition] = useTransition();
+  function confirm() {
+    startTransition(async () => {
+      const result = await putOnHold(requestId, reason);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Request put on hold");
+      setReason("");
+      onDone();
+      router.refresh();
+    });
+  }
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Put this request on hold</DialogTitle>
+          <DialogDescription>
+            The requester sees &ldquo;On hold&rdquo; with your reason on their request page. Nobody is emailed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor={`hold-reason-${requestId}`}>
+            Reason <span className="text-destructive">*</span>
+          </Label>
+          <Textarea
+            id={`hold-reason-${requestId}`}
+            rows={4}
+            maxLength={1000}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Waiting for the final copy from the requester."
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Go back
+          </Button>
+          <Button disabled={!reason.trim() || pending} onClick={confirm}>
+            Put on hold
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -581,9 +806,9 @@ export function LinkEditor({
   );
 }
 
-// Quick date editors on the request page's Pipeline section: Final Deadline
+// Quick date editors on the request page's Pipeline section: Final Delivery Deadline
 // (`date_needed`) and First Draft Deadline (owner, Nov 26). The First Draft
-// Deadline can't be after the Final Deadline (the database checks too).
+// Deadline can't be after the Final Delivery Deadline (the database checks too).
 export function DateNeededEditor({
   requestId,
   value,
@@ -597,7 +822,7 @@ export function DateNeededEditor({
     <DateFieldEditor
       requestId={requestId}
       value={value}
-      label="Final Deadline"
+      label="Final Delivery Deadline"
       onPick={(next) => ({ date_needed: next })}
       disabled={firstDraftDue ? { before: parseISO(firstDraftDue) } : undefined}
     />
@@ -720,7 +945,7 @@ export type GeneralInfo = {
 };
 
 // Edit the request's title and General Information (any Marketing team
-// member), including the Final Deadline (owner, Oct 22) and First Draft
+// member), including the Final Delivery Deadline (owner, Oct 22) and First Draft
 // Deadline (Nov 26); both also keep quick editors in the Pipeline section.
 export function GeneralInfoEditor({
   requestId,
@@ -754,7 +979,7 @@ export function GeneralInfoEditor({
     if (form.title.trim() !== value.title) patch.title = form.title;
     if (form.projectOverview.trim() !== value.projectOverview) {
       if (!form.projectOverview.trim()) {
-        toast.error("Please answer: Project Overview and Objective");
+        toast.error("Please answer: Project Overview and Background");
         return;
       }
       patch.project_overview = form.projectOverview;
@@ -762,7 +987,7 @@ export function GeneralInfoEditor({
     if (form.requesterName.trim() !== value.requesterName) patch.requester_name = form.requesterName;
     if (form.teamId !== value.teamId) patch.team_id = form.teamId;
     if (form.firstDraftDue && form.firstDraftDue > form.dateNeeded) {
-      toast.error("The First Draft Deadline must be on or before the Final Deadline.");
+      toast.error("The First Draft Deadline must be on or before the Final Delivery Deadline.");
       return;
     }
     if (form.dateNeeded !== value.dateNeeded) patch.date_needed = form.dateNeeded;
@@ -840,7 +1065,7 @@ export function GeneralInfoEditor({
               <Input id="gi-title" value={form.title} onChange={set("title")} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="gi-overview">Project Overview and Objective</Label>
+              <Label htmlFor="gi-overview">Project Overview and Background</Label>
               <Textarea id="gi-overview" rows={4} value={form.projectOverview} onChange={set("projectOverview")} />
             </div>
             <div className="space-y-2">
@@ -873,7 +1098,7 @@ export function GeneralInfoEditor({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="gi-date">Final Deadline</Label>
+                <Label htmlFor="gi-date">Final Delivery Deadline</Label>
                 <DatePickerField
                   id="gi-date"
                   value={form.dateNeeded}

@@ -5,7 +5,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { type AnswerValue, type FormQuestion, isOtherAnswer, OTHER_PREFIX, otherText } from "@/lib/requests/schema";
+import {
+  type AnswerValue,
+  type FormQuestion,
+  isNotApplicable,
+  isOtherAnswer,
+  NOT_APPLICABLE,
+  OTHER_PREFIX,
+  otherText,
+} from "@/lib/requests/schema";
+import { cn } from "@/lib/utils";
 
 const OTHER_CHOICE = "__other__";
 
@@ -25,12 +34,22 @@ export function DynamicQuestion({
   const id = `q-${q.id}`;
   const describedBy = [q.helpText && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   const isGroup = q.fieldType === "single_select" || q.fieldType === "multi_select";
+  const na = isNotApplicable(q, value);
 
   return (
-    <div className="space-y-2" role={isGroup ? "group" : undefined} aria-labelledby={isGroup ? `${id}-label` : undefined}>
+    <div
+      className="space-y-2"
+      role={isGroup ? "group" : undefined}
+      aria-labelledby={isGroup ? `${id}-label` : undefined}
+    >
       <Label id={`${id}-label`} htmlFor={isGroup ? undefined : id} className="leading-snug">
         {q.label}
-        {q.required && <span className="text-destructive" aria-hidden> *</span>}
+        {q.required && (
+          <span className="text-destructive" aria-hidden>
+            {" "}
+            *
+          </span>
+        )}
         {q.fieldType === "multi_select" && (
           <span className="font-normal text-muted-foreground"> (select all that apply)</span>
         )}
@@ -40,7 +59,23 @@ export function DynamicQuestion({
           {q.helpText}
         </p>
       )}
-      <Field id={id} question={q} value={value} onChange={onChange} invalid={!!error} describedBy={describedBy} />
+      {na ? (
+        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">Not applicable</p>
+      ) : (
+        <Field id={id} question={q} value={value} onChange={onChange} invalid={!!error} describedBy={describedBy} />
+      )}
+      {q.allowNa && (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${id}-na`}
+            checked={na}
+            onCheckedChange={(on) => onChange(on === true ? NOT_APPLICABLE : q.fieldType === "multi_select" ? [] : "")}
+          />
+          <Label htmlFor={`${id}-na`} className={cn("text-sm font-normal", !na && "text-muted-foreground")}>
+            Not applicable
+          </Label>
+        </div>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
           {error}
@@ -71,8 +106,48 @@ function Field({
   switch (q.fieldType) {
     case "long_text":
       return <Textarea id={id} rows={3} value={text} onChange={(e) => onChange(e.target.value)} {...aria} />;
+    case "email":
+      return (
+        <Input
+          id={id}
+          type="email"
+          autoComplete="off"
+          className="max-w-md"
+          value={text}
+          onChange={(e) => onChange(e.target.value)}
+          {...aria}
+        />
+      );
+    case "number":
+      return (
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id={id}
+            type="number"
+            inputMode="decimal"
+            className="w-40"
+            min={q.minValue ?? undefined}
+            max={q.maxValue ?? undefined}
+            value={text}
+            onChange={(e) => onChange(e.target.value)}
+            {...aria}
+          />
+          {(q.minValue !== null || q.maxValue !== null) && (
+            <span className="text-xs text-muted-foreground">{numberRange(q.minValue, q.maxValue)}</span>
+          )}
+        </div>
+      );
     case "date":
-      return <Input id={id} type="date" className="w-fit" value={text} onChange={(e) => onChange(e.target.value)} {...aria} />;
+      return (
+        <Input
+          id={id}
+          type="date"
+          className="w-fit"
+          value={text}
+          onChange={(e) => onChange(e.target.value)}
+          {...aria}
+        />
+      );
     case "single_select": {
       const other = isOtherAnswer(text);
       return (
@@ -179,4 +254,10 @@ function OtherOption({
       </div>
     </div>
   );
+}
+
+function numberRange(min: number | null, max: number | null) {
+  if (min !== null && max !== null) return `From ${min} to ${max}`;
+  if (min !== null) return `${min} or more`;
+  return `${max} or less`;
 }

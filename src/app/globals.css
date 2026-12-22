@@ -171,4 +171,8 @@ input::-ms-clear {
 .zebra > tbody > tr:nth-child(even) {
   background-color: color-mix(in srgb, var(--muted) 55%, var(--card));
 }
-
+/* Rows that open a request (LinkRow) keep the blue hover tint on striped
+   tables (owner, Dec 16: Rush Approvals). */
+.zebra > tbody > tr.cursor-pointer:hover {
+  background-color: var(--brand-soft);
+}

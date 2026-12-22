@@ -11,7 +11,7 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? "
 // met, then how long the review rounds take and who they wait on. Month on
 // Month adds a month-by-month table.
 export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: MonthRow[]; mom: boolean }) {
-  const [at1, at2, at3] = t.finishedAt;
+  const [at1 = 0, at2 = 0, at3 = 0, at4 = 0] = t.finishedAt;
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -33,7 +33,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
         <SummaryBox
           title="Review rounds per request"
           value={num(t.avgRounds)}
-          lines={[`Finished at 1st draft ${at1} · V2 ${at2} · V3 ${at3}`]}
+          lines={[`Finished at 1st draft ${at1} · V2 ${at2} · V3 ${at3} · V4 ${at4}`]}
         />
       </div>
       <p className="text-xs text-muted-foreground">
@@ -47,7 +47,9 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
           <CardHeader>
             <CardTitle>Turnaround and reviews by month</CardTitle>
             <CardDescription>
-              1st drafts count in the month they were sent; completions in the month they were completed.
+              Waiting time counts in the month the dates were settled (or the request was returned or cancelled); 1st
+              drafts in the month they were sent; completions in the month they were completed. Turnaround runs from the
+              dates being settled.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -56,10 +58,11 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
                 <thead>
                   <tr className="border-b text-muted-foreground">
                     <th className="sticky left-0 z-10 bg-card px-3 py-2 text-left font-medium">Month</th>
+                    <th className={th}>Waiting</th>
                     <th className={th}>To 1st draft</th>
                     <th className={th}>To completed</th>
                     <th className={th}>1st draft on time</th>
-                    <th className={th}>Final Deadline met</th>
+                    <th className={th}>Final Delivery Deadline met</th>
                     <th className={th}>Review stretch</th>
                     <th className={th}>Requester</th>
                     <th className={th}>Designer</th>
@@ -70,6 +73,7 @@ export function ReviewCards({ t, months, mom }: { t: PeriodTotals; months: Month
                   {months.map((m) => (
                     <tr key={m.month} className="border-b last:border-0">
                       <td className="sticky left-0 z-10 bg-inherit px-3 py-2">{m.label}</td>
+                      <td className={td}>{num(m.avgWaiting)}</td>
                       <td className={td}>{num(m.avgFirstDraft)}</td>
                       <td className={td}>{num(m.avgTurnaround)}</td>
                       <td className={td}>{onTimeRate(m.firstOnTime, m.firstOnTimeOf)}</td>

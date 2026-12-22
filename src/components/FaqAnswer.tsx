@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { type FaqInline, parseFaq } from "@/lib/faq-format";
+import { type FaqInline, parseFaq, parseInline } from "@/lib/faq-format";
 
 // Shows an FAQ answer (formatting codes in src/lib/faq-format.ts).
 function inline(nodes: FaqInline[]): ReactNode[] {
@@ -35,12 +35,18 @@ function inline(nodes: FaqInline[]): ReactNode[] {
   });
 }
 
-export function FaqAnswer({ text }: { text: string }) {
+// One line of text with the same codes (help text under a form field).
+export function FaqInlineText({ text }: { text: string }) {
+  return <>{inline(parseInline(text))}</>;
+}
+
+// `numbered`: bullets show as 1. 2. 3. (the request form's acknowledgement).
+export function FaqAnswer({ text, numbered = false }: { text: string; numbered?: boolean }) {
   return (
     <div className="space-y-3">
       {parseFaq(text).map((b, i) =>
         b.kind === "ul" ? (
-          <ul key={i} className="list-disc space-y-1 pl-5">
+          <ul key={i} className={numbered ? "list-decimal space-y-2 pl-5" : "list-disc space-y-1 pl-5"}>
             {b.items.map((item, j) => (
               <li key={j}>{inline(item)}</li>
             ))}

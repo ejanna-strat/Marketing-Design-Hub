@@ -17,8 +17,9 @@ export const STATUSES: { value: RequestStatus; label: string; requesterLabel?: s
     label: "In progress",
     badge: "bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300",
   },
-  // Three review rounds (owner, Nov 26): the old "For requester's review"
-  // is the 1st draft. V3 is the last round.
+  // Review rounds (owner, Nov 26): the old "For requester's review" is the
+  // 1st draft. V4 (Release 2, owner Dec 14) is only for tiers with 3
+  // revision rounds; the tier sets the last round (`lastReviewRound`).
   {
     value: "for_review",
     label: "For review – 1st draft",
@@ -33,6 +34,11 @@ export const STATUSES: { value: RequestStatus; label: string; requesterLabel?: s
     value: "for_review_v3",
     label: "For review – V3",
     badge: "bg-fuchsia-100 dark:bg-fuchsia-500/20 text-fuchsia-800 dark:text-fuchsia-300",
+  },
+  {
+    value: "for_review_v4",
+    label: "For review – V4",
+    badge: "bg-pink-100 dark:bg-pink-500/20 text-pink-800 dark:text-pink-300",
   },
   {
     value: "for_revision",
@@ -56,10 +62,31 @@ const byValue = new Map(STATUSES.map((s) => [s.value, s]));
 // Requests page (owner, Oct 20).
 export const INACTIVE_STATUSES = ["rejected", "cancelled"] as const;
 
-// The three review rounds, in order (owner, Nov 26).
-export const REVIEW_STATUSES = ["for_review", "for_review_v2", "for_review_v3"] as const;
+// The review rounds, in order (owner, Nov 26; V4 since Dec 14).
+export const REVIEW_STATUSES = ["for_review", "for_review_v2", "for_review_v3", "for_review_v4"] as const;
 
-// Which review round a status is (1–3), or null.
+// Shown to the requester at the last review round, on their request page and
+// in the review email (Lead Designer, Dec 22: from the proposed SLA).
+export const LAST_ROUND_NOTE =
+  "If an additional revision round is necessary, and it's not caused by the design itself, submit a new request to enter the production queue.";
+
+// The last review round a tier allows: 1 + its revision rounds, 1–4 (no tier
+// = 2 revision rounds = V3). Same as `last_review_round()` in the database.
+export function lastReviewRound(revisionRounds: number | null | undefined): number {
+  return Math.min(4, Math.max(1, 1 + (revisionRounds ?? 2)));
+}
+
+// "V3", or "the 1st draft" for round 1.
+export function roundName(round: number): string {
+  return round <= 1 ? "the 1st draft" : `V${round}`;
+}
+
+// "1st draft" or "V2": a review round's short name (Release 3).
+export function reviewRoundLabel(round: number): string {
+  return round <= 1 ? "1st draft" : `V${round}`;
+}
+
+// Which review round a status is (1–4), or null.
 export function reviewStage(status: string): number | null {
   const i = (REVIEW_STATUSES as readonly string[]).indexOf(status);
   return i < 0 ? null : i + 1;
@@ -73,7 +100,7 @@ export const OPEN_WORK_STATUSES = [
   "for_revision",
 ] as const satisfies readonly RequestStatus[];
 
-// The Pendings tabs (§7.2 #5), in order. For Review holds all three review
+// The Pendings tabs (§7.2 #5), in order. For Review holds all the review
 // rounds; `status` is the tab's key in the URL.
 export const PENDING_TABS: { status: RequestStatus; statuses: readonly RequestStatus[]; label: string }[] = [
   { status: "new_request", statuses: ["new_request"], label: "New Requests" },
@@ -103,19 +130,22 @@ export const NEEDS_DESIGNER = new Set<RequestStatus>(["in_progress", ...REVIEW_S
 export const LINK_REQUIRED = new Set<string>([...REVIEW_STATUSES, "for_revision", "completed"]);
 
 // Why a review round can't be picked yet (owner, Nov 26): rounds go in
-// order, V3 is the last (after it only Completed, On hold or Cancelled), and
-// going back to an earlier round is a correction for Super Admins, Lead
-// Designers and the request's own designers (owner, Nov 27). `round` = the
-// request's latest review round (0–3). The database checks the same
-// (0049_first_draft_and_rounds.sql, 0050_designers_correct_rounds.sql).
-export function reviewLock(status: string, round: number, canCorrect: boolean): string | null {
+// order, the tier's last round (`lastRound`, V3 or V4 since Dec 14) ends
+// them (after it only Completed, On hold or Cancelled), and going back to an
+// earlier round is a correction for Super Admins, Lead Designers and the
+// request's own designers (owner, Nov 27). `round` = the request's latest
+// review round (0–4). The database checks the same
+// (0050_designers_correct_rounds.sql, 0059_tier_rounds_on_hold.sql).
+export function reviewLock(status: string, round: number, canCorrect: boolean, lastRound = 3): string | null {
   const stage = reviewStage(status);
   if (stage !== null) {
-    if (stage > round + 1) return stage === 2 ? "send the 1st draft first" : "send V2 first";
+    if (stage > round + 1) return stage === 2 ? "send the 1st draft first" : `send V${stage - 1} first`;
+    if (stage > lastRound) return `this tier ends at ${roundName(lastRound)}`;
     if (stage < round && !canCorrect) return "already past this round";
     return null;
   }
-  if (round >= 3 && (status === "in_progress" || status === "for_revision")) return "V3 is the last round";
+  if (round >= lastRound && (status === "in_progress" || status === "for_revision"))
+    return `${roundName(lastRound).replace("the 1st", "1st")} is the last round`;
   return null;
 }
 
@@ -127,6 +157,7 @@ const EMAIL_COLORS: Record<RequestStatus, { bg: string; text: string }> = {
   for_review: { bg: "#ede9fe", text: "#5b21b6" },
   for_review_v2: { bg: "#f3e8ff", text: "#6b21a8" },
   for_review_v3: { bg: "#fae8ff", text: "#86198f" },
+  for_review_v4: { bg: "#fce7f3", text: "#9d174d" },
   for_revision: { bg: "#ffedd5", text: "#7c2d12" },
   completed: { bg: "#d1fae5", text: "#065f46" },
   rejected: { bg: "#fee2e2", text: "#991b1b" },
@@ -182,9 +213,15 @@ export function statusFilterOptions(include: readonly string[] | null, present: 
 // don't change a request's status at all, On hold and Cancel included (owner,
 // Nov 20; was On hold / Cancel only since Oct 30), and can't change designers.
 // The database checks too (0043_admins_no_status.sql).
-export type DesignerViewer = { designerId: string | null; isManager: boolean; isAdmin: boolean };
+// Marketing Leads without a Designer tag are the same (owner, Dec 14).
+export type DesignerViewer = {
+  designerId: string | null;
+  isManager: boolean;
+  isAdmin: boolean;
+  isMarketingLead?: boolean;
+};
 export function adminOnly(viewer: DesignerViewer) {
-  return viewer.isAdmin && !viewer.isManager && !viewer.designerId;
+  return (viewer.isAdmin || !!viewer.isMarketingLead) && !viewer.isManager && !viewer.designerId;
 }
 
 // Who can change a request's designers (owner, Nov 12; several designers,

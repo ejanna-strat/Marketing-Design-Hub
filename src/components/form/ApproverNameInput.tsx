@@ -13,7 +13,7 @@ export type Approver = { name: string; email: string };
 // Oct 22): it opens on click or while typing, narrows as they type, and
 // picking one fills both Approver Name and Approver Email. Arrow keys and
 // Enter work too. The × on a suggestion removes it (it comes back if that
-// approver is used again).
+// approver is used again). Also used for BU Head Name (owner, Dec 16).
 export function ApproverNameInput({
   id,
   value,
@@ -21,6 +21,8 @@ export function ApproverNameInput({
   onPick,
   recent: initialRecent,
   invalid,
+  heading = "Recent approvers",
+  inputClassName,
 }: {
   id: string;
   value: string;
@@ -28,6 +30,8 @@ export function ApproverNameInput({
   onPick: (approver: Approver) => void;
   recent: Approver[];
   invalid?: boolean;
+  heading?: string;
+  inputClassName?: string;
 }) {
   const listId = useId();
   const [recent, setRecent] = useState(initialRecent);
@@ -59,6 +63,7 @@ export function ApproverNameInput({
       <Input
         id={id}
         value={value}
+        className={inputClassName}
         autoComplete="off"
         role="combobox"
         aria-expanded={show}
@@ -97,11 +102,11 @@ export function ApproverNameInput({
         <ul
           id={listId}
           role="listbox"
-          aria-label="Recent approvers"
+          aria-label={heading}
           className="absolute top-full right-0 left-0 z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border bg-popover p-1 text-sm shadow-md"
         >
           <li className="px-2 py-1 text-xs text-muted-foreground" role="presentation">
-            Recent approvers
+            {heading}
           </li>
           {matches.map((a, i) => (
             <li

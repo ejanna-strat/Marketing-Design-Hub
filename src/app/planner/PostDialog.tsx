@@ -15,6 +15,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
@@ -256,6 +257,7 @@ export function PostDialog({
   copyOf?: PlannerPost | null;
   onDuplicate?: (post: PlannerPost) => void;
 }) {
+  const router = useRouter();
   const uid = useId();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState(post?.title ?? copyOf?.title ?? initialTitle);
@@ -442,11 +444,32 @@ export function PostDialog({
     ? `Set ${copyField.label} to ${copyField.design_options.join(" or ")} first.`
     : `No ${copyField?.label ?? "Artwork Copy Status"} stage allows design requests yet (Planner Settings → Fields).`;
   const canFile = designOk && !isIdea && !designId;
-  // Live release (owner, Dec 17): the Creative Hub form on live is the current
-  // one, so File Design Request opens it in a new tab as it is; once filed,
-  // the request is linked here with "Link existing request".
+  // Faster (owner, Dec 16): the request form is fetched ahead, and an
+  // unchanged, saved post opens it straight away without saving again.
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (canFile) router.prefetch("/requests/new");
+  }, [canFile, router]);
   function fileRequest() {
-    window.open("/requests/new", "_blank", "noopener");
+    const gap = firstGap();
+    if (gap) {
+      showError(gap.message, gap.field);
+      return;
+    }
+    setOpening(true);
+    if (post && !dirty) {
+      router.push(`/requests/new?post=${post.id}`);
+      return;
+    }
+    startTransition(async () => {
+      const result = await savePost(input());
+      if (!result.ok) {
+        showError(result.error, result.field);
+        setOpening(false);
+        return;
+      }
+      router.push(`/requests/new?post=${result.id}`);
+    });
   }
 
   function act(action: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string) {
@@ -1066,9 +1089,9 @@ export function PostDialog({
                       </p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button disabled={!canFile || pending} onClick={fileRequest}>
+                      <Button disabled={!canFile || pending || opening} onClick={fileRequest}>
                         <FilePlus2Icon />
-                        File Design Request
+                        {opening ? "Opening…" : "File Design Request"}
                       </Button>
                       {/* Also waits for Artwork Copy Status (owner, Dec 17). */}
                       <Button
@@ -1081,11 +1104,6 @@ export function PostDialog({
                       >
                         Use template
                       </Button>
-                      {canFile && (
-                        <span className="text-xs text-muted-foreground">
-                          Opens the request form in a new tab. Once filed, link it below with its Request ID.
-                        </span>
-                      )}
                       {!canFile && (
                         <span className="text-xs text-muted-foreground">
                           {!designOk ? designHint : isIdea ? "To file a request, give the entry a date first." : ""}

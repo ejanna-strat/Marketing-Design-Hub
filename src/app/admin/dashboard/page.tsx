@@ -21,7 +21,7 @@ import {
 import { MetricRows } from "@/components/MetricRows";
 import { turnaroundRow } from "@/components/turnaroundRow";
 import { loadOffDays } from "@/lib/holidays";
-import { average, deadlineStats, workingDays } from "@/lib/turnaround";
+import { average, daysToComplete, deadlineStats } from "@/lib/turnaround";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +48,7 @@ export default async function DashboardPage() {
       supabase
         .from("requests")
         .select(
-          "id, status, created_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
+          "id, status, created_at, updated_at, dates_settled_at, date_completed, date_needed, first_draft_at, first_draft_due, review_round, is_deal, deal_size, request_type_id, team:teams(name, is_marketing), request_type:request_types(name)",
         )
         .gte("created_at", yearStart),
       supabase.from("requests").select("status").in("status", PENDING_STATUSES),
@@ -104,9 +104,9 @@ export default async function DashboardPage() {
   }));
   const totalPending = pendingCounts.reduce((n, t) => n + t.count, 0);
 
-  // Working days (Mon–Fri, minus greyed-out holidays) from request date to date completed.
+  // Working days (Mon–Fri, minus greyed-out holidays) from the dates being settled to date completed.
   const done = rows.filter((r) => r.status === "completed" && r.date_completed);
-  const turnaround = average(done.map((r) => workingDays(r.created_at, r.date_completed!, off)));
+  const turnaround = average(done.map((r) => daysToComplete(r, off)));
   // 1st drafts and deadlines for this year's requests (owner, Nov 26).
   const deadlines = deadlineStats(rows, (ts) => !!ts, off);
   // Review rounds of this year's completed requests that went through review.

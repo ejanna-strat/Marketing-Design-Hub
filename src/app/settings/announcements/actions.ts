@@ -134,22 +134,3 @@ export async function deleteAnnouncement(id: string): Promise<Result> {
   refresh();
   return { ok: true };
 }
-
-// Ticks or unticks a team member as someone who can post. Super Admins only.
-export async function setPoster(userId: string, canPost: boolean): Promise<Result> {
-  const user = await getCurrentUser();
-  if (!user?.isSuperAdmin) return { ok: false, error: "Only Super Admins can choose who posts announcements." };
-  if (!z.string().uuid().safeParse(userId).success) return { ok: false, error: "Please try again." };
-
-  const supabase = await createClient();
-  const { error } = canPost
-    ? await supabase
-        .from("announcement_posters")
-        .upsert({ user_id: userId, added_by: user.id }, { onConflict: "user_id", ignoreDuplicates: true })
-    : await supabase.from("announcement_posters").delete().eq("user_id", userId);
-  if (error) return failed(error);
-
-  // Who sees Settings and the panel's Add button changes everywhere.
-  revalidatePath("/", "layout");
-  return { ok: true };
-}

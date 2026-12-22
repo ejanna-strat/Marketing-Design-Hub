@@ -11,7 +11,18 @@ import { DynamicQuestion } from "@/components/form/DynamicQuestion";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type AnswersFormValues, type AnswerValue, buildAnswersSchema, type FormQuestion } from "@/lib/requests/schema";
+import {
+  type AnswersFormValues,
+  type AnswerValue,
+  buildAnswersSchema,
+  type FormQuestion,
+  type QuestionSection,
+  SECTION_TITLES,
+} from "@/lib/requests/schema";
+
+// The general sections every type answers, around the type's own questions
+// (owner, Dec 14), in form order.
+const GROUPS: (QuestionSection | null)[] = ["overview", null, "audience", "common", "timeline"];
 
 export function SpecsForm({
   requestId,
@@ -36,7 +47,8 @@ export function SpecsForm({
     reset,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<AnswersFormValues>({
-    resolver: zodResolver(buildAnswersSchema(questions)),
+    // Not required here: older requests don't have the newer questions.
+    resolver: zodResolver(buildAnswersSchema(questions, { required: false })),
     defaultValues: { answers: initialAnswers },
   });
   const answerErrors = errors.answers as Record<string, { message?: string }> | undefined;
@@ -56,7 +68,9 @@ export function SpecsForm({
     () => {
       toast.error("Please check the highlighted questions.");
       requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>("[aria-invalid=true]")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+        document
+          .querySelector<HTMLElement>("[aria-invalid=true]")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" }),
       );
     },
   );
@@ -69,31 +83,49 @@ export function SpecsForm({
         <h1 className="text-2xl font-bold">Edit specifications</h1>
         <p className="text-muted-foreground">{title}</p>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Request Specifications</CardTitle>
-          <CardDescription>
-            {typeName}. The type of design request can&apos;t be changed; changes are saved to the activity log.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {questions.map((q) => (
-            <Controller
-              key={q.id}
-              control={control}
-              name={`answers.${q.id}`}
-              render={({ field }) => (
-                <DynamicQuestion question={q} value={field.value} onChange={field.onChange} error={answerErrors?.[q.id]?.message} />
+      {GROUPS.map((group) => {
+        const groupQuestions = questions.filter((q) => (q.section ?? null) === group);
+        if (groupQuestions.length === 0) return null;
+        return (
+          <Card key={group ?? "type"}>
+            <CardHeader>
+              <CardTitle>{group ? SECTION_TITLES[group] : "Request Specifications"}</CardTitle>
+              {!group && (
+                <CardDescription>
+                  {typeName}. The type of design request can&apos;t be changed; changes are saved to the activity log.
+                </CardDescription>
               )}
-            />
-          ))}
-        </CardContent>
-      </Card>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {groupQuestions.map((q) => (
+                <Controller
+                  key={q.id}
+                  control={control}
+                  name={`answers.${q.id}`}
+                  render={({ field }) => (
+                    <DynamicQuestion
+                      question={q}
+                      value={field.value}
+                      onChange={field.onChange}
+                      error={answerErrors?.[q.id]?.message}
+                    />
+                  )}
+                />
+              ))}
+            </CardContent>
+          </Card>
+        );
+      })}
       <div className="flex items-center justify-end gap-3">
         <Button asChild variant="outline" size="lg">
           <Link href={`/admin/requests/${code}`}>Cancel</Link>
         </Button>
-        <Button type="submit" size="lg" disabled={isSubmitting || !isDirty} title={!isDirty ? "No changes to save yet" : undefined}>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isSubmitting || !isDirty}
+          title={!isDirty ? "No changes to save yet" : undefined}
+        >
           {isSubmitting ? "Saving…" : "Save changes"}
         </Button>
       </div>

@@ -1,12 +1,12 @@
 import { Link } from "@react-email/components";
 import { theme } from "@/config/theme";
 import type { OutputLinkItem } from "@/lib/links";
-import { REVIEW_STATUSES } from "@/lib/statuses";
+import { LAST_ROUND_NOTE, REVIEW_STATUSES } from "@/lib/statuses";
 import { EmailLayout, FOOTERS, OutputLinksValue, Paragraph } from "./Layout";
 
 // N7 — to the requester at each review round (owner, Nov 26): the 1st draft
-// (the old "For requester's review"), V2 and V3. V3 is the last round.
-export type ReviewStage = 1 | 2 | 3;
+// (the old "For requester's review"), V2, V3 and, for Tiers 4–5, V4 (Dec 14).
+export type ReviewStage = 1 | 2 | 3 | 4;
 
 const COPY: Record<ReviewStage, { subject: string; label: string; output: string }> = {
   1: {
@@ -24,6 +24,11 @@ const COPY: Record<ReviewStage, { subject: string; label: string; output: string
     label: "Revised Output for Review",
     output: "revised design output (V3)",
   },
+  4: {
+    subject: "Revised Design Output Ready (V4)",
+    label: "Revised Output for Review",
+    output: "revised design output (V4)",
+  },
 };
 
 export const n7Subject = (title: string, stage: ReviewStage = 1) => `${COPY[stage].subject}: ${title}`;
@@ -37,6 +42,10 @@ export function N7ForReview(p: {
   outputLinks: OutputLinkItem[];
   url: string;
   stage?: ReviewStage;
+  // Release 3 (owner, Dec 14): revision rounds left after this one (from the
+  // tier) and the designer's note when they resolved the last revisions.
+  roundsLeft?: number;
+  designerNote?: string | null;
 }) {
   const stage = p.stage ?? 1;
   const copy = COPY[stage];
@@ -56,6 +65,7 @@ export function N7ForReview(p: {
           ),
         },
         { label: "Designer", value: p.designerName },
+        ...(p.designerNote ? [{ label: "Designer's note", value: p.designerNote }] : []),
         {
           label: p.outputLinks.length > 1 ? "Links to Output" : "Link to Output",
           value: <OutputLinksValue links={p.outputLinks} />,
@@ -63,15 +73,31 @@ export function N7ForReview(p: {
       ]}
       closing={<Paragraph>Thank you.</Paragraph>}
       button={{ text: "View Request Output", href: p.outputLinks[0]?.url ?? p.url }}
+      secondaryButton={{ text: "Approve or Request Revisions", href: p.url }}
       footer={FOOTERS.requester}
     >
       <Paragraph>The {copy.output} for your request is ready for review.</Paragraph>
       <Paragraph>
-        Please coordinate with {p.designerName} to review the output and provide any feedback or revisions needed.
+        Please review it, then open your request to <strong>approve the final output</strong> or{" "}
+        <strong>request revisions</strong>. You can also coordinate with {p.designerName}.
       </Paragraph>
-      {stage === 3 && (
-        <Paragraph>This is the last review round, so please send all remaining changes in this round.</Paragraph>
-      )}
+      {p.roundsLeft === 0 ? (
+        <>
+          <Paragraph>This is the last review round, so it can only be approved.</Paragraph>
+          <Paragraph>
+            <strong>{LAST_ROUND_NOTE}</strong>
+          </Paragraph>
+        </>
+      ) : p.roundsLeft !== undefined ? (
+        <Paragraph>
+          {p.roundsLeft} revision round{p.roundsLeft === 1 ? "" : "s"} left. Please put all your changes for this round
+          in one revision request.
+        </Paragraph>
+      ) : null}
+      <Paragraph>
+        If we don&apos;t hear from you, we&apos;ll send a reminder after 2 working days and another 2 working days
+        later. Two working days after that, the request is marked Completed.
+      </Paragraph>
     </EmailLayout>
   );
 }

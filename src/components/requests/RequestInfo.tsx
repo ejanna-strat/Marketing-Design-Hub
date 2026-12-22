@@ -4,6 +4,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatPeso } from "@/lib/money";
 import { answerText, type RequestDetail } from "@/lib/requests/detail";
+import { PROJECT_OVERVIEW_LABEL, type QuestionSection, SECTION_TITLES } from "@/lib/requests/schema";
 
 // General Information and Request Specifications of one request (read-only),
 // in two compact columns. Used by the requester and staff request pages.
@@ -32,9 +33,19 @@ export function RequestInfo({
 
   // Older requests also have the overview among their specification answers;
   // it now shows under General Information instead (owner, Oct 22).
-  const specAnswers = request.answers.filter(
-    (a) => !(request.project_overview && a.question_label_snapshot === "Project Overview and Objective"),
+  const typeAnswers = request.answers.filter(
+    (a) =>
+      !a.question?.section &&
+      !(request.project_overview && a.question_label_snapshot === "Project Overview and Objective"),
   );
+  // Answers to the general questions every type answers (owner, Dec 14).
+  const inSection = (section: QuestionSection) => request.answers.filter((a) => a.question?.section === section);
+  const answerItems = (answers: typeof request.answers) =>
+    answers.map((a) => (
+      <Item key={a.id} label={a.question_label_snapshot} value={<LinkifiedText text={answerText(a.value)} />} wide />
+    ));
+  const audience = inSection("audience");
+  const common = inSection("common");
 
   return (
     <>
@@ -63,12 +74,33 @@ export function RequestInfo({
             <Item label="Business Unit" value={request.team?.name} wide />
             <Item label="Request Title" value={request.title} wide />
             <Item
-              label="Project Overview and Objective"
+              label={PROJECT_OVERVIEW_LABEL}
               value={request.project_overview && <LinkifiedText text={request.project_overview} />}
               wide
             />
+            {answerItems(inSection("overview"))}
             <Item label="First Draft Deadline" value={formatDate(request.first_draft_due)} />
-            <Item label="Final Deadline" value={formatDate(request.date_needed)} />
+            <Item label="Final Delivery Deadline" value={formatDate(request.date_needed)} />
+            {answerItems(inSection("timeline"))}
+            {request.tier_info && (
+              <Item
+                label={request.is_rush ? "Tier · Rush request" : "Tier"}
+                wide
+                value={
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    Tier {request.tier}: {request.tier_info.name}
+                    {request.is_rush && (
+                      <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+                        RUSH
+                      </span>
+                    )}
+                  </span>
+                }
+              />
+            )}
+            {request.is_rush && request.bu_head_name && (
+              <Item label="BU Head (rush request)" wide value={`${request.bu_head_name} · ${request.bu_head_email}`} />
+            )}
             <Item label="Final Approver of the Design" value={approver} wide />
             <Item
               label="Associated Deal"
@@ -81,6 +113,17 @@ export function RequestInfo({
         </CardContent>
       </Card>
 
+      {audience.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.audience}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="space-y-4">{answerItems(audience)}</dl>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Request Specifications</CardTitle>
@@ -88,22 +131,24 @@ export function RequestInfo({
           {specsActions && <CardAction>{specsActions}</CardAction>}
         </CardHeader>
         <CardContent>
-          {specAnswers.length === 0 ? (
+          {typeAnswers.length === 0 ? (
             <p className="text-sm text-muted-foreground">No specifications were given.</p>
           ) : (
-            <dl className="space-y-4">
-              {specAnswers.map((a) => (
-                <Item
-                  key={a.id}
-                  label={a.question_label_snapshot}
-                  value={<LinkifiedText text={answerText(a.value)} />}
-                  wide
-                />
-              ))}
-            </dl>
+            <dl className="space-y-4">{answerItems(typeAnswers)}</dl>
           )}
         </CardContent>
       </Card>
+
+      {common.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{SECTION_TITLES.common}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="space-y-4">{answerItems(common)}</dl>
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }
