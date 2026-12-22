@@ -2,6 +2,7 @@
 
 import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -122,10 +123,29 @@ export function QuestionDialog({
     });
   }
 
+  // Unsaved changes ask before the pop-up closes or the page is left (owner, Dec 22).
+  const formRef = useRef<HTMLFormElement>(null);
+  const snapshot = () =>
+    JSON.stringify([
+      label,
+      helpText,
+      fieldType,
+      options.map((o) => o.text),
+      allowOther,
+      required,
+      allowNa,
+      star,
+      minValue,
+      maxValue,
+    ]);
+  const [initial] = useState(snapshot);
+  const dirty = snapshot() !== initial;
+  const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{isNew ? "Add question" : "Edit question"}</DialogTitle>
             <DialogDescription>
@@ -319,7 +339,7 @@ export function QuestionDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
@@ -327,6 +347,7 @@ export function QuestionDialog({
             </Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   );
