@@ -5,7 +5,15 @@ import { CalendarIcon, PencilIcon, PlusIcon, UsersIcon, XIcon } from "lucide-rea
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { cancelRequest, putOnHold, type RequestPatch, setDesigners, updateRequest } from "@/app/admin/actions";
+import {
+  cancelRequest,
+  checkWipStart,
+  putOnHold,
+  type RequestPatch,
+  setDesigners,
+  updateRequest,
+  type WipOver,
+} from "@/app/admin/actions";
 import { ConfirmLeaveDialog } from "@/components/form/UnsavedChangesGuard";
 import { OutputLinkList, OutputLinksCell } from "@/components/LinkifiedText";
 import { Button } from "@/components/ui/button";
@@ -37,7 +45,16 @@ import {
 } from "@/lib/links";
 import { digitsOnly } from "@/lib/money";
 import { type RequestDesigner, sortDesigners } from "@/lib/requests/designers";
-import { LINK_REQUIRED, NEEDS_DESIGNER, reviewLock, reviewStage, STATUSES, statusBadgeClass } from "@/lib/statuses";
+import {
+  LINK_REQUIRED,
+  NEEDS_DESIGNER,
+  reviewLock,
+  reviewStage,
+  STATUSES,
+  statusBadgeClass,
+  statusLabel,
+} from "@/lib/statuses";
+import { WIP_CAP, WIP_STATUSES } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 
 // Inline editors for pipeline fields, used in the Pipeline table and on the
@@ -137,6 +154,15 @@ export function StatusSelect({
   // (owner, Dec 14).
   const [cancelling, setCancelling] = useState(false);
   const [holding, setHolding] = useState(false);
+  // WIP cap (Lead Designer, Dec 22): starting work checks the designers'
+  // WIP points first and explains when it would go over.
+  const [wip, setWip] = useState<{ next: string; over: WipOver[] } | null>(null);
+  const [checking, startCheck] = useTransition();
+  function change(next: string) {
+    const previous = current;
+    setCurrent(next);
+    save({ status: next as RequestPatch["status"] }, "Status updated", () => setCurrent(previous));
+  }
 
   return (
     <>
@@ -158,9 +184,18 @@ export function StatusSelect({
           setCurrent("on_hold");
         }}
       />
+      <WipCapDialog
+        requestId={requestId}
+        check={wip}
+        onClose={() => setWip(null)}
+        onStart={(next) => {
+          setWip(null);
+          change(next);
+        }}
+      />
       <Select
         value={current}
-        disabled={pending || awaitingMe || designTeamOnly}
+        disabled={pending || checking || awaitingMe || designTeamOnly}
         onValueChange={(next) => {
           if (next === "cancelled") {
             setCancelling(true);
@@ -170,9 +205,15 @@ export function StatusSelect({
             setHolding(true);
             return;
           }
-          const previous = current;
-          setCurrent(next);
-          save({ status: next as RequestPatch["status"] }, "Status updated", () => setCurrent(previous));
+          if (WIP_STATUSES.has(next) && !WIP_STATUSES.has(current)) {
+            startCheck(async () => {
+              const { over } = await checkWipStart(requestId, next);
+              if (over.length) setWip({ next, over });
+              else change(next);
+            });
+            return;
+          }
+          change(next);
         }}
       >
         <SelectTrigger
@@ -205,6 +246,108 @@ export function StatusSelect({
           })}
         </SelectContent>
       </Select>
+    </>
+  );
+}
+
+// Starting this request would take a designer over the WIP cap: shows their
+// active work, lets them put an In progress request on hold, then re-checks.
+// Otherwise the request stays as it is (Not started).
+function WipCapDialog({
+  requestId,
+  check,
+  onClose,
+  onStart,
+}: {
+  requestId: string;
+  check: { next: string; over: WipOver[] } | null;
+  onClose: () => void;
+  onStart: (next: string) => void;
+}) {
+  const [over, setOver] = useState<WipOver[]>([]);
+  const [shown, setShown] = useState<typeof check>(null);
+  if (check !== shown) {
+    setShown(check);
+    if (check) setOver(check.over);
+  }
+  const [holdId, setHoldId] = useState<string | null>(null);
+  const [checking, startCheck] = useTransition();
+  const fits = over.length === 0;
+  function recheck() {
+    if (!check) return;
+    startCheck(async () => setOver((await checkWipStart(requestId, check.next)).over));
+  }
+  return (
+    <>
+      <Dialog open={!!check && !holdId} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{fits ? "Ready to start" : "Over the WIP limit"}</DialogTitle>
+            <DialogDescription>
+              {fits
+                ? `This request now fits within the ${WIP_CAP}-point limit.`
+                : `A designer can have at most ${WIP_CAP} WIP points of active work. Put an In progress request on hold or finish one first, or leave this request as Not started for now.`}
+            </DialogDescription>
+          </DialogHeader>
+          {!fits && (
+            <div className="max-h-[50vh] space-y-4 overflow-y-auto">
+              {over.map((d) => (
+                <div key={d.name} className="space-y-2">
+                  <p className="text-sm">
+                    Starting this would put <span className="font-medium">{d.name}</span> at{" "}
+                    <span className="font-medium text-red-600 dark:text-red-400">
+                      {d.total} of {WIP_CAP}
+                    </span>{" "}
+                    WIP points.
+                  </p>
+                  <ul className="divide-y rounded-md border text-sm">
+                    {d.work.map((w) => (
+                      <li key={w.id} className="flex items-center gap-2 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <a
+                            href={`/admin/requests/${w.code}`}
+                            target="_blank"
+                            rel="noopener"
+                            className="font-medium text-brand hover:underline"
+                          >
+                            {w.code}
+                          </a>{" "}
+                          <span className="text-muted-foreground">· {w.title}</span>
+                          <div className="text-xs text-muted-foreground">
+                            {statusLabel(w.status)} · {w.points} WIP {w.points === 1 ? "point" : "points"}
+                          </div>
+                        </div>
+                        {w.status === "in_progress" && (
+                          <Button size="sm" variant="outline" onClick={() => setHoldId(w.id)} disabled={checking}>
+                            Put on hold
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              {fits ? "Not now" : "Keep as Not started"}
+            </Button>
+            <Button disabled={!fits || checking} onClick={() => check && onStart(check.next)}>
+              Start this request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <OnHoldDialog
+        requestId={holdId ?? ""}
+        open={!!holdId}
+        onClose={() => setHoldId(null)}
+        onDone={() => {
+          setHoldId(null);
+          recheck();
+        }}
+      />
     </>
   );
 }

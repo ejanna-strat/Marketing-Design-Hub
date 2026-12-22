@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2Icon, HammerIcon, MessageSquarePlusIcon, PencilIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -24,7 +25,7 @@ import {
   resolveRevision,
   startRevision,
 } from "@/lib/requests/revision-actions";
-import { reviewRoundLabel, reviewStage } from "@/lib/statuses";
+import { LAST_ROUND_NOTE, reviewRoundLabel, reviewStage } from "@/lib/statuses";
 import { cn } from "@/lib/utils";
 
 // Release 3 (owner, Dec 14): the "Revision requests" box on the request page.
@@ -74,7 +75,6 @@ export function RevisionsBox({
   revisions,
   audience,
   canAct,
-  designerName,
 }: {
   requestId: string;
   code: string;
@@ -86,7 +86,6 @@ export function RevisionsBox({
   // Team: the request's accepted designers and Super Admins / Lead Designers.
   // Requester: their own request.
   canAct: boolean;
-  designerName: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -97,6 +96,7 @@ export function RevisionsBox({
   const [resolving, setResolving] = useState<RevisionItem | null>(null);
   const [note, setNote] = useState("");
   const [approving, setApproving] = useState(false);
+  const [thanked, setThanked] = useState(false);
 
   const stage = reviewStage(status);
   const totalRounds = lastRound - 1;
@@ -142,8 +142,16 @@ export function RevisionsBox({
               <span className="font-medium">{reviewRoundLabel(stage)} is ready for your review.</span>{" "}
               {left > 0
                 ? "Approve it as the final output, or request revisions."
-                : `This is the last review round, so it can only be approved. For anything else, please coordinate with ${designerName}.`}
+                : "This is the last review round, so it can only be approved."}
             </p>
+            {left === 0 && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                {LAST_ROUND_NOTE}{" "}
+                <Link href="/requests/new" className="font-medium text-brand underline-offset-2 hover:underline">
+                  File a new request
+                </Link>
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => setApproving(true)} disabled={pending}>
                 <CheckCircle2Icon />
@@ -388,11 +396,35 @@ export function RevisionsBox({
                 run(
                   () => approveFinalOutput(requestId),
                   "Final output approved",
-                  () => setApproving(false),
+                  () => {
+                    setApproving(false);
+                    setThanked(true);
+                  },
                 )
               }
             >
               Approve
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* After approving, a link to the feedback form (Lead Designer, Dec 22). */}
+      <Dialog open={thanked} onOpenChange={setThanked}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Thank you! Your request is Completed.</DialogTitle>
+            <DialogDescription>
+              Could you spare a few minutes to tell us how we did? Your feedback helps the Marketing Brand Team improve
+              the process and the outputs we deliver.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setThanked(false)}>
+              Maybe later
+            </Button>
+            <Button asChild>
+              <Link href={`/feedback/${code}`}>Share feedback</Link>
             </Button>
           </DialogFooter>
         </DialogContent>
