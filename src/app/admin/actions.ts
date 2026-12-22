@@ -21,6 +21,7 @@ import { buildAnswersSchema, toAnswersPayload } from "@/lib/requests/schema";
 import { adminOnly, reviewStage } from "@/lib/statuses";
 import { Constants } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
+import { WIP_CAP, WIP_STATUSES, wipPointsOf } from "@/lib/tiers";
 
 type Result = { ok: true } | { ok: false; error: string };
 // updateRequest also returns the saved status (it can change automatically).
@@ -230,6 +231,57 @@ export async function cancelRequest(requestId: string, note: string): Promise<Re
   revalidatePath("/admin", "layout");
   revalidatePath(`/my-requests/${(data as { request_code: string }).request_code}`);
   return { ok: true };
+}
+
+// WIP cap (Lead Designer, Dec 22): before a request moves into active work
+// (In progress, a review round or For revision) from Not started, New request
+// or On hold, which of its accepted designers would go over the cap, with
+// their active work so the pop-up can offer putting one on hold. The
+// database (requests_wip_cap, 0086) refuses the change anyway.
+export type WipWork = { id: string; code: string; title: string; status: string; points: number };
+export type WipOver = { name: string; total: number; work: WipWork[] };
+export async function checkWipStart(requestId: string, status: string): Promise<{ over: WipOver[] }> {
+  const none = { over: [] };
+  const user = await getCurrentUser();
+  if (!user?.isStaff || !z.uuid().safeParse(requestId).success || !WIP_STATUSES.has(status)) return none;
+  const supabase = await createClient();
+  const { data: request } = await supabase
+    .from("requests")
+    .select("status, tier, request_designers(designer_id, response, designer:designers(display_name))")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (!request || WIP_STATUSES.has(request.status)) return none;
+  const team = request.request_designers.filter((d) => d.response === "accepted");
+  if (team.length === 0) return none;
+  const [{ data: tiers }, { data: work }] = await Promise.all([
+    supabase.from("tiers").select("id, wip_points"),
+    supabase
+      .from("requests")
+      .select("id, request_code, title, status, tier, request_designers!inner(designer_id, response)")
+      .in("status", [...WIP_STATUSES] as never)
+      .in(
+        "request_designers.designer_id",
+        team.map((d) => d.designer_id),
+      )
+      .eq("request_designers.response", "accepted")
+      .order("created_at"),
+  ]);
+  const adding = wipPointsOf(request.tier, tiers ?? []);
+  const over: WipOver[] = [];
+  for (const d of team) {
+    const mine = (work ?? [])
+      .filter((r) => r.request_designers.some((x) => x.designer_id === d.designer_id))
+      .map((r) => ({
+        id: r.id,
+        code: r.request_code,
+        title: r.title,
+        status: r.status,
+        points: wipPointsOf(r.tier, tiers ?? []),
+      }));
+    const total = mine.reduce((n, r) => n + r.points, 0) + adding;
+    if (total > WIP_CAP) over.push({ name: d.designer?.display_name ?? "A designer", total, work: mine });
+  }
+  return { over };
 }
 
 // Puts a request On hold with a reason the requester sees (owner, Dec 14).

@@ -65,6 +65,11 @@ export const INACTIVE_STATUSES = ["rejected", "cancelled"] as const;
 // The review rounds, in order (owner, Nov 26; V4 since Dec 14).
 export const REVIEW_STATUSES = ["for_review", "for_review_v2", "for_review_v3", "for_review_v4"] as const;
 
+// Shown to the requester at the last review round, on their request page and
+// in the review email (Lead Designer, Dec 22: from the proposed SLA).
+export const LAST_ROUND_NOTE =
+  "If an additional revision round is necessary, and it's not caused by the design itself, submit a new request to enter the production queue.";
+
 // The last review round a tier allows: 1 + its revision rounds, 1–4 (no tier
 // = 2 revision rounds = V3). Same as `last_review_round()` in the database.
 export function lastReviewRound(revisionRounds: number | null | undefined): number {

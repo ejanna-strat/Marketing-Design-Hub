@@ -8,7 +8,6 @@ import { RushTag } from "@/components/requests/RushTag";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { RUSH_NOTE } from "@/lib/tiers";
 import { createClient } from "@/lib/supabase/server";
 
 const COLUMNS =
@@ -36,7 +35,9 @@ export default async function RushApprovalsPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-bold">Rush Approvals</h1>
         <p className="text-muted-foreground">
-          <span className="font-semibold text-foreground">{waiting?.length ?? 0} waiting</span> · {RUSH_NOTE}
+          <span className="font-semibold text-foreground">{waiting?.length ?? 0} waiting</span> · Rush requests need BU
+          Head approval, coordinated with the Marketing Manager. Fulfilling a rush request means we must pause another
+          active request.
         </p>
         {!user.isMarketingLead && (
           <p className="text-sm text-muted-foreground">

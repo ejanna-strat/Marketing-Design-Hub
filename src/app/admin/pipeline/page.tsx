@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
-import { wipPoints } from "@/lib/tiers";
+import { WIP_CAP, wipPoints } from "@/lib/tiers";
 import { RememberList } from "@/components/data-table/ListMemory";
 import { ViewSwitch } from "@/components/data-table/ViewSwitch";
 import { requireStaff } from "@/lib/auth";
@@ -42,7 +42,7 @@ export default async function PipelinePage({
     // Open work (not Completed, On hold, Cancelled or Returned) for the tab counts.
     supabase
       .from("requests")
-      .select("designer_ids, status, tier")
+      .select("designer_ids, status, tier, request_designers(designer_id, response)")
       .not("status", "in", "(completed,on_hold,cancelled,rejected)"),
     supabase.from("tiers").select("id, wip_points"),
   ]);
@@ -76,14 +76,14 @@ export default async function PipelinePage({
         {/* What the WIP points beside each designer mean (owner, Dec 15); the
             points per tier come from Hub settings → Tiers. */}
         <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">WIP points</span> show each designer&apos;s workload: every open
-          request they&apos;re on adds its tier&apos;s points (
+          <span className="font-medium text-foreground">WIP points</span> show each designer&apos;s active work: every
+          request they&apos;ve started (In progress, For review or For revision) adds its tier&apos;s points (
           {(tiers.data ?? [])
             .sort((a, b) => a.id - b.id)
             .map((t) => `Tier ${t.id}: ${t.wip_points}`)
             .join(" · ")}
-          ; no tier yet: 1). Requests they were assigned but haven&apos;t accepted yet count too. On hold and Completed
-          requests don&apos;t count.
+          ; no tier yet: 1). The maximum is {WIP_CAP}: a designer can&apos;t start another request if it would take them
+          over. Not started, On hold and Completed requests don&apos;t count.
         </p>
       </div>
       <RememberList label="Marketing Design Pipeline" />

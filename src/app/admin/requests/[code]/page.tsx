@@ -26,7 +26,7 @@ import { loadOffDayList } from "@/lib/holidays";
 import { type EmailLogEntry, loadEmailLog } from "@/lib/email/log";
 import { one } from "@/lib/feedback";
 import { getRequestByCode } from "@/lib/requests/detail";
-import { accepted, joinNames, myRow, sortDesigners } from "@/lib/requests/designers";
+import { myRow, sortDesigners } from "@/lib/requests/designers";
 import { loadRevisions } from "@/lib/requests/revisions";
 import {
   adminOnly,
@@ -66,8 +66,8 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
       // For the WIP points beside each designer in Accept & assign (Dec 14).
       supabase
         .from("requests")
-        .select("designer_ids, status, tier")
-        .in("status", ["new_request", ...OPEN_WORK_STATUSES]),
+        .select("status, tier, request_designers(designer_id, response)")
+        .in("status", [...OPEN_WORK_STATUSES]),
       // Greyed-out holidays ahead, for the RUSH check (owner, Dec 21).
       loadOffDayList(supabase, todayInManila()),
     ]);
@@ -325,13 +325,6 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
               revisions={revisions}
               audience="team"
               canAct={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
-              designerName={
-                joinNames(
-                  accepted(team)
-                    .map((d) => d.designer?.display_name)
-                    .filter((n): n is string => !!n),
-                ) || "the designer"
-              }
             />
           )}
           <FeedbackCard

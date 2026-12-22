@@ -1,7 +1,7 @@
 import { Link } from "@react-email/components";
 import { theme } from "@/config/theme";
 import type { OutputLinkItem } from "@/lib/links";
-import { REVIEW_STATUSES } from "@/lib/statuses";
+import { LAST_ROUND_NOTE, REVIEW_STATUSES } from "@/lib/statuses";
 import { EmailLayout, FOOTERS, OutputLinksValue, Paragraph } from "./Layout";
 
 // N7 — to the requester at each review round (owner, Nov 26): the 1st draft
@@ -82,10 +82,12 @@ export function N7ForReview(p: {
         <strong>request revisions</strong>. You can also coordinate with {p.designerName}.
       </Paragraph>
       {p.roundsLeft === 0 ? (
-        <Paragraph>
-          This is the last review round, so it can only be approved. For anything else, please coordinate with{" "}
-          {p.designerName}.
-        </Paragraph>
+        <>
+          <Paragraph>This is the last review round, so it can only be approved.</Paragraph>
+          <Paragraph>
+            <strong>{LAST_ROUND_NOTE}</strong>
+          </Paragraph>
+        </>
       ) : p.roundsLeft !== undefined ? (
         <Paragraph>
           {p.roundsLeft} revision round{p.roundsLeft === 1 ? "" : "s"} left. Please put all your changes for this round

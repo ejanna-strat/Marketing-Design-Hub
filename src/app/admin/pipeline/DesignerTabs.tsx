@@ -1,6 +1,7 @@
 "use client";
 
 import { useUrlParams } from "@/components/data-table/use-url-params";
+import { WIP_CAP } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 
 // One tab per Designer / Lead Designer (from the team list), plus All and
@@ -49,7 +50,7 @@ export function DesignerTabs({
           role="tab"
           aria-selected={t.active}
           aria-label={`${t.label}, ${counts[t.value] ?? 0} open${t.value in wip ? `, ${wip[t.value]} WIP points` : ""}`}
-          title={wip[t.value] !== undefined ? `${wip[t.value]} WIP points on accepted open work` : undefined}
+          title={`${wip[t.value] ?? 0} of ${WIP_CAP} WIP points on active work`}
           onClick={() => setParams({ designer: t.value === "all" ? null : t.value })}
           className={cn(
             "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
@@ -68,7 +69,14 @@ export function DesignerTabs({
             {counts[t.value] ?? 0}
           </span>
           {t.value !== "all" && t.value !== "none" && (
-            <span className="ml-1 text-xs text-muted-foreground tabular-nums">· {wip[t.value] ?? 0} WIP</span>
+            <span
+              className={cn(
+                "ml-1 text-xs tabular-nums",
+                (wip[t.value] ?? 0) >= WIP_CAP ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground",
+              )}
+            >
+              · {wip[t.value] ?? 0}/{WIP_CAP} WIP
+            </span>
           )}
         </button>
       ))}

@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/dates";
+import { WIP_CAP } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 
 // Phase 2 workflow (CLAUDE.md §8.1), top right of the staff Request Details:
@@ -315,7 +316,9 @@ function AssignButton({
                 <Label htmlFor={`assign-${d.id}`} className="font-normal">
                   {d.id === selfId ? `${d.name} (me)` : d.name}
                   {d.wip !== undefined && (
-                    <span className="text-xs text-muted-foreground tabular-nums">· {d.wip} WIP points</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      · {d.wip}/{WIP_CAP} WIP points
+                    </span>
                   )}
                 </Label>
               </div>

@@ -855,7 +855,8 @@ export async function notifyRevisionRequested(requestId: string, revisionId: str
 // after 2 working days, a second 2 working days after the first, and 2
 // working days after that the request is marked Completed (N21). Each step
 // waits for the one before it to have gone out, so a missed run never skips a
-// reminder. Requester only. Keys carry the round's start (`review_since`),
+// reminder. To the requester, with the request's accepted designers copied so
+// the team can follow up too (owner, Dec 22). Keys carry the round's start (`review_since`),
 // so every round starts over. Working days skip greyed-out holidays too
 // (owner, Dec 21).
 export async function sendReviewFollowUps(appUrl: string, off: OffDays = NO_OFF_DAYS) {
@@ -890,6 +891,7 @@ export async function sendReviewFollowUps(appUrl: string, off: OffDays = NO_OFF_
     const second = sentAt(r.id, `N20_REVIEW_2:${since}`);
     const team = accepted(sortDesigners(r.request_designers));
     const designerName = namesOf(team, "the designer");
+    const designerEmails = team.map((d) => d.designer?.email ?? "").filter(Boolean);
     const links = webLinks(r);
     const stage = reviewStage(r.status) ?? 1;
 
@@ -904,6 +906,7 @@ export async function sendReviewFollowUps(appUrl: string, off: OffDays = NO_OFF_
         key: "N21_AUTO_COMPLETED",
         requestId: r.id,
         to: [r.requester_email],
+        cc: designerEmails,
         subject: n21Subject(r.title),
         email: N21AutoCompleted({
           title: r.title,
@@ -922,6 +925,7 @@ export async function sendReviewFollowUps(appUrl: string, off: OffDays = NO_OFF_
       key: `N20_REVIEW_${isSecond ? 2 : 1}:${since}`,
       requestId: r.id,
       to: [r.requester_email],
+      cc: designerEmails,
       subject: n20Subject(r.title, isSecond),
       email: N20ReviewFollowUp({
         title: r.title,

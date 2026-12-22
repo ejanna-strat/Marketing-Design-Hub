@@ -641,11 +641,10 @@ export function NewRequestForm({
                       Your deadlines are shorter than the usual turnaround for {tierLabel(tier)} (1st draft in{" "}
                       {tier.first_draft_days} and final delivery in {tier.final_days} working days).
                     </p>
+                    {/* Marketing's own requests skip the BU Head, but the form
+                        doesn't say so (Lead Designer, Dec 22). */}
                     {fromMarketing ? (
-                      <p>
-                        Fulfilling a rush request means we must pause another active request. As a Marketing request, it
-                        doesn&apos;t need BU Head approval.
-                      </p>
+                      <p>Fulfilling a rush request means we must pause another active request.</p>
                     ) : (
                       <p>{RUSH_NOTE} You can still submit it.</p>
                     )}
