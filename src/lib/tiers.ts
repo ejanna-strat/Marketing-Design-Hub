@@ -56,16 +56,17 @@ export function isRush(
 
 export const tierLabel = (tier: Pick<Tier, "id" | "name">) => `Tier ${tier.id}: ${tier.name}`;
 
+// Shown on the form for RUSH requests (Lead Designer's wording, Dec 22).
 export const RUSH_NOTE =
-  "Rush requests need BU Head approval, coordinated with the Marketing Manager. Fulfilling a rush request means we must pause another active request.";
+  "Fulfilling a rush request means we must pause another active request. You must coordinate with your respective BU Head and Marketing Lead for approval.";
 
-// WIP points per designer (owner, Dec 14): the tier's points summed over the
-// open work each designer is on (New request with designers → For
-// revision), including requests they were assigned but haven't accepted yet
-// (owner, Dec 15). A request with no tier counts 1.
-const WIP_STATUSES = new Set([
-  "new_request",
-  "designer_assigned",
+// WIP points per designer (Lead Designer, Dec 22, replacing the Dec 14–15
+// rule): the tier's points summed over active work (In progress, the review
+// rounds, For revision) each designer has accepted. A request with no tier
+// counts 1. Not started, On hold and Completed don't count. Same as
+// designer_wip() in the database (0086), which also enforces the cap.
+export const WIP_CAP = 4;
+export const WIP_STATUSES = new Set([
   "in_progress",
   "for_review",
   "for_review_v2",
@@ -73,16 +74,19 @@ const WIP_STATUSES = new Set([
   "for_review_v4",
   "for_revision",
 ]);
+export const wipPointsOf = (tier: number | null, tiers: Pick<Tier, "id" | "wip_points">[]) =>
+  (tier !== null ? tiers.find((t) => t.id === tier)?.wip_points : undefined) ?? 1;
 export function wipPoints(
-  rows: { status: string; tier: number | null; designer_ids: string[] }[],
+  rows: { status: string; tier: number | null; request_designers: { designer_id: string; response: string }[] }[],
   tiers: Pick<Tier, "id" | "wip_points">[],
 ): Record<string, number> {
-  const points = new Map(tiers.map((t) => [t.id, t.wip_points]));
   const wip: Record<string, number> = {};
   for (const r of rows) {
     if (!WIP_STATUSES.has(r.status)) continue;
-    const p = (r.tier !== null ? points.get(r.tier) : undefined) ?? 1;
-    for (const id of r.designer_ids) wip[id] = (wip[id] ?? 0) + p;
+    const p = wipPointsOf(r.tier, tiers);
+    for (const d of r.request_designers) {
+      if (d.response === "accepted") wip[d.designer_id] = (wip[d.designer_id] ?? 0) + p;
+    }
   }
   return wip;
 }

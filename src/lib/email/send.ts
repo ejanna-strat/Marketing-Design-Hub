@@ -12,11 +12,14 @@ type SendResult = "sent" | "skipped" | "failed";
 //   same email can never go out twice. A failed send frees the claim.
 // - EMAIL_TEST_MODE=true sends everything to EMAIL_TEST_RECIPIENT instead,
 //   with the real recipients shown in the subject.
+// - `cc`: people copied on the same email (e.g. the designers on a
+//   requester's review reminder, owner Dec 22). Logged with the recipients.
 // - Never throws: a failed email must not undo the change that triggered it.
 export async function sendEmail({
   key,
   requestId,
   to,
+  cc = [],
   subject,
   email,
   onceOnly = true,
@@ -25,11 +28,15 @@ export async function sendEmail({
   // null for emails about no single request (e.g. planner reminders).
   requestId: string | null;
   to: string[];
+  cc?: string[];
   subject: string;
   email: React.ReactElement;
   onceOnly?: boolean;
 }): Promise<SendResult> {
-  const recipients = [...new Set(to.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  const clean = (list: string[]) => [...new Set(list.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  const main = clean(to);
+  const copies = clean(cc).filter((e) => !main.includes(e));
+  const recipients = [...main, ...copies];
   const db = createAdminClient();
 
   const { data: claim, error: claimError } = await db
@@ -54,7 +61,7 @@ export async function sendEmail({
   };
 
   try {
-    if (recipients.length === 0) return await finish("failed", "No recipients");
+    if (main.length === 0) return await finish("failed", "No recipients");
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey || apiKey === "re_xxx") return await finish("failed", "RESEND_API_KEY is not set");
 
@@ -65,8 +72,11 @@ export async function sendEmail({
 
     const { error } = await new Resend(apiKey).emails.send({
       from: process.env.EMAIL_FROM || "Marketing Support Hub <onboarding@resend.dev>",
-      to: testMode ? [testRecipient!] : recipients,
-      subject: testMode ? `[TEST → ${recipients.join(", ")}] ${subject}` : subject,
+      to: testMode ? [testRecipient!] : main,
+      ...(!testMode && copies.length ? { cc: copies } : {}),
+      subject: testMode
+        ? `[TEST → ${main.join(", ")}${copies.length ? ` · cc ${copies.join(", ")}` : ""}] ${subject}`
+        : subject,
       html: await render(email),
       text: await render(email, { plainText: true }),
     });

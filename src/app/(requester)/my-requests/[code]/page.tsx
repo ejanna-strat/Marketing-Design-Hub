@@ -15,7 +15,7 @@ import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { one } from "@/lib/feedback";
 import { canRequesterEdit, getRequestByCode, withOwnDetails } from "@/lib/requests/detail";
-import { accepted, joinNames } from "@/lib/requests/designers";
+import { accepted } from "@/lib/requests/designers";
 import { loadRevisions } from "@/lib/requests/revisions";
 import { lastReviewRound } from "@/lib/statuses";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -47,8 +47,6 @@ export default async function MyRequestDetailPage({
   // Revision requests (Release 3): shown once the 1st draft went out.
   const revisions = await loadRevisions(supabase, request.id, { viewerId: user.id, teamLabel: "The design team" });
   const showRevisions = request.review_round > 0 || revisions.length > 0;
-  const designerNames =
-    joinNames(acceptedDesigners.map((d) => d.designer?.display_name).filter((n): n is string => !!n)) || "the designer";
   // Requesters can't read staff profiles, so the reviewer's name and email
   // are looked up on the server.
   const returnedBy =
@@ -236,7 +234,6 @@ export default async function MyRequestDetailPage({
           revisions={revisions}
           audience="requester"
           canAct={request.requester_id === user.id}
-          designerName={designerNames}
         />
       )}
 
