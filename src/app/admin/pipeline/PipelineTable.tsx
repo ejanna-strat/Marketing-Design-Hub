@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { columnHelper, DataTable, type TableColumn } from "@/components/data-table/DataTable";
 import { Highlight } from "@/components/data-table/Highlight";
 import { StarsDisplay } from "@/components/feedback/Stars";
@@ -53,6 +53,10 @@ export function PipelineTable({
   // With deals view).
   dealColumns?: boolean;
 }) {
+  // Keep the same objects while their content is the same (see useSame).
+  viewer = useSame(viewer);
+  designers = useSame(designers);
+  closedBy = useSame(closedBy);
   const columns = useMemo(() => {
     const dealColumns: TableColumn<RequestListRow>[] =
       extra === "deal" || withDeals
@@ -254,4 +258,17 @@ export function PipelineTable({
       }}
     />
   );
+}
+
+// Any call to the server refreshes the page (it renews the activity cookie),
+// and the page's data comes back as new objects. New objects rebuilt the
+// columns, which made React draw every cell again from scratch and closed any
+// pop-up opened from a cell (Lead Designer, Dec 22: the WIP limit pop-up on
+// the Design Pipeline). This keeps the previous object while the content is
+// unchanged, so the columns are only rebuilt when something really changed.
+function useSame<T>(value: T): T {
+  const key = JSON.stringify(value) ?? "";
+  const [kept, setKept] = useState({ key, value });
+  if (kept.key !== key) setKept({ key, value });
+  return kept.key === key ? kept.value : value;
 }
