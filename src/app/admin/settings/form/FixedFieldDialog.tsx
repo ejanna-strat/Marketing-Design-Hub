@@ -2,7 +2,8 @@
 
 import { CheckIcon, EyeIcon, EyeOffIcon, LockIcon, PencilIcon, PlusIcon, XIcon, GripVerticalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,10 +64,17 @@ export function FixedFieldDialog({
     });
   }
 
+  // Unsaved changes ask before the pop-up closes or the page is left (owner, Dec 22).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [initial] = useState(() => JSON.stringify([field.label, field.help ?? "", field.options]));
+  const [teamsDirty, setTeamsDirty] = useState(false);
+  const dirty = JSON.stringify([label, help, options]) !== initial || teamsDirty;
+  const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <LockIcon className="size-4 text-muted-foreground" />
@@ -127,12 +135,12 @@ export function FixedFieldDialog({
             </div>
           )}
 
-          {field.key === "team_id" && <TeamsManager teams={teams} />}
+          {field.key === "team_id" && <TeamsManager teams={teams} onDirtyChange={setTeamsDirty} />}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
@@ -140,6 +148,7 @@ export function FixedFieldDialog({
             </Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   );
@@ -147,11 +156,21 @@ export function FixedFieldDialog({
 
 // The Business Unit choices: add, rename, mark as Marketing, hide or reorder.
 // Each change saves on its own.
-function TeamsManager({ teams }: { teams: EditorTeam[] }) {
+function TeamsManager({
+  teams,
+  onDirtyChange,
+}: {
+  teams: EditorTeam[];
+  // A typed business unit name that isn't saved yet (owner, Dec 22).
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [newName, setNewName] = useState("");
+  const typed =
+    !!newName.trim() || (!!renaming && teams.find((t) => t.id === renaming.id)?.name !== renaming.name.trim());
+  useEffect(() => onDirtyChange(typed), [typed, onDirtyChange]);
 
   function run(action: () => Promise<Result>, success: string, after?: () => void) {
     startTransition(async () => {

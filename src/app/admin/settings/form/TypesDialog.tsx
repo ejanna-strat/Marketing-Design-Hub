@@ -3,6 +3,7 @@
 import { CheckIcon, EyeIcon, EyeOffIcon, PencilIcon, PlusIcon, XIcon, GripVerticalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,8 +54,17 @@ export function TypesDialog({ types, onClose }: { types: EditorType[]; onClose: 
     pending,
   );
 
+  // A typed name that isn't saved yet asks before closing (owner, Dec 22).
+  const dirty =
+    !!newName.trim() || (!!renaming && types.find((t) => t.id === renaming.id)?.name !== renaming.name.trim());
+  const { tryClose, guard } = useLeaveGuard({
+    dirty,
+    onClose,
+    description: "You typed a name that isn't saved yet.",
+  });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Types of request</DialogTitle>
@@ -185,6 +195,7 @@ export function TypesDialog({ types, onClose }: { types: EditorType[]; onClose: 
         <p className="text-xs text-muted-foreground">
           After adding a type, pick it on the left to add its questions, including one marked Output Needed.
         </p>
+        {guard}
       </DialogContent>
     </Dialog>
   );
