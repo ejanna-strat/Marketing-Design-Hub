@@ -3,7 +3,8 @@
 import { format, parseISO } from "date-fns";
 import { CalendarIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { AnnouncementStrip, PriorityTag } from "@/components/announcements/AnnouncementStrip";
 import { Badge } from "@/components/ui/badge";
@@ -222,10 +223,16 @@ export function AnnouncementDialog({
     });
   }
 
+  // Unsaved changes ask before the pop-up closes or the page is left (owner, Dec 22).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [start] = useState(() => JSON.stringify(initial));
+  const dirty = JSON.stringify(form) !== start;
+  const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{isNew ? "Add announcement" : "Edit announcement"}</DialogTitle>
             <DialogDescription>It shows on the main page from the start date.</DialogDescription>
@@ -411,7 +418,7 @@ export function AnnouncementDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
@@ -419,6 +426,7 @@ export function AnnouncementDialog({
             </Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   );

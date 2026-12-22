@@ -11,6 +11,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { useDragOrder } from "@/components/form/useDragOrder";
 import { Button } from "@/components/ui/button";
@@ -637,9 +638,23 @@ function FieldDialog({
             <Button variant="destructive" onClick={onClose}>
               Leave
             </Button>
+            {/* Save from here too (owner, Dec 22). */}
+            {dirty && (
+              <Button
+                disabled={pending || !label.trim()}
+                onClick={() => {
+                  setLeaving(false);
+                  save();
+                }}
+              >
+                Save
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Back button / closing the tab ask too (owner, Dec 22). */}
+      <UnsavedChangesGuard active={dirty} onSave={save} description="Your changes to this field haven't been saved." />
     </Dialog>
   );
 }

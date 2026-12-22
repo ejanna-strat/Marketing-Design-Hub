@@ -3,6 +3,7 @@
 import { format } from "date-fns";
 import { BanIcon, CalendarPlusIcon, CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
+import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { TimeInput } from "@/components/planner/TimeInput";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -336,6 +337,8 @@ export function DateDialog({
   const sameAsCopy = !!copyOf && norm(title) === norm(copyOf.title) && eventDate === copyDate;
   const [leaving, setLeaving] = useState(false);
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
+  const canSave = !pending && dirty && !!title.trim() && (isEvent ? !!eventDate : !!categoryId);
+  const saveNow = () => run(() => saveDate(input()), "Saved");
 
   return (
     <Dialog open onOpenChange={(o) => !o && requestClose()}>
@@ -707,10 +710,7 @@ export function DateDialog({
               <Button variant="outline" onClick={requestClose}>
                 Cancel
               </Button>
-              <Button
-                disabled={pending || !dirty || !title.trim() || (isEvent ? !eventDate : !categoryId)}
-                onClick={() => run(() => saveDate(input()), "Saved")}
-              >
+              <Button disabled={!canSave} onClick={saveNow}>
                 Save
               </Button>
             </div>
@@ -732,9 +732,27 @@ export function DateDialog({
             <Button variant="destructive" onClick={onClose}>
               Leave
             </Button>
+            {/* Save from here too (owner, Dec 22). */}
+            {dirty && (
+              <Button
+                disabled={!canSave}
+                onClick={() => {
+                  setLeaving(false);
+                  saveNow();
+                }}
+              >
+                Save
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Back button / closing the tab ask too (owner, Dec 22). */}
+      <UnsavedChangesGuard
+        active={editMode && dirty}
+        onSave={canSave ? saveNow : undefined}
+        description="Your changes haven't been saved."
+      />
     </Dialog>
   );
 }

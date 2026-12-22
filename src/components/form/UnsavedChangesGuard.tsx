@@ -13,8 +13,41 @@ import {
 } from "@/components/ui/dialog";
 
 // While `active` (there are unsaved changes), leaving the page asks first:
-// links inside the app show a pop-up; closing or reloading the tab shows the
-// browser's own warning.
+// links inside the app and the browser's Back button (owner, Dec 22) show a
+// pop-up; closing or reloading the tab shows the browser's own warning.
+
+// The Back button can't be stopped, so while any guard is active the page
+// keeps one extra history entry for the same address (a "trap", marked
+// __mdhTrap; Next.js's own state is copied so its router treats it as this
+// page). Back leaves the trap: the newest active guard puts it back and asks.
+// "Leave without saving" then goes back past the page itself.
+const BACK = "\u0000back";
+const asks: ((to: string) => void)[] = [];
+let ignorePop = false;
+let listening = false;
+const onTrap = () => (window.history.state as { __mdhTrap?: boolean } | null)?.__mdhTrap === true;
+function setTrap() {
+  if (!onTrap()) window.history.pushState({ ...window.history.state, __mdhTrap: true }, "", window.location.href);
+}
+function dropTrap() {
+  if (!onTrap()) return;
+  ignorePop = true;
+  window.history.back();
+}
+function listen() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener("popstate", () => {
+    if (ignorePop) {
+      ignorePop = false;
+      return;
+    }
+    const ask = asks.at(-1);
+    if (!ask || onTrap()) return;
+    setTrap();
+    ask(BACK);
+  });
+}
 export function UnsavedChangesGuard({
   active,
   onSave,
@@ -37,6 +70,23 @@ export function UnsavedChangesGuard({
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+
+  const leavingRef = useRef(false);
+  // Back button: register while active (newest guard asks), keep the trap.
+  useEffect(() => {
+    if (!active) return;
+    listen();
+    const ask = (to: string) => setLeaveTo(to);
+    asks.push(ask);
+    setTrap();
+    return () => {
+      const i = asks.indexOf(ask);
+      if (i >= 0) asks.splice(i, 1);
+      // Saved or closed while still on this page: take the trap away again
+      // so Back works in one press. (Not when leaving: see onLeave.)
+      if (asks.length === 0 && !leavingRef.current) dropTrap();
+    };
+  }, [active]);
 
   useEffect(() => {
     function beforeUnload(e: BeforeUnloadEvent) {
@@ -75,8 +125,13 @@ export function UnsavedChangesGuard({
       onLeave={() => {
         const to = leaveTo!;
         activeRef.current = false;
+        leavingRef.current = true;
         setLeaveTo(null);
-        router.push(to);
+        asks.length = 0;
+        // Back: past the trap and this page. A link: in place of the trap.
+        if (to === BACK) window.history.go(onTrap() ? -2 : -1);
+        else if (onTrap()) router.replace(to);
+        else router.push(to);
       }}
       onSave={() => {
         setLeaveTo(null);
@@ -132,4 +187,48 @@ export function ConfirmLeaveDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+// For pop-ups with a form: closing it (X, Cancel, a click outside, Escape),
+// the browser's Back button, a link or closing the tab asks first while there
+// are unsaved changes: Save, Keep editing or Leave without saving (owner,
+// Dec 22, every settings page). Use `tryClose` wherever the pop-up closes and
+// render `guard` inside it.
+export function useLeaveGuard({
+  dirty,
+  onClose,
+  onSave,
+  description = "You've made changes here that aren't saved yet.",
+}: {
+  dirty: boolean;
+  onClose: () => void;
+  // Omit when there's no single thing to save (only Keep editing / Leave).
+  onSave?: () => void;
+  description?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  const tryClose = () => (dirty ? setAsking(true) : onClose());
+  const guard = (
+    <>
+      <UnsavedChangesGuard active={dirty} onSave={onSave} description={description} />
+      <ConfirmLeaveDialog
+        open={asking}
+        title="Save your changes?"
+        description={description}
+        stayLabel="Keep editing"
+        leaveLabel="Leave without saving"
+        saveLabel={onSave ? "Save changes" : undefined}
+        onStay={() => setAsking(false)}
+        onLeave={() => {
+          setAsking(false);
+          onClose();
+        }}
+        onSave={() => {
+          setAsking(false);
+          onSave?.();
+        }}
+      />
+    </>
+  );
+  return { tryClose, guard };
 }

@@ -2,7 +2,8 @@
 
 import { MailIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useLeaveGuard } from "@/components/form/UnsavedChangesGuard";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -313,10 +314,16 @@ function MemberDialog({
     });
   }
 
+  // Unsaved changes ask before the pop-up closes or the page is left (owner, Dec 22).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [initial] = useState(() => JSON.stringify(member));
+  const dirty = JSON.stringify(form) !== initial;
+  const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent className="sm:max-w-lg">
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{isNew ? "Add member" : `Edit ${member.fullName}`}</DialogTitle>
             <DialogDescription>
@@ -483,7 +490,7 @@ function MemberDialog({
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending || !hasTag || badEmail}>
@@ -491,6 +498,7 @@ function MemberDialog({
             </Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   );
