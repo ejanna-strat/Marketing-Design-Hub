@@ -8,6 +8,7 @@ import {
   isEmptyValue,
   OPTION_COLORS,
   eventTagsGap,
+  AWARDEE,
   PLANNER_FIELD_COLUMNS,
   COLOR_FIELD,
   designerNames,
@@ -825,7 +826,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
         event_sponsorship: ext && parts.includes("Sponsor") ? d.event_sponsorship?.trim() || null : null,
         event_attendee_count: ext && parts.includes("Attendee") ? (d.event_attendee_count ?? null) : null,
         event_attendees: ext && parts.includes("Attendee") ? d.event_attendees?.trim() || null : null,
-        event_awards: ext && parts.includes("Awardee") ? d.event_awards?.trim() || null : null,
+        event_awards: ext && parts.includes(AWARDEE) ? d.event_awards?.trim() || null : null,
         event_speakers: ext && parts.includes("Speaker") ? d.event_speakers?.trim() || null : null,
       };
     })(),
