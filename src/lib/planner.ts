@@ -237,8 +237,10 @@ export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
 // What a calendar date is, for the "Holidays & events" filter (owner, Dec 23):
 // "event", or its category's id.
 export const dateKind = (x: SocialDate) => (x.event_type ? "event" : (x.category?.id ?? "other"));
-// The Birthday category gets its own marker in the Year view (owner, Dec 23).
+// The Birthday and Awareness day categories get their own markers in the
+// Year view (owner, Dec 23).
 export const isBirthday = (x: SocialDate) => !x.event_type && /birthday/i.test(x.category?.name ?? "");
+export const isAwarenessDay = (x: SocialDate) => !x.event_type && /awareness/i.test(x.category?.name ?? "");
 
 // A holiday, awareness day, birthday... every year on the same month and day.
 export type SocialDate = {
