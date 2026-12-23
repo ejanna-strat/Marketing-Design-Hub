@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 23, 2026 · version 0.130.0_
+_Last updated: Dec 23, 2026 · version 0.130.1_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 23, 2026 · version 0.130.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.130.1 (owner, Dec 23; Marketing Planner; staging): fix: filter lists (`FilterMenu`) are wider and long names wrap instead of being cut off. No migrations.
 - v0.130.0 (owner, Dec 23; Marketing Planner; staging): the calendar's Show filter and the Key dates Type filter list **Internal company events** and **External company events** separately (plus "Company events (not marked)" while any has no Internal / External); a saved "Company events" choice becomes both. No migrations.
 - v0.129.1 (owner, Dec 23; Marketing Planner; staging): participation type "Awardee" is now **Awardee/Nominee** (`AWARDEE`); its box reads "Award(s) won or nominated for". No migrations.
 - v0.129.0 (owner, Dec 23; Marketing Planner; staging; **migration 0089** on staging, production at release): external company events: optional **Award(s) received** when Awardee is ticked and **Speaker name(s)** when Speaker is ticked; shown in the event view and found by Key dates search.

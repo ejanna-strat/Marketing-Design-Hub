@@ -1924,7 +1924,8 @@ export function FilterMenu({
           <ChevronDownIcon />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-60 p-2" align="start">
+      {/* Wider, and long names wrap instead of being cut (owner, Dec 23). */}
+      <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] p-2" align="start">
         {options.length === 0 ? (
           <p className="p-2 text-sm text-muted-foreground">Nothing to filter in this view.</p>
         ) : (
@@ -1940,8 +1941,10 @@ export function FilterMenu({
                         onChange(c === true ? [...value, o.value] : value.filter((x) => x !== o.value))
                       }
                     />
-                    {o.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: o.color }} />}
-                    <span className="flex-1 truncate">{o.label}</span>
+                    {o.color && (
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />
+                    )}
+                    <span className="min-w-0 flex-1 break-words">{o.label}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">{o.count}</span>
                   </label>
                 </li>
