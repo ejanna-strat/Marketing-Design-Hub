@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 23, 2026 · version 0.130.2_
+_Last updated: Dec 23, 2026 · version 0.131.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 23, 2026 · version 0.130.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.131.0 (owner, Dec 23; Marketing Planner; staging): Year view shows one quarter per row ("Q1 · Jan–Mar" headings, 3 months side by side from tablet width, stacked on phones); date boxes, numbers and dots grow on big screens. No migrations.
 - v0.130.2 (owner, Dec 23; Marketing Planner; staging): fix: Year view dots are bigger (8px, legend 10px) with a thin darker outline (`DOT`) so pale colours stand out on white; day cells a little taller. No migrations.
 - **Release to live** (owner, Dec 23, v0.130.1, **live**, staging → main): Creative Hub duplicate request (copy, same-details block, amber highlights, cursor fix, acknowledgement message) and the Marketing Planner Year view with date preview, Show filter (entries, internal / external company events, categories), Add special day, Company events (yellow-orange), Key dates tab, company event tags / participation / awards / speakers, Reports' Company events section, wider filter lists. Production migrations 0087, 0088, 0089 applied one per call before the code. The staging strip stays off on live (`VERCEL_ENV` production).
 - v0.130.1 (owner, Dec 23; Marketing Planner; staging): fix: filter lists (`FilterMenu`) are wider and long names wrap instead of being cut off. No migrations.
