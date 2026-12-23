@@ -98,6 +98,8 @@ export function DatesList({
       ...(x.event_participation ?? []),
       x.event_sponsorship,
       x.event_attendees,
+      x.event_awards,
+      x.event_speakers,
     ]
       .filter(Boolean)
       .join(" ")
