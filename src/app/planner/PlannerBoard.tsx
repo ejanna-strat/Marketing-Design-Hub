@@ -1036,20 +1036,23 @@ export function PlannerBoard({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
+        {/* The zoom buttons resize the Year view too (owner, Dec 23). */}
         {view === "year" && (
-          <YearView
-            year={anchor.slice(0, 4)}
-            categories={categories}
-            today={today}
-            posts={byDay}
-            dates={datesByDay}
-            blockedOn={blockedOn}
-            addItems={addItems}
-            openPost={(p) => setEditing({ post: p, date: p.publish_date })}
-            openDate={setEditingDate}
-            href={(d) => href("week", d)}
-            monthHref={(m) => href("month", `${m}-01`)}
-          />
+          <div className="min-w-0" style={{ zoom: zoomFactor }}>
+            <YearView
+              year={anchor.slice(0, 4)}
+              categories={categories}
+              today={today}
+              posts={byDay}
+              dates={datesByDay}
+              blockedOn={blockedOn}
+              addItems={addItems}
+              openPost={(p) => setEditing({ post: p, date: p.publish_date })}
+              openDate={setEditingDate}
+              href={(d) => href("week", d)}
+              monthHref={(m) => href("month", `${m}-01`)}
+            />
+          </div>
         )}
         {/* Phones (owner, Dec 17): the days with something on them, as a list. */}
         <div className={cn("space-y-3 md:hidden", view === "year" && "hidden")}>
