@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { todayInManila } from "@/lib/dates";
 import { notifyNewRequest, notifyRushApproval } from "@/lib/email/notifications";
 import { loadFormQuestions, loadMarketingTeamIds, loadTierData } from "@/lib/requests/form-data";
+import { requestFingerprint, requestToFormValues } from "@/lib/requests/form-values";
 import { buildRequestSchema, toSubmitPayload } from "@/lib/requests/schema";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +43,26 @@ export async function submitRequest(values: unknown, socialPostId?: string): Pro
     marketingTeamIds,
   }).safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Please check the form." };
+
+  // No exact copies (owner, Dec 23): every detail the same as one of the
+  // requester's own requests (Cancelled ones aside) can't be submitted.
+  // Same type and Final Delivery Deadline first, then every detail.
+  const { data: similar } = await supabase
+    .from("requests")
+    .select(
+      "request_code, requester_name, requester_email, title, team_id, request_type_id, date_needed, first_draft_due, final_approver_name, final_approver_email, is_deal, deal_name, deal_size, project_overview, bu_head_name, bu_head_email, answers:request_answers(question_id, value)",
+    )
+    .eq("requester_id", user.id)
+    .eq("request_type_id", parsed.data.request_type_id)
+    .eq("date_needed", parsed.data.date_needed)
+    .neq("status", "cancelled");
+  const mine = requestFingerprint(parsed.data, questions, user.email);
+  const twin = (similar ?? []).find((r) => requestFingerprint(requestToFormValues(r), questions, user.email) === mine);
+  if (twin) {
+    return {
+      error: `This request has the same details as your request ${twin.request_code}. Please change at least one detail (for example the deadlines or the title) before submitting.`,
+    };
+  }
 
   const { data, error } = await supabase.rpc("submit_request", {
     payload: toSubmitPayload(parsed.data, questions),

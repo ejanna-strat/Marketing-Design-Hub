@@ -1,4 +1,12 @@
-import { CheckCircle2Icon, FilePlus2Icon, PauseCircleIcon, PencilIcon, UndoIcon, XCircleIcon } from "lucide-react";
+import {
+  CheckCircle2Icon,
+  CopyIcon,
+  FilePlus2Icon,
+  PauseCircleIcon,
+  PencilIcon,
+  UndoIcon,
+  XCircleIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/CopyButton";
@@ -71,6 +79,15 @@ export default async function MyRequestDetailPage({
           <p className="text-sm text-muted-foreground">Requested {formatDate(request.created_at)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* Start a new request from this one (owner, Dec 23). */}
+          {request.requester_id === user.id && (
+            <Button asChild variant="outline">
+              <Link href={`/requests/new?copy=${request.request_code}`}>
+                <CopyIcon />
+                Duplicate request
+              </Link>
+            </Button>
+          )}
           {cancellable && <CancelRequestButton requestId={request.id} hasDesigner={!!request.assigned_designer_id} />}
           {editable && (
             <Button asChild>

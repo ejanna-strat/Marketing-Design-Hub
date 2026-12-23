@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { canRequesterEdit, getRequestByCode } from "@/lib/requests/detail";
 import { loadFixedFields, loadFormQuestions, loadTierData } from "@/lib/requests/form-data";
-import type { AnswerValue } from "@/lib/requests/schema";
+import { requestToFormValues } from "@/lib/requests/form-values";
 import { recentApprovers, recentBuHeads } from "@/lib/requests/recent-approvers";
 import { createClient } from "@/lib/supabase/server";
 import { NewRequestForm } from "../../../requests/new/NewRequestForm";
@@ -28,15 +28,6 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
   const error = teams.error ?? types.error;
   if (error) throw new Error(error.message);
 
-  const answers: Record<string, AnswerValue> = {};
-  for (const a of request.answers) {
-    if (Array.isArray(a.value)) answers[a.question_id] = a.value.map(String);
-    else if (typeof a.value === "string") answers[a.question_id] = a.value;
-  }
-  const approverIsMe =
-    request.final_approver_email.toLowerCase() === request.requester_email.toLowerCase() &&
-    request.final_approver_name === request.requester_name;
-
   return (
     <NewRequestForm
       user={{ name: request.requester_name, email: request.requester_email, teamId: request.team_id }}
@@ -52,25 +43,7 @@ export default async function EditRequestPage({ params }: { params: Promise<{ co
       edit={{
         requestId: request.id,
         code: request.request_code,
-        values: {
-          requester_name: request.requester_name,
-          title: request.title,
-          team_id: request.team_id,
-          request_type_id: request.request_type_id,
-          date_needed: request.date_needed,
-          first_draft_due: request.first_draft_due ?? "",
-          final_approver: approverIsMe ? "myself" : "other",
-          approver_name: approverIsMe ? "" : request.final_approver_name,
-          approver_email: approverIsMe ? "" : request.final_approver_email,
-          is_deal: request.is_deal ? "yes" : "no",
-          deal_name: request.deal_name ?? "",
-          deal_size: request.deal_size === null ? "" : String(request.deal_size),
-          project_overview: request.project_overview ?? "",
-          bu_head_name: request.bu_head_name ?? "",
-          bu_head_email: request.bu_head_email ?? "",
-          acknowledged: true,
-          answers,
-        },
+        values: requestToFormValues(request),
       }}
     />
   );
