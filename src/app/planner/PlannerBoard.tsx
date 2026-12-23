@@ -51,6 +51,7 @@ import {
   isEmptyValue,
   dateColor,
   dateKind,
+  EVENT_KINDS,
   eventOptions,
   dateMatches,
   EVENT_COLOR,
@@ -290,13 +291,21 @@ export function PlannerBoard({
     `/planner?view=${v}&date=${date}${v === "week" && time ? "&time=1" : ""}`;
   const colorField = fields.find((f) => f.key === COLOR_FIELD);
   const eventOpts = useMemo(() => eventOptions(fields, internalTypes), [fields, internalTypes]);
-  // Holidays & events filter (owner, Dec 23): "event" or category ids; empty
+  // Show filter (owner, Dec 23): entries, internal / external company events or category ids; empty
   // = show all. Greyed-out days stay shaded whatever is ticked.
   const [dateFilter, setDateFilter] = useState<string[]>([]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("planner-date-filter") ?? "null");
-      if (Array.isArray(saved)) setDateFilter(saved.filter((x) => typeof x === "string"));
+      // A filter saved before the Internal / External split ("event") means both.
+      if (Array.isArray(saved))
+        setDateFilter([
+          ...new Set(
+            saved
+              .filter((x) => typeof x === "string")
+              .flatMap((x: string) => (x === "event" ? EVENT_KINDS.map((k) => k.value) : [x])),
+          ),
+        ]);
     } catch {
       // Ignore a damaged saved value.
     }
@@ -324,7 +333,7 @@ export function PlannerBoard({
     counts.set(ENTRIES, entryCount);
     const kinds = [
       { value: ENTRIES, label: "Entries", color: undefined as string | undefined },
-      { value: "event", label: "Company events", color: EVENT_COLOR },
+      ...EVENT_KINDS,
       ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
     ];
     return kinds
