@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 23, 2026 · version 0.122.1_
+_Last updated: Dec 23, 2026 · version 0.122.2_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 23, 2026 · version 0.122.1_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.122.2 (owner, Dec 23; Creative Hub; staging): fix: when the Requester Acknowledgement isn't ticked, the form's error message says so ("Please tick \"I have read and agree to the above\" in the Requester Acknowledgement."), alone or together with the red fields; otherwise it reads "Please fill in the fields marked in red." (was "Please check the highlighted fields.", easy to mix up with a copy's amber highlights). No migrations.
 - v0.122.1 (owner, Dec 23; whole suite; staging): fix: the staging strip stays pinned to the top while scrolling; every sticky bar (top bars, planner tabs and toolbar, Analytics period bar, sidebar, request form checklist, request page side card) sits lower by `--strip-h`, which is 0 on live. No migrations.
 - v0.122.0 (owner, Dec 23; whole suite; staging): a thin orange strip on top of every page of the staging site ("Staging: test site, not the live Marketing Support Hub"; `StagingStrip`, shown only when Vercel's `VERCEL_ENV` is `preview`). fix: typing in a highlighted field of a duplicated request no longer drops the cursor after the first letter (the `SameAsCopy` box now stays and only its colour and tag change). No migrations.
 - v0.121.0 (owner, Dec 23; Creative Hub; staging): Duplicate request highlights every filled-in detail still the same as the original (soft amber box + "Same as MDR-…: please check" tag, not an error look; `unchangedFields()`, `SameAsCopy` via `UnchangedContext`), with a reminder above Submit ("Please review your entry. The N highlighted details … weren't updated. Please make sure they're still accurate." + Show me). Wording: "Please review and update the necessary details before submitting." (note and server message). No migrations.
