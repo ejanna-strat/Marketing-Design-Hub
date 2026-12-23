@@ -1006,16 +1006,25 @@ function Field({
 const UnchangedContext = createContext<{ keys: Set<string>; code: string } | null>(null);
 
 // A soft amber highlight (not an error) with a small tag on a detail of a
-// copy that's still the same as the original.
+// copy that's still the same as the original. In a copy the box is always
+// there and only its colour and tag change: swapping the wrapper in and out
+// redrew the field and dropped the cursor after the first letter (owner,
+// Dec 23).
 function SameAsCopy({ name, children }: { name: string; children: React.ReactNode }) {
   const copy = useContext(UnchangedContext);
-  if (!copy?.keys.has(name)) return <>{children}</>;
+  if (!copy) return <>{children}</>;
+  const same = copy.keys.has(name);
   return (
     <div
-      data-unchanged
-      className="-mx-3 space-y-1.5 rounded-lg bg-amber-50/80 px-3 py-2.5 ring-1 ring-amber-200 dark:bg-amber-950/25 dark:ring-amber-800/60"
+      data-unchanged={same || undefined}
+      className={cn(
+        "-mx-3 space-y-1.5 rounded-lg px-3 py-2.5 ring-1 transition-colors",
+        same ? "bg-amber-50/80 ring-amber-200 dark:bg-amber-950/25 dark:ring-amber-800/60" : "ring-transparent",
+      )}
     >
-      <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Same as {copy.code}: please check</p>
+      {same && (
+        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Same as {copy.code}: please check</p>
+      )}
       {children}
     </div>
   );
