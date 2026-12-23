@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
-import { StagingStrip } from "@/components/StagingStrip";
+import { IS_STAGING, STRIP_HEIGHT, StagingStrip } from "@/components/StagingStrip";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { theme } from "@/config/theme";
@@ -40,6 +40,7 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${inter.variable}`}
+      style={IS_STAGING ? ({ "--strip-h": STRIP_HEIGHT } as React.CSSProperties) : undefined}
       suppressHydrationWarning
     >
       <head>

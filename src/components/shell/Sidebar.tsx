@@ -24,7 +24,7 @@ export function Sidebar({ initialCollapsed, children }: { initialCollapsed: bool
       {/* z-[35]: the shrunk menu's name labels sit above the page content,
           including Analytics' pinned Jump to bar (z-30), but below the top
           header (z-40) (owner, Oct 22). */}
-      <div className="sticky top-20 z-[35] space-y-1">
+      <div className="sticky top-[calc(5rem+var(--strip-h))] z-[35] space-y-1">
         {/* Heading row with a small, separate hide/show icon, so it doesn't
             read as a menu item (owner, Oct 22). */}
         <div className={cn("flex items-center pb-2", collapsed ? "justify-center" : "justify-between pl-3")}>

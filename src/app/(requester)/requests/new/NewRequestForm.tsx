@@ -856,7 +856,7 @@ export function NewRequestForm({
       </UnchangedContext.Provider>
 
       {/* On wide screens the checklist stays beside the form, open. */}
-      <aside className="sticky top-20 hidden lg:block">
+      <aside className="sticky top-[calc(5rem+var(--strip-h))] hidden lg:block">
         <ReadyChecklist open />
       </aside>
     </div>

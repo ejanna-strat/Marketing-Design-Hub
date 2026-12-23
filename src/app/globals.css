@@ -52,6 +52,9 @@
 }
 
 :root {
+  /* Height of the pinned staging strip (StagingStrip); 0 on the live site.
+     Sticky bars add it to their top offset. */
+  --strip-h: 0px;
   /* THEME — brand accent lives here (keep in sync with src/config/theme.ts, used by emails) */
   --brand: #008ce0;
   --brand-ink: #1f6fbf; /* small blue text (links, IDs, titles) — readable on white */
