@@ -741,6 +741,8 @@ const dateInput = z.object({
   event_sponsorship: z.string().max(200).nullable().optional(),
   event_attendee_count: z.number().int().min(0).max(10000).nullable().optional(),
   event_attendees: z.string().max(2000).nullable().optional(),
+  event_awards: z.string().max(1000).nullable().optional(),
+  event_speakers: z.string().max(1000).nullable().optional(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -823,6 +825,8 @@ export async function saveDate(input: DateInput): Promise<Result> {
         event_sponsorship: ext && parts.includes("Sponsor") ? d.event_sponsorship?.trim() || null : null,
         event_attendee_count: ext && parts.includes("Attendee") ? (d.event_attendee_count ?? null) : null,
         event_attendees: ext && parts.includes("Attendee") ? d.event_attendees?.trim() || null : null,
+        event_awards: ext && parts.includes("Awardee") ? d.event_awards?.trim() || null : null,
+        event_speakers: ext && parts.includes("Speaker") ? d.event_speakers?.trim() || null : null,
       };
     })(),
     note: d.note.trim() || null,
