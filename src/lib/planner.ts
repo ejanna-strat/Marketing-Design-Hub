@@ -255,6 +255,14 @@ export function eventOptions(fields: PlannerField[], internalTypes: string[]): E
     industry: list(f("industry"), "Industry"),
   };
 }
+// Participation on external company events (owner, Dec 23), plus "Other: …".
+export const PARTICIPATION: TagList = {
+  label: "Participation type",
+  options: ["Sponsor", "Attendee", "Awardee", "Speaker"],
+  allowOther: true,
+  allowNa: false,
+};
+
 // What's missing on a company event before it can be saved (owner, Dec 23:
 // required); "" when complete.
 export function eventTagsGap(x: {
@@ -262,12 +270,15 @@ export function eventTagsGap(x: {
   event_kind: string | null;
   event_services: string[] | null;
   event_industry: string | null;
+  event_participation?: string[] | null;
 }): string {
   const blank = (v: string | null) => !v || !v.replace(OTHER_PREFIX, "").trim();
   if (!x.audience) return "Please choose Internal or External.";
   if (blank(x.event_kind)) return "Please choose the type of event.";
   if (!x.event_services?.length || x.event_services.some(blank)) return "Please choose the related service.";
   if (x.audience === "external" && blank(x.event_industry)) return "Please choose the industry.";
+  if (x.audience === "external" && (!x.event_participation?.length || x.event_participation.some(blank)))
+    return "Please choose how we're taking part (participation type).";
   return "";
 }
 // How a tag reads: "N/A" as Not applicable.
@@ -312,6 +323,12 @@ export type SocialDate = {
   event_kind: string | null;
   event_services: string[] | null;
   event_industry: string | null;
+  // External company events (owner, Dec 23): how we took part (several), the
+  // type of sponsorship, and who attended.
+  event_participation: string[] | null;
+  event_sponsorship: string | null;
+  event_attendee_count: number | null;
+  event_attendees: string | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.

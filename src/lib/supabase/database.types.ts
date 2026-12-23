@@ -1012,6 +1012,10 @@ export type Database = {
           event_kind: string | null;
           event_services: string[] | null;
           event_industry: string | null;
+          event_participation: string[] | null;
+          event_sponsorship: string | null;
+          event_attendee_count: number | null;
+          event_attendees: string | null;
           start_time: string | null;
           end_time: string | null;
           location: string | null;
@@ -1037,6 +1041,10 @@ export type Database = {
           event_kind?: string | null;
           event_services?: string[] | null;
           event_industry?: string | null;
+          event_participation?: string[] | null;
+          event_sponsorship?: string | null;
+          event_attendee_count?: number | null;
+          event_attendees?: string | null;
           start_time: string | null;
           end_time: string | null;
           location: string | null;
@@ -1062,6 +1070,10 @@ export type Database = {
           event_kind?: string | null;
           event_services?: string[] | null;
           event_industry?: string | null;
+          event_participation?: string[] | null;
+          event_sponsorship?: string | null;
+          event_attendee_count?: number | null;
+          event_attendees?: string | null;
           start_time?: string | null;
           end_time?: string | null;
           location?: string | null;

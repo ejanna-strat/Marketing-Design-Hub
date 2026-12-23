@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -29,6 +30,7 @@ import {
   type EventAudience,
   type EventOptions,
   eventTagsGap,
+  PARTICIPATION,
   isOther,
   NOT_APPLICABLE,
   OTHER_PREFIX,
@@ -333,6 +335,11 @@ export function DateDialog({
   const [eventKind, setEventKind] = useState(src?.event_kind ?? "");
   const [services, setServices] = useState<string[]>(src?.event_services ?? []);
   const [industry, setIndustry] = useState(src?.event_industry ?? "");
+  // External events: how we took part, with optional details (owner, Dec 23).
+  const [participation, setParticipation] = useState<string[]>(src?.event_participation ?? []);
+  const [sponsorship, setSponsorship] = useState(src?.event_sponsorship ?? "");
+  const [attendeeCount, setAttendeeCount] = useState(src?.event_attendee_count?.toString() ?? "");
+  const [attendees, setAttendees] = useState(src?.event_attendees ?? "");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -346,6 +353,10 @@ export function DateDialog({
     event_kind: isEvent ? eventKind || null : null,
     event_services: isEvent ? services : null,
     event_industry: isEvent && audience === "external" ? industry || null : null,
+    event_participation: isEvent && audience === "external" ? participation : null,
+    event_sponsorship: sponsorship.trim() || null,
+    event_attendee_count: /^\d+$/.test(attendeeCount.trim()) ? Number(attendeeCount.trim()) : null,
+    event_attendees: attendees.trim() || null,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -378,6 +389,7 @@ export function DateDialog({
           event_kind: eventKind || null,
           event_services: services,
           event_industry: industry || null,
+          event_participation: participation,
         })
       : "";
     if (gap) {
@@ -553,6 +565,54 @@ export function DateDialog({
                 />
                 {audience === "external" && (
                   <TagSelect id="event-industry" list={eventOptions.industry} value={industry} onChange={setIndustry} />
+                )}
+                {audience === "external" && (
+                  <>
+                    <TagChecks
+                      list={PARTICIPATION}
+                      label={PARTICIPATION.label}
+                      value={participation}
+                      onChange={setParticipation}
+                    />
+                    {participation.includes("Sponsor") && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-sponsorship">Type of sponsorship (optional)</Label>
+                        <Input
+                          id="event-sponsorship"
+                          value={sponsorship}
+                          maxLength={200}
+                          onChange={(e) => setSponsorship(e.target.value)}
+                          placeholder="e.g. Gold sponsor, booth, lanyards"
+                        />
+                      </div>
+                    )}
+                    {participation.includes("Attendee") && (
+                      <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+                        <div className="space-y-2">
+                          <Label htmlFor="event-pax">How many (optional)</Label>
+                          <Input
+                            id="event-pax"
+                            inputMode="numeric"
+                            value={attendeeCount}
+                            maxLength={5}
+                            onChange={(e) => setAttendeeCount(e.target.value.replace(/\D/g, ""))}
+                            placeholder="Pax"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="event-attendees">Attendees and teams (optional)</Label>
+                          <Textarea
+                            id="event-attendees"
+                            value={attendees}
+                            maxLength={2000}
+                            rows={3}
+                            onChange={(e) => setAttendees(e.target.value)}
+                            placeholder={"One per line, e.g.\nJuan Dela Cruz – Sales"}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -865,6 +925,24 @@ function DateView({ date }: { date: SocialDate }) {
           date.event_services?.length ? date.event_services.map(tagText).join(", ") : notSet("answer"),
         )}
         {date.audience === "external" && row("Industry", tag(date.event_industry))}
+        {date.audience === "external" &&
+          row(
+            "Participation type",
+            date.event_participation?.length ? date.event_participation.join(", ") : notSet("answer"),
+          )}
+        {date.event_sponsorship && row("Type of sponsorship", date.event_sponsorship)}
+        {(date.event_attendee_count !== null || date.event_attendees) &&
+          row(
+            "Attendees",
+            <>
+              {date.event_attendee_count !== null && (
+                <span className="block">
+                  {date.event_attendee_count} {date.event_attendee_count === 1 ? "person" : "people"}
+                </span>
+              )}
+              {date.event_attendees && <span className="block whitespace-pre-line">{date.event_attendees}</span>}
+            </>,
+          )}
         {row(
           "Date",
           <>

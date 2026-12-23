@@ -32,6 +32,8 @@ export function EventsSection({
   const external = confirmed.filter((x) => x.audience === "external");
   const internal = confirmed.filter((x) => x.audience === "internal");
   const unsorted = confirmed.length - external.length - internal.length;
+  // People who attended, where the count was filled in (owner, Dec 23).
+  const pax = external.reduce((n, x) => n + (x.event_attendee_count ?? 0), 0);
 
   // Answers largest first (past 7, "All others"), typed-in "Other" grouped,
   // Not applicable and Not answered grey and last.
@@ -113,6 +115,16 @@ export function EventsSection({
           slices={pie(external, (x) => (x.event_industry ? [x.event_industry] : []))}
           total={external.length}
           unit={EVENT}
+        />
+        <ShareCard
+          title="External events by participation"
+          description={`How we took part in the ${external.length} external events${
+            pax ? ` (${pax} ${pax === 1 ? "person" : "people"} attended where counted)` : ""
+          }.`}
+          slices={pie(external, (x) => x.event_participation ?? [])}
+          total={external.length}
+          unit={EVENT}
+          multi
         />
         <ShareCard
           title="Internal events by type of event"
