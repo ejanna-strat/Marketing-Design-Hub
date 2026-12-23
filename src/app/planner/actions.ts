@@ -736,6 +736,11 @@ const dateInput = z.object({
   event_kind: z.string().max(120).nullable().optional(),
   event_services: z.array(z.string().max(120)).max(20).nullable().optional(),
   event_industry: z.string().max(120).nullable().optional(),
+  // External events: participation (owner, Dec 23).
+  event_participation: z.array(z.string().max(120)).max(10).nullable().optional(),
+  event_sponsorship: z.string().max(200).nullable().optional(),
+  event_attendee_count: z.number().int().min(0).max(10000).nullable().optional(),
+  event_attendees: z.string().max(2000).nullable().optional(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -780,6 +785,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
       event_kind: d.event_kind ?? null,
       event_services: d.event_services ?? null,
       event_industry: d.event_industry ?? null,
+      event_participation: d.event_participation ?? null,
     });
     if (gap) return { ok: false, error: gap };
   }
@@ -807,6 +813,18 @@ export async function saveDate(input: DateInput): Promise<Result> {
     event_kind: d.event_type ? d.event_kind?.trim() || null : null,
     event_services: d.event_type ? [...new Set((d.event_services ?? []).map((x) => x.trim()))] : null,
     event_industry: d.event_type && d.audience === "external" ? d.event_industry?.trim() || null : null,
+    // Participation and its optional details: external events only; the
+    // details only with Sponsor / Attendee ticked.
+    ...(() => {
+      const ext = !!d.event_type && d.audience === "external";
+      const parts = ext ? [...new Set((d.event_participation ?? []).map((x) => x.trim()))] : [];
+      return {
+        event_participation: ext ? parts : null,
+        event_sponsorship: ext && parts.includes("Sponsor") ? d.event_sponsorship?.trim() || null : null,
+        event_attendee_count: ext && parts.includes("Attendee") ? (d.event_attendee_count ?? null) : null,
+        event_attendees: ext && parts.includes("Attendee") ? d.event_attendees?.trim() || null : null,
+      };
+    })(),
     note: d.note.trim() || null,
   };
   const { error } = d.id
