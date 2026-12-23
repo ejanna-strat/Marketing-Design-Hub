@@ -58,7 +58,11 @@ export function CategoriesCard({ categories }: { categories: DateCategory[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Categories</CardTitle>
-        <CardDescription>Each date has a category. Its colour shows on the calendar.</CardDescription>
+        <CardDescription>
+          Categories group your special days (holidays, awareness days, birthdays) and set their colour on the calendar.
+          Company events don&apos;t need a category: they get their own colour automatically. To add one, use{" "}
+          <strong>Add → Add company event</strong>.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <ul className="divide-y rounded-lg border">
@@ -299,7 +303,7 @@ export function DateDialog({
             variant="ghost"
             size="icon"
             className="absolute top-2 right-[4.5rem]"
-            aria-label="Duplicate event"
+            aria-label="Duplicate company event"
             title="Duplicate"
             onClick={() => onDuplicate(date)}
           >
@@ -312,10 +316,10 @@ export function DateDialog({
               ? date.title
               : isEvent
                 ? date
-                  ? "Edit event"
+                  ? "Edit company event"
                   : copyOf
-                    ? "Duplicate event"
-                    : "Add event"
+                    ? "Duplicate company event"
+                    : "Add company event"
                 : date
                   ? "Edit special day"
                   : "Add special day"}
@@ -323,7 +327,7 @@ export function DateDialog({
           <DialogDescription>
             {!editMode
               ? isEvent
-                ? `${date?.tentative ? "Event placeholder" : "Event"} · click the pencil to edit.`
+                ? `${date?.tentative ? "Company event placeholder" : "Company event"} · click the pencil to edit.`
                 : `${date?.category?.name ?? "Special day"} · click the pencil to edit.`
               : isEvent
                 ? "Shows on the calendar with a reminder to prepare an entry for it."
@@ -354,8 +358,8 @@ export function DateDialog({
             {isEvent ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <div className="min-w-0 space-y-2">
-                  <Label>Type of event</Label>
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Type of event">
+                  <Label>Type of company event</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Type of company event">
                     {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
                       <button
                         key={t}
@@ -701,7 +705,7 @@ function DateView({ date }: { date: SocialDate }) {
     return (
       <dl className="space-y-3">
         {row(
-          "Type of event",
+          "Type of company event",
           <span className="inline-flex items-center gap-2">
             <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: dateColor(date) }} />
             {EVENT_TYPE_LABELS[date.event_type]}

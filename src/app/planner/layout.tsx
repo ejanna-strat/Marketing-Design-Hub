@@ -9,7 +9,7 @@ const active = "bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:t
 
 // Social Media Planner (owner, Dec 16): part of the Marketing Support Hub, for
 // the Marketing team only (anyone on Settings → Members with a team tag).
-// Calendar, Events & special days, Reports and Settings (the whole team edits
+// Calendar, Key dates, Reports and Settings (the whole team edits
 // the settings).
 export default async function PlannerLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -27,9 +27,9 @@ export default async function PlannerLayout({ children }: { children: React.Reac
           <NavLink href="/planner" exact className={tab} activeClassName={active}>
             Calendar
           </NavLink>
-          {/* Events and special days list (owner, Dec 23). */}
+          {/* Key dates: company events and special days (owner, Dec 23). */}
           <NavLink href="/planner/dates" className={tab} activeClassName={active}>
-            Events &amp; special days
+            Key dates
           </NavLink>
           <NavLink href="/planner/reports" className={tab} activeClassName={active}>
             Reports
