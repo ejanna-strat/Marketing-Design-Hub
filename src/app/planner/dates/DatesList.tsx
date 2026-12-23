@@ -28,10 +28,10 @@ import {
   AUDIENCE_STYLES,
   dateColor,
   dateKind,
+  EVENT_KINDS,
   dateRuleText,
   datesOn,
   type DateCategory,
-  EVENT_COLOR,
   EVENT_TYPE_LABELS,
   eventOptions,
   MONTH_NAMES,
@@ -120,10 +120,7 @@ export function DatesList({
     return out;
   };
   const kindCounts = count("kind", (r) => dateKind(r.date));
-  const kindOptions = [
-    { value: "event", label: "Company events", color: EVENT_COLOR },
-    ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
-  ]
+  const kindOptions = [...EVENT_KINDS, ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color }))]
     .map((k) => ({ ...k, count: kindCounts.get(k.value) ?? 0 }))
     .filter((k) => k.count > 0 || kinds.includes(k.value));
   const monthCounts = count("month", (r) => monthOf(r.day));
