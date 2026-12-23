@@ -1,4 +1,15 @@
-import { addDays, addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  addYears,
+  endOfMonth,
+  format,
+  parseISO,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+} from "date-fns";
 
 // Social Media Planner (owner, Dec 16): shared by the planner pages, pop-ups
 // and actions. Weeks run Monday to Sunday like the old Sheet.
@@ -223,6 +234,11 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
 // Events' colour on the calendar.
 export const EVENT_COLOR = "#14b8a6";
 export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
+// What a calendar date is, for the "Holidays & events" filter (owner, Dec 23):
+// "event", or its category's id.
+export const dateKind = (x: SocialDate) => (x.event_type ? "event" : (x.category?.id ?? "other"));
+// The Birthday category gets its own marker in the Year view (owner, Dec 23).
+export const isBirthday = (x: SocialDate) => !x.event_type && /birthday/i.test(x.category?.name ?? "");
 
 // A holiday, awareness day, birthday... every year on the same month and day.
 export type SocialDate = {
@@ -255,14 +271,20 @@ export type SocialDate = {
   note: string | null;
 };
 
-export type PlannerView = "month" | "week";
+// Year (owner, Dec 23): the whole year as small months with markers.
+export type PlannerView = "month" | "week" | "year";
 
 const WEEK = { weekStartsOn: 1 } as const;
 const day = (d: Date) => format(d, "yyyy-MM-dd");
 
-// The days shown: whole weeks covering the month, or one week.
+// The days shown: whole weeks covering the month, one week, or Jan 1 – Dec 31.
 export function visibleDays(view: PlannerView, anchor: string): string[] {
   const a = parseISO(anchor);
+  if (view === "year") {
+    const out: string[] = [];
+    for (let d = startOfYear(a); d.getFullYear() === a.getFullYear(); d = addDays(d, 1)) out.push(day(d));
+    return out;
+  }
   const first = view === "month" ? startOfWeek(startOfMonth(a), WEEK) : startOfWeek(a, WEEK);
   const lastShown = view === "month" ? addDays(startOfWeek(endOfMonth(a), WEEK), 6) : addDays(first, 6);
   const out: string[] = [];
@@ -273,11 +295,13 @@ export function visibleDays(view: PlannerView, anchor: string): string[] {
 // The same view one step back or forward.
 export function shiftAnchor(view: PlannerView, anchor: string, step: -1 | 1): string {
   const a = parseISO(anchor);
+  if (view === "year") return day(startOfYear(addYears(a, step)));
   return day(view === "month" ? startOfMonth(addMonths(a, step)) : addWeeks(a, step));
 }
 
 // "January 2027", or "Jan 4 – 10, 2027" for a week.
 export function viewTitle(view: PlannerView, anchor: string): string {
+  if (view === "year") return format(parseISO(anchor), "yyyy");
   if (view === "month") return format(parseISO(anchor), "MMMM yyyy");
   const days = visibleDays("week", anchor);
   const from = parseISO(days[0]!);

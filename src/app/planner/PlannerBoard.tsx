@@ -50,7 +50,10 @@ import {
   COLOR_FIELD,
   isEmptyValue,
   dateColor,
+  dateKind,
   dateMatches,
+  EVENT_COLOR,
+  isBirthday,
   datesOn,
   plannerWorkingDayEnd,
   approvalsOk,
@@ -277,8 +280,41 @@ export function PlannerBoard({
   const href = (v: PlannerView, date: string, time = byTime) =>
     `/planner?view=${v}&date=${date}${v === "week" && time ? "&time=1" : ""}`;
   const colorField = fields.find((f) => f.key === COLOR_FIELD);
-  const datesByDay = datesOn(days, dates);
-  const blockedOn = (d: string) => (datesByDay.get(d) ?? []).filter((x) => x.blocked);
+  // Holidays & events filter (owner, Dec 23): "event" or category ids; empty
+  // = show all. Greyed-out days stay shaded whatever is ticked.
+  const [dateFilter, setDateFilter] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("planner-date-filter") ?? "null");
+      if (Array.isArray(saved)) setDateFilter(saved.filter((x) => typeof x === "string"));
+    } catch {
+      // Ignore a damaged saved value.
+    }
+  }, []);
+  const changeDateFilter = (next: string[]) => {
+    setDateFilter(next);
+    localStorage.setItem("planner-date-filter", JSON.stringify(next));
+  };
+  const allDatesByDay = datesOn(days, dates);
+  const blockedOn = (d: string) => (allDatesByDay.get(d) ?? []).filter((x) => x.blocked);
+  const datesByDay = new Map<string, SocialDate[]>();
+  for (const [d, list] of allDatesByDay) {
+    const kept = dateFilter.length ? list.filter((x) => dateFilter.includes(dateKind(x))) : list;
+    if (kept.length) datesByDay.set(d, kept);
+  }
+  // Each kind with how often it falls in this view.
+  const dateFacet = (() => {
+    const counts = new Map<string, number>();
+    for (const list of allDatesByDay.values())
+      for (const x of list) counts.set(dateKind(x), (counts.get(dateKind(x)) ?? 0) + 1);
+    const kinds = [
+      { value: "event", label: "Events", color: EVENT_COLOR },
+      ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
+    ];
+    return kinds
+      .filter((k) => (counts.get(k.value) ?? 0) > 0 || dateFilter.includes(k.value))
+      .map((k) => ({ ...k, count: counts.get(k.value) ?? 0 }));
+  })();
 
   // Filters (owner, Dec 16): status, campaign, platform and artwork type.
   // Kept in this browser so they stay while moving between months.
@@ -324,7 +360,7 @@ export function PlannerBoard({
       .map((v) => ({ value: v, count: counts.get(v) ?? 0 }));
   };
   const fieldOrder = (key: string) => fields.find((f) => f.key === key)?.options ?? [];
-  const activeFilters = Object.values(filters).reduce((n, list) => n + list.length, 0);
+  const activeFilters = Object.values(filters).reduce((n, list) => n + list.length, dateFilter.length);
 
   // Phone list: days in this month (or week) with a post or holiday, plus today.
   const agendaDays = days.filter(
@@ -731,9 +767,7 @@ export function PlannerBoard({
   const stepLink = (step: -1 | 1) => (
     <Link
       href={href(view, shiftAnchor(view, anchor, step))}
-      aria-label={
-        step < 0 ? (view === "week" ? "Previous week" : "Previous month") : view === "week" ? "Next week" : "Next month"
-      }
+      aria-label={`${step < 0 ? "Previous" : "Next"} ${view}`}
       className="absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       style={step < 0 ? { left: 4 } : { right: 4 }}
     >
@@ -754,7 +788,7 @@ export function PlannerBoard({
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
       <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[calc(113px+var(--strip-h))] 2xl:-mx-10 2xl:px-10">
         <div className="inline-flex rounded-lg border p-0.5">
-          {(["month", "week"] as const).map((v) => (
+          {(["month", "week", "year"] as const).map((v) => (
             <Link
               key={v}
               href={href(v, anchor)}
@@ -763,7 +797,7 @@ export function PlannerBoard({
                 v === view ? "bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {v === "month" ? "Month" : "Week"}
+              {v === "month" ? "Month" : v === "week" ? "Week" : "Year"}
             </Link>
           ))}
         </div>
@@ -913,8 +947,16 @@ export function PlannerBoard({
           value={filters.artwork}
           onChange={(v) => changeFilters({ ...filters, artwork: v })}
         />
+        <FilterMenu label="Holidays & events" options={dateFacet} value={dateFilter} onChange={changeDateFilter} />
         {activeFilters > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => changeFilters(EMPTY_FILTERS)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              changeFilters(EMPTY_FILTERS);
+              changeDateFilter([]);
+            }}
+          >
             Clear filters
           </Button>
         )}
@@ -926,7 +968,7 @@ export function PlannerBoard({
       </div>
 
       {/* The month's theme (owner, Dec 16): optional, saved when you leave the box. */}
-      <div className="flex flex-wrap items-start gap-2">
+      <div className={cn("flex flex-wrap items-start gap-2", view === "year" && "hidden")}>
         <label htmlFor="month-theme" className="pt-2 text-sm font-medium whitespace-nowrap">
           {format(parseISO(`${month}-01`), "MMMM")} theme
         </label>
@@ -964,8 +1006,20 @@ export function PlannerBoard({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
+        {view === "year" && (
+          <YearView
+            year={anchor.slice(0, 4)}
+            today={today}
+            posts={byDay}
+            dates={datesByDay}
+            blockedOn={blockedOn}
+            birthdayColor={categories.find((c) => /birthday/i.test(c.name))?.color ?? "#ef4444"}
+            href={(d) => href("week", d)}
+            monthHref={(m) => href("month", `${m}-01`)}
+          />
+        )}
         {/* Phones (owner, Dec 17): the days with something on them, as a list. */}
-        <div className="space-y-3 md:hidden">
+        <div className={cn("space-y-3 md:hidden", view === "year" && "hidden")}>
           {agendaDays.length === 0 && (
             <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
               Nothing planned {view === "week" ? "this week" : "this month"} yet.
@@ -994,7 +1048,10 @@ export function PlannerBoard({
           ))}
         </div>
 
-        <div className="hidden overflow-x-auto rounded-xl border md:block" style={{ zoom: zoomFactor }}>
+        <div
+          className={cn("hidden overflow-x-auto rounded-xl border", view !== "year" && "md:block")}
+          style={{ zoom: zoomFactor }}
+        >
           {byTime ? (
             <div className="min-w-[860px]">
               <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b">
@@ -1863,6 +1920,122 @@ function FilterMenu({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Year view (owner, Dec 23): twelve small months; each day shows up to three
+// markers (entries, events, birthdays) and non-working holidays are light
+// grey. A day opens its week; a month name opens the month.
+const MARKERS = [
+  { key: "posts", label: "Entry plotted", className: "bg-brand" },
+  { key: "event", label: "Event", color: EVENT_COLOR },
+  { key: "birthday", label: "Birthday" },
+] as const;
+
+function YearView({
+  year,
+  today,
+  posts,
+  dates,
+  blockedOn,
+  birthdayColor,
+  href,
+  monthHref,
+}: {
+  year: string;
+  today: string;
+  posts: Map<string, PlannerPost[]>;
+  dates: Map<string, SocialDate[]>;
+  blockedOn: (d: string) => SocialDate[];
+  birthdayColor: string;
+  href: (date: string) => string;
+  monthHref: (month: string) => string;
+}) {
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+        {MARKERS.map((m) => (
+          <span key={m.key} className="inline-flex items-center gap-1.5">
+            <span
+              className={cn("size-2 rounded-full", "className" in m && m.className)}
+              style={{ backgroundColor: "color" in m ? m.color : m.key === "birthday" ? birthdayColor : undefined }}
+            />
+            {m.label}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded bg-slate-200 dark:bg-slate-700" />
+          Non-working holiday
+        </span>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {months.map((m) => {
+          const first = parseISO(`${m}-01`);
+          const lead = (first.getDay() + 6) % 7; // Monday first
+          const count = endOfMonth(first).getDate();
+          return (
+            <section key={m} className="rounded-xl border p-3">
+              <Link href={monthHref(m)} className="mb-2 inline-block text-sm font-semibold hover:text-brand">
+                {format(first, "MMMM")}
+              </Link>
+              <div className="grid grid-cols-7 gap-y-0.5 text-center">
+                {["M", "T", "W", "T", "F", "S", "S"].map((w, i) => (
+                  <span key={i} className="pb-1 text-[10px] font-medium text-muted-foreground">
+                    {w}
+                  </span>
+                ))}
+                {Array.from({ length: lead }, (_, i) => (
+                  <span key={`x${i}`} />
+                ))}
+                {Array.from({ length: count }, (_, i) => {
+                  const d = `${m}-${String(i + 1).padStart(2, "0")}`;
+                  const entries = (posts.get(d) ?? []).filter((p) => p.status !== "cancelled").length;
+                  const list = dates.get(d) ?? [];
+                  const events = list.filter((x) => x.event_type);
+                  const birthdays = list.filter(isBirthday);
+                  const blocked = blockedOn(d);
+                  const others = list.filter((x) => !x.event_type && !isBirthday(x));
+                  const tip = [
+                    format(parseISO(d), "EEE, MMM d"),
+                    entries ? `${entries} ${entries === 1 ? "entry" : "entries"}` : "",
+                    ...events.map((x) => `Event: ${x.title}`),
+                    ...birthdays.map((x) => `Birthday: ${x.title}`),
+                    ...[...blocked, ...others.filter((x) => !x.blocked)].map(
+                      (x) => `${x.category?.name ?? "Holiday"}: ${x.title}`,
+                    ),
+                  ].filter(Boolean);
+                  return (
+                    <Link
+                      key={d}
+                      href={href(d)}
+                      title={tip.join("\n")}
+                      aria-label={tip.join(", ")}
+                      className={cn(
+                        "mx-auto flex h-9 w-full max-w-10 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted",
+                        blocked.length && "bg-slate-200 text-muted-foreground hover:bg-slate-300 dark:bg-slate-700/70",
+                        d === today && "font-bold text-brand ring-1 ring-brand",
+                      )}
+                    >
+                      {i + 1}
+                      <span className="mt-0.5 flex h-1.5 gap-0.5">
+                        {entries > 0 && <span className="size-1.5 rounded-full bg-brand" />}
+                        {events.length > 0 && (
+                          <span className="size-1.5 rounded-full" style={{ backgroundColor: EVENT_COLOR }} />
+                        )}
+                        {birthdays.length > 0 && (
+                          <span className="size-1.5 rounded-full" style={{ backgroundColor: birthdayColor }} />
+                        )}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
