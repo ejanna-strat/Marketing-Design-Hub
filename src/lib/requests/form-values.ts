@@ -79,3 +79,44 @@ export function requestFingerprint(values: RequestFormValues, questions: FormQue
     answers,
   ]);
 }
+
+// The form fields a copy is checked on, by their name (and the field's id).
+const COPY_FIELDS = [
+  "title",
+  "project_overview",
+  "team_id",
+  "request_type_id",
+  "first_draft_due",
+  "date_needed",
+  "final_approver",
+  "approver_name",
+  "approver_email",
+  "is_deal",
+  "deal_name",
+  "deal_size",
+  "bu_head_name",
+  "bu_head_email",
+] as const;
+
+// The details of a copy still the same as the request it came from (owner,
+// Dec 23): field names, and "answer:<question id>" for answers. Details that
+// were empty in the original don't count. Spacing and capitals don't count.
+export function unchangedFields(original: RequestFormValues, current: RequestFormValues): Set<string> {
+  const norm = (v: unknown): string =>
+    Array.isArray(v)
+      ? v.map(norm).filter(Boolean).sort().join("\u0000")
+      : String(v ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, " ");
+  const same = new Set<string>();
+  for (const f of COPY_FIELDS) {
+    const before = norm(original[f]);
+    if (before && before === norm(current[f])) same.add(f);
+  }
+  for (const [id, value] of Object.entries(original.answers)) {
+    const before = norm(value);
+    if (before && before === norm(current.answers[id])) same.add(`answer:${id}`);
+  }
+  return same;
+}

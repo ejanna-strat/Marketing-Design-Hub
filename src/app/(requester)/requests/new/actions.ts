@@ -60,7 +60,7 @@ export async function submitRequest(values: unknown, socialPostId?: string): Pro
   const twin = (similar ?? []).find((r) => requestFingerprint(requestToFormValues(r), questions, user.email) === mine);
   if (twin) {
     return {
-      error: `This request has the same details as your request ${twin.request_code}. Please change at least one detail (for example the deadlines or the title) before submitting.`,
+      error: `This request has the same details as your request ${twin.request_code}. Please review and update the necessary details before submitting.`,
     };
   }
 
