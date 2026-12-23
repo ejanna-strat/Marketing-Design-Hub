@@ -31,6 +31,7 @@ import {
   type EventOptions,
   eventTagsGap,
   PARTICIPATION,
+  AWARDEE,
   isOther,
   NOT_APPLICABLE,
   OTHER_PREFIX,
@@ -590,9 +591,9 @@ export function DateDialog({
                         />
                       </div>
                     )}
-                    {participation.includes("Awardee") && (
+                    {participation.includes(AWARDEE) && (
                       <div className="space-y-2">
-                        <Label htmlFor="event-awards">Award(s) received (optional)</Label>
+                        <Label htmlFor="event-awards">Award(s) won or nominated for (optional)</Label>
                         <Textarea
                           id="event-awards"
                           value={awards}

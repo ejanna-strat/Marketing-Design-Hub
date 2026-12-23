@@ -256,9 +256,11 @@ export function eventOptions(fields: PlannerField[], internalTypes: string[]): E
   };
 }
 // Participation on external company events (owner, Dec 23), plus "Other: …".
+export const AWARDEE = "Awardee/Nominee";
 export const PARTICIPATION: TagList = {
   label: "Participation type",
-  options: ["Sponsor", "Attendee", "Awardee", "Speaker"],
+  // "Awardee/Nominee" (owner, Dec 23): nominations count too.
+  options: ["Sponsor", "Attendee", AWARDEE, "Speaker"],
   allowOther: true,
   allowNa: false,
 };
@@ -329,7 +331,7 @@ export type SocialDate = {
   event_sponsorship: string | null;
   event_attendee_count: number | null;
   event_attendees: string | null;
-  // Award(s) received (Awardee) and speaker name(s) (Speaker), optional.
+  // Award(s) won or nominated for (Awardee/Nominee) and speaker name(s) (Speaker), optional.
   event_awards: string | null;
   event_speakers: string | null;
   month: number;
