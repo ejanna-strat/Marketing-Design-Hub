@@ -6,14 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 import { PlannerBoard } from "./PlannerBoard";
 
 // Social Media Planner calendar (owner, Dec 16): month or week (optionally by
-// time), with an Ideas list beside it. ?view=month|week&date=YYYY-MM-DD&time=1.
+// time) or the whole year (Dec 23), with an Ideas list beside it.
+// ?view=month|week|year&date=YYYY-MM-DD&time=1.
 export default async function PlannerPage({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string; date?: string; time?: string; filed?: string }>;
 }) {
   const sp = await searchParams;
-  const view: PlannerView = sp.view === "week" ? "week" : "month";
+  const view: PlannerView = sp.view === "week" ? "week" : sp.view === "year" ? "year" : "month";
   const byTime = view === "week" && sp.time === "1";
   const today = todayInManila();
   const anchor = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
