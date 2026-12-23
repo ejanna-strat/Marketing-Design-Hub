@@ -179,7 +179,7 @@ export function PlannerBoard({
   theme: string;
   // This week and next week, for the Reminders panel.
   upcoming: PlannerPost[];
-  // Date categories, for Mark as holiday.
+  // Date categories, for Add special day.
   categories: DateCategory[];
   // Placeholders up to the end of this month, for Reminders.
   placeholders: PlannerPost[];
@@ -224,7 +224,8 @@ export function PlannerBoard({
     },
     {
       key: "holiday",
-      label: "Mark as holiday",
+      // Generic (owner, Dec 23): also adds awareness days and birthdays.
+      label: "Add special day",
       icon: SparklesIcon,
       run: () => setMarking({ date, kind: "holiday" }),
     },
@@ -1024,6 +1025,7 @@ export function PlannerBoard({
         {view === "year" && (
           <YearView
             year={anchor.slice(0, 4)}
+            categories={categories}
             today={today}
             posts={byDay}
             dates={datesByDay}
@@ -1882,7 +1884,7 @@ function Reminders({
 }
 
 // A filter button with tick boxes (owner, Dec 16).
-function FilterMenu({
+export function FilterMenu({
   label,
   options,
   value,
@@ -1939,17 +1941,20 @@ function FilterMenu({
 
 // Year view (owner, Dec 23): twelve small months; each day shows markers
 // (entries, events, awareness days, birthdays) and non-working holidays are
-// light grey. A day opens its week; a month name opens the month. Marker
-// colours are fixed so they stay apart (events and awareness days share teal
-// on the calendar).
-const DATE_MARKERS: { key: string; label: string; color: string; test: (x: SocialDate) => boolean }[] = [
-  { key: "event", label: "Event", color: EVENT_COLOR, test: (x) => !!x.event_type },
-  { key: "awareness", label: "Awareness day", color: "#f59e0b", test: isAwarenessDay },
-  { key: "birthday", label: "Birthday", color: "#ef4444", test: isBirthday },
-];
+// light grey. A day opens its week; a month name opens the month. Events are
+// yellow-orange; awareness days and birthdays use their category's colour.
+const dateMarkers = (categories: DateCategory[]) => {
+  const colorOf = (re: RegExp, fallback: string) => categories.find((c) => re.test(c.name))?.color ?? fallback;
+  return [
+    { key: "event", label: "Event", color: EVENT_COLOR, test: (x: SocialDate) => !!x.event_type },
+    { key: "awareness", label: "Awareness day", color: colorOf(/awareness/i, "#14b8a6"), test: isAwarenessDay },
+    { key: "birthday", label: "Birthday", color: colorOf(/birthday/i, "#ef4444"), test: isBirthday },
+  ];
+};
 
 function YearView({
   year,
+  categories,
   today,
   posts,
   dates,
@@ -1958,6 +1963,7 @@ function YearView({
   monthHref,
 }: {
   year: string;
+  categories: DateCategory[];
   today: string;
   posts: Map<string, PlannerPost[]>;
   dates: Map<string, SocialDate[]>;
@@ -1966,6 +1972,7 @@ function YearView({
   monthHref: (month: string) => string;
 }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const markers = dateMarkers(categories);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
@@ -1973,7 +1980,7 @@ function YearView({
           <span className="size-2 rounded-full bg-brand" />
           Entry plotted
         </span>
-        {DATE_MARKERS.map((m) => (
+        {markers.map((m) => (
           <span key={m.key} className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full" style={{ backgroundColor: m.color }} />
             {m.label}
@@ -2008,7 +2015,7 @@ function YearView({
                   const entries = (posts.get(d) ?? []).filter((p) => p.status !== "cancelled").length;
                   const list = dates.get(d) ?? [];
                   const blocked = blockedOn(d);
-                  const marked = DATE_MARKERS.filter((mk) => list.some(mk.test));
+                  const marked = markers.filter((mk) => list.some(mk.test));
                   // Greyed-out days are listed even when the Show filter hides them.
                   const named = [...list, ...blocked.filter((x) => !list.includes(x))];
                   const tip = [

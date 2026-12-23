@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { BanIcon, CalendarPlusIcon, CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -38,83 +38,9 @@ import {
 import { cn } from "@/lib/utils";
 import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } from "../actions";
 
-// Holidays and awareness days (owner, Dec 16): every year on the same day,
-// shown on the calendar (with an optional release time) and / or blocked
-// (shaded only; posts can still be added, owner Dec 16).
-export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
-  // Only the yearly ones (owner, Dec 16); one-off holidays marked on the
-  // calendar are edited there.
-  const dates = all.filter((d) => d.year === null && !d.event_type);
-  const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <CardTitle>Holidays and awareness days</CardTitle>
-            <CardDescription>
-              Holidays and special days that repeat every year. Greyed-out dates are shaded on the calendar; entries can
-              still be added there. One-off holidays are marked (and edited) on the calendar itself.
-            </CardDescription>
-          </div>
-          <Button onClick={() => setEditing("new")}>
-            <PlusIcon />
-            Add date
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {dates.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">No dates yet.</p>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {dates.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                  <span className="w-44 shrink-0 text-sm font-medium">{dateRuleText(d)}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{d.title}</p>
-                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <span className="size-2 rounded-full" style={{ backgroundColor: dateColor(d) }} />
-                        {d.category?.name ?? (d.event_type ? EVENT_TYPE_LABELS[d.event_type] : "")}
-                      </span>
-                      {d.on_calendar && (
-                        <span className="inline-flex items-center gap-1">
-                          <CalendarPlusIcon className="size-3" /> Reminder: prepare an entry
-                        </span>
-                      )}
-                      {d.blocked && (
-                        <span className="inline-flex items-center gap-1">
-                          <BanIcon className="size-3" /> Non-working holiday
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
-                    <PencilIcon />
-                    Edit
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-        {editing && (
-          <DateDialog
-            key={editing === "new" ? "new" : editing.id}
-            date={editing === "new" ? null : editing}
-            categories={categories}
-            onClose={() => setEditing(null)}
-          />
-        )}
-      </Card>
-      <CategoriesCard categories={categories} />
-    </div>
-  );
-}
-
 // Categories for the dates (owner, Dec 16): Holiday, Awareness day, Birthday
 // and any the team adds, each with a colour on the calendar.
-function CategoriesCard({ categories }: { categories: DateCategory[] }) {
+export function CategoriesCard({ categories }: { categories: DateCategory[] }) {
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [color, setColor] = useState(OPTION_COLORS[5]!);
@@ -391,19 +317,17 @@ export function DateDialog({
                     ? "Duplicate event"
                     : "Add event"
                 : date
-                  ? "Edit holiday or day"
-                  : preset
-                    ? "Mark as holiday"
-                    : "Add holiday or day"}
+                  ? "Edit special day"
+                  : "Add special day"}
           </DialogTitle>
           <DialogDescription>
             {!editMode
               ? isEvent
                 ? `${date?.tentative ? "Event placeholder" : "Event"} · click the pencil to edit.`
-                : "Holiday or day · click the pencil to edit."
+                : `${date?.category?.name ?? "Special day"} · click the pencil to edit.`
               : isEvent
                 ? "Shows on the calendar with a reminder to prepare an entry for it."
-                : "Non-working holidays are greyed out on the calendar; entries can still be added there."}
+                : "A holiday, awareness day, birthday or other special day. Non-working holidays are greyed out on the calendar; entries can still be added there."}
           </DialogDescription>
         </DialogHeader>
         {!editMode && date ? (

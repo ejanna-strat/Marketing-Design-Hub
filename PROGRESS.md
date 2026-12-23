@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 23, 2026 · version 0.124.0_
+_Last updated: Dec 23, 2026 · version 0.125.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 23, 2026 · version 0.124.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.125.0 (owner, Dec 23; Marketing Planner; staging): new **Events & special days** tab (`/planner/dates?year=`): every event, holiday, awareness day and birthday in the year, January to December with a header per month (yearly ones repeat each year), filters for Type and Month plus search, Add event / Add special day, rows open the same pop-up as the calendar; the Categories card moved here and Settings' Holidays and awareness days tab is gone (`?tab=dates` redirects). "Mark as holiday" is now **Add special day**. Events are yellow-orange (`#f59e0b`) on the calendar; the Year view's awareness day and birthday dots use their category colours. No migrations.
 - v0.124.0 (owner, Dec 23; Marketing Planner; staging): the Holidays & events filter is now **Show** (Entries, Events, Holiday, Awareness day, Birthday): ticking only Events hides the entries too; Year view gets an Awareness day dot (amber; markers use fixed colours: entry blue, event teal, awareness amber, birthday red); view buttons read Year | Month | Week. No migrations.
 - v0.123.0 (owner, Dec 23; Marketing Planner + Creative Hub; staging): planner **Year** view (Month / Week / Year): twelve small months, each day with up to three dots (entry plotted, event, birthday) and non-working holidays in light grey; a day opens its week, a month name opens the month. New **Holidays & events** filter (Events + each date category, with counts) hides the other labels on the calendar; greyed-out days stay shaded. Creative Hub's acknowledgement message shortened to "Please agree to the Requester Acknowledgement." No migrations.
 - v0.122.2 (owner, Dec 23; Creative Hub; staging): fix: when the Requester Acknowledgement isn't ticked, the form's error message says so ("Please tick …", shortened in v0.123.0), alone or together with the red fields; otherwise it reads "Please fill in the fields marked in red." (was "Please check the highlighted fields.", easy to mix up with a copy's amber highlights). No migrations.

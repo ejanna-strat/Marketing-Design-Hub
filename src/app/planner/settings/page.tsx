@@ -1,20 +1,21 @@
-import { loadCategories, loadDates, loadFields } from "@/lib/planner-data";
+import { redirect } from "next/navigation";
+import { loadFields } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
-import { DatesEditor } from "./DatesEditor";
 import { FieldsEditor } from "./FieldsEditor";
 import { NotificationsEditor } from "./NotificationsEditor";
 
 const STAFF_ROLES = ["super_admin", "admin", "marketing_lead", "lead_designer", "designer"] as const;
 
 // Social Media Planner settings (owner, Dec 16): the whole Marketing team edits
-// the post form, the holidays / awareness days list and who gets reminders.
+// the entry form and who gets reminders (holidays and awareness days moved to
+// Events & special days, Dec 23).
 export default async function PlannerSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
+  // Holidays and awareness days moved to their own tab (owner, Dec 23).
+  if (tab === "dates") redirect("/planner/dates");
   const supabase = await createClient();
-  const [fields, dates, categories, { data: roles }, { data: subs }] = await Promise.all([
+  const [fields, { data: roles }, { data: subs }] = await Promise.all([
     loadFields(supabase, true),
-    loadDates(supabase),
-    loadCategories(supabase),
     supabase
       .from("user_roles")
       .select("user_id, profile:profiles(full_name, email)")
@@ -26,7 +27,7 @@ export default async function PlannerSettingsPage({ searchParams }: { searchPara
     if (r.profile) people.set(r.user_id, { id: r.user_id, name: r.profile.full_name, email: r.profile.email });
   const team = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 
-  const current = tab === "dates" ? "dates" : tab === "notifications" || tab === "reminders" ? "notifications" : "form";
+  const current = tab === "notifications" || tab === "reminders" ? "notifications" : "form";
   const link = (key: string, text: string) => (
     <a
       href={`/planner/settings${key === "form" ? "" : `?tab=${key}`}`}
@@ -43,12 +44,9 @@ export default async function PlannerSettingsPage({ searchParams }: { searchPara
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap gap-6 border-b">
         {link("form", "Entry form")}
-        {link("dates", "Holidays and awareness days")}
         {link("notifications", "Notifications")}
       </div>
-      {current === "dates" ? (
-        <DatesEditor dates={dates} categories={categories} />
-      ) : current === "notifications" ? (
+      {current === "notifications" ? (
         <NotificationsEditor team={team} subscribed={(subs ?? []).map((s) => `${s.topic}:${s.user_id}`)} />
       ) : (
         <FieldsEditor fields={fields} />
