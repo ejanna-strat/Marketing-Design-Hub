@@ -735,7 +735,7 @@ export async function saveDate(input: DateInput): Promise<Result> {
   // Both tick boxes are optional (owner, Dec 16): the name still shows on the calendar.
   // Events are on one date, with an optional time and location (owner, Dec 16).
   if (d.event_type) {
-    if (d.rule !== "date" || !d.year) return { ok: false, error: "Please choose the event's date." };
+    if (d.rule !== "date" || !d.year) return { ok: false, error: "Please choose the company event's date." };
     if ((d.start_time && !TIME.test(d.start_time)) || (d.end_time && !TIME.test(d.end_time)))
       return { ok: false, error: "Please enter valid times." };
     if (d.start_time && d.end_time && d.end_time < d.start_time)
@@ -908,7 +908,8 @@ export async function deleteIdeas(ids: string[]): Promise<Result> {
 // Drag an event to another day (owner, Dec 17), after the calendar's confirm.
 export async function moveEvent(id: string, date: string): Promise<Result> {
   await requireStaff();
-  if (!z.uuid().safeParse(id).success || !DATE.test(date)) return { ok: false, error: "We couldn't move the event." };
+  if (!z.uuid().safeParse(id).success || !DATE.test(date))
+    return { ok: false, error: "We couldn't move the company event." };
   const supabase = await createClient();
   const { data: event } = await supabase.from("social_dates").select("event_type").eq("id", id).maybeSingle();
   if (!event?.event_type) return { ok: false, error: "Only events can be moved." };
@@ -923,7 +924,7 @@ export async function moveEvent(id: string, date: string): Promise<Result> {
     .eq("id", id);
   if (error) {
     console.error("moveEvent failed", error);
-    return { ok: false, error: "We couldn't move the event. Please try again." };
+    return { ok: false, error: "We couldn't move the company event. Please try again." };
   }
   refresh();
   return { ok: true };

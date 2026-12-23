@@ -36,7 +36,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -218,7 +218,7 @@ export function PlannerBoard({
     },
     {
       key: "event",
-      label: "Add event",
+      label: "Add company event",
       icon: CalendarCheckIcon,
       run: () => setMarking({ date, kind: "event" }),
     },
@@ -319,7 +319,7 @@ export function PlannerBoard({
     counts.set(ENTRIES, entryCount);
     const kinds = [
       { value: ENTRIES, label: "Entries", color: undefined as string | undefined },
-      { value: "event", label: "Events", color: EVENT_COLOR },
+      { value: "event", label: "Company events", color: EVENT_COLOR },
       ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
     ];
     return kinds
@@ -1030,6 +1030,9 @@ export function PlannerBoard({
             posts={byDay}
             dates={datesByDay}
             blockedOn={blockedOn}
+            addItems={addItems}
+            openPost={(p) => setEditing({ post: p, date: p.publish_date })}
+            openDate={setEditingDate}
             href={(d) => href("week", d)}
             monthHref={(m) => href("month", `${m}-01`)}
           />
@@ -1452,7 +1455,7 @@ export function PlannerBoard({
       <Dialog open={!!eventMove} onOpenChange={(o) => !o && setEventMove(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Move this event?</DialogTitle>
+            <DialogTitle>Move this company event?</DialogTitle>
             <DialogDescription>
               Move &ldquo;{eventMove?.title}&rdquo; to{" "}
               {eventMove ? format(parseISO(eventMove.date), "EEE, MMM d, yyyy") : ""}?
@@ -1946,11 +1949,13 @@ export function FilterMenu({
 const dateMarkers = (categories: DateCategory[]) => {
   const colorOf = (re: RegExp, fallback: string) => categories.find((c) => re.test(c.name))?.color ?? fallback;
   return [
-    { key: "event", label: "Event", color: EVENT_COLOR, test: (x: SocialDate) => !!x.event_type },
+    { key: "event", label: "Company event", color: EVENT_COLOR, test: (x: SocialDate) => !!x.event_type },
     { key: "awareness", label: "Awareness day", color: colorOf(/awareness/i, "#14b8a6"), test: isAwarenessDay },
     { key: "birthday", label: "Birthday", color: colorOf(/birthday/i, "#ef4444"), test: isBirthday },
   ];
 };
+
+type AddItem = { key: string; label: string; icon: typeof PlusIcon; buttonOnly?: boolean; run: () => void };
 
 function YearView({
   year,
@@ -1959,6 +1964,9 @@ function YearView({
   posts,
   dates,
   blockedOn,
+  addItems,
+  openPost,
+  openDate,
   href,
   monthHref,
 }: {
@@ -1968,11 +1976,19 @@ function YearView({
   posts: Map<string, PlannerPost[]>;
   dates: Map<string, SocialDate[]>;
   blockedOn: (d: string) => SocialDate[];
+  addItems: (date: string) => AddItem[];
+  openPost: (p: PlannerPost) => void;
+  openDate: (x: SocialDate) => void;
   href: (date: string) => string;
   monthHref: (month: string) => string;
 }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   const markers = dateMarkers(categories);
+  // The preview beside a clicked date (owner, Dec 23): one pop-up anchored to
+  // whichever day was clicked.
+  const [open, setOpen] = useState<string | null>(null);
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const close = () => setOpen(null);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
@@ -1990,6 +2006,7 @@ function YearView({
           <span className="size-3 rounded bg-slate-200 dark:bg-slate-700" />
           Non-working holiday
         </span>
+        <span className="ml-auto">Click a date to preview it.</span>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {months.map((m) => {
@@ -2021,18 +2038,26 @@ function YearView({
                   const tip = [
                     format(parseISO(d), "EEE, MMM d"),
                     entries ? `${entries} ${entries === 1 ? "entry" : "entries"}` : "",
-                    ...named.map((x) => `${x.event_type ? "Event" : (x.category?.name ?? "Holiday")}: ${x.title}`),
+                    ...named.map(
+                      (x) => `${x.event_type ? "Company event" : (x.category?.name ?? "Holiday")}: ${x.title}`,
+                    ),
                   ].filter(Boolean);
                   return (
-                    <Link
+                    <button
                       key={d}
-                      href={href(d)}
+                      type="button"
                       title={tip.join("\n")}
                       aria-label={tip.join(", ")}
+                      aria-expanded={open === d}
+                      onClick={(e) => {
+                        anchorRef.current = e.currentTarget;
+                        setOpen(open === d ? null : d);
+                      }}
                       className={cn(
                         "mx-auto flex h-9 w-full max-w-10 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted",
                         blocked.length && "bg-slate-200 text-muted-foreground hover:bg-slate-300 dark:bg-slate-700/70",
                         d === today && "font-bold text-brand ring-1 ring-brand",
+                        open === d && "bg-brand-soft ring-2 ring-brand",
                       )}
                     >
                       {i + 1}
@@ -2042,7 +2067,7 @@ function YearView({
                           <span key={mk.key} className="size-1.5 rounded-full" style={{ backgroundColor: mk.color }} />
                         ))}
                       </span>
-                    </Link>
+                    </button>
                   );
                 })}
               </div>
@@ -2050,9 +2075,193 @@ function YearView({
           );
         })}
       </div>
+      <Popover open={!!open} onOpenChange={(o) => !o && close()}>
+        <PopoverAnchor virtualRef={anchorRef as React.RefObject<HTMLElement>} />
+        <PopoverContent
+          side="right"
+          align="start"
+          collisionPadding={12}
+          className="w-80 p-0"
+          // A click on the open date is left to its own button (which closes it);
+          // a click on another date closes this one and that date opens its own.
+          onInteractOutside={(e) => {
+            const t = e.target as HTMLElement | null;
+            if (t?.closest("[aria-expanded]") && anchorRef.current?.contains(t)) e.preventDefault();
+          }}
+        >
+          {open && (
+            <DayPreview
+              day={open}
+              posts={posts.get(open) ?? []}
+              dates={dates.get(open) ?? []}
+              blocked={blockedOn(open)}
+              addItems={addItems(open).filter((x) => !x.buttonOnly)}
+              weekHref={href(open)}
+              openPost={(p) => {
+                close();
+                openPost(p);
+              }}
+              openDate={(x) => {
+                close();
+                openDate(x);
+              }}
+              onAdd={(run) => {
+                close();
+                run();
+              }}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
+
+// What's on one date in the Year view (owner, Dec 23): non-working tag,
+// special days, company events and entries; each opens its own window.
+const PREVIEW_MAX = 5;
+function DayPreview({
+  day,
+  posts,
+  dates,
+  blocked,
+  addItems,
+  weekHref,
+  openPost,
+  openDate,
+  onAdd,
+}: {
+  day: string;
+  posts: PlannerPost[];
+  dates: SocialDate[];
+  blocked: SocialDate[];
+  addItems: AddItem[];
+  weekHref: string;
+  openPost: (p: PlannerPost) => void;
+  openDate: (x: SocialDate) => void;
+  onAdd: (run: () => void) => void;
+}) {
+  const special = dates.filter((x) => !x.event_type);
+  const events = dates.filter((x) => x.event_type);
+  const row = "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted";
+  const heading = "px-2 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
+  const empty = !special.length && !events.length && !posts.length;
+  return (
+    <div className="flex max-h-[70vh] flex-col">
+      <div className="space-y-1 border-b px-3 py-2.5">
+        <p className="font-semibold">{format(parseISO(day), "EEE, MMM d, yyyy")}</p>
+        {blocked.length > 0 && (
+          <p className="inline-flex items-center gap-1 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+            Non-working holiday: {blocked.map((b) => b.title).join(", ")}
+          </p>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-1.5">
+        {empty && <p className="px-2 py-3 text-sm text-muted-foreground">Nothing on this day.</p>}
+        {special.length > 0 && (
+          <div>
+            <p className={heading}>Special days</p>
+            {special.map((x) => (
+              <button key={x.id} type="button" className={row} onClick={() => openDate(x)}>
+                <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ backgroundColor: dateColor(x) }} />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{x.title}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {[x.category?.name, x.blocked && "Non-working", x.on_calendar && "Prepare an entry"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {events.length > 0 && (
+          <div>
+            <p className={heading}>Company events</p>
+            {events.map((x) => (
+              <button key={x.id} type="button" className={row} onClick={() => openDate(x)}>
+                <CalendarCheckIcon className="mt-0.5 size-4 shrink-0" style={{ color: EVENT_COLOR }} />
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-1">
+                    <span className="truncate font-medium">{x.title}</span>
+                    {x.audience && (
+                      <span className={cn("rounded px-1 text-[10px] font-medium", AUDIENCE_STYLES[x.audience])}>
+                        {AUDIENCE_LABELS[x.audience]}
+                      </span>
+                    )}
+                    {x.tentative && (
+                      <span className="rounded bg-slate-200 px-1 text-[10px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                        Placeholder
+                      </span>
+                    )}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {[
+                      x.event_type && EVENT_TYPE_LABELS[x.event_type],
+                      x.start_time && `${timeText(x.start_time)}${x.end_time ? `–${timeText(x.end_time)}` : ""}`,
+                      x.location,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {posts.length > 0 && (
+          <div>
+            <p className={heading}>Entries</p>
+            {posts.slice(0, PREVIEW_MAX).map((p) => (
+              <button key={p.id} type="button" className={row} onClick={() => openPost(p)}>
+                <span className={cn("mt-1 size-3 shrink-0 rounded border", CHIP[p.status])} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate font-medium", p.status === "cancelled" && "line-through")}>
+                    {p.title}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    {p.publish_time ? timeText(p.publish_time) : "No time yet"} · {STATUS_LABELS[p.status]}
+                    <PlatformIcons names={listValue(p.fields.platforms)} size={12} />
+                  </span>
+                </span>
+              </button>
+            ))}
+            {posts.length > PREVIEW_MAX && (
+              <Link href={weekHref} className={cn(row, "text-brand")}>
+                +{posts.length - PREVIEW_MAX} more in this week
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-2 border-t px-3 py-2">
+        <Button asChild variant="outline" size="sm">
+          <Link href={weekHref}>Open week</Link>
+        </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" className="ml-auto">
+              <PlusIcon />
+              Add
+              <ChevronDownIcon className="size-4 opacity-80" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            {addItems.map((item) => (
+              <DropdownMenuItem key={item.key} onSelect={() => onAdd(item.run)}>
+                <item.icon className="size-4" />
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}
+
+const listValue = (v: FieldValue | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 
 // Search box (owner, Dec 17): typing filters the calendar and Ideas straight
 // away; the list underneath also finds matches in other months and in Ideas.
