@@ -95,6 +95,9 @@ export function DatesList({
       x.event_kind,
       x.event_industry,
       ...(x.event_services ?? []),
+      ...(x.event_participation ?? []),
+      x.event_sponsorship,
+      x.event_attendees,
     ]
       .filter(Boolean)
       .join(" ")
@@ -289,6 +292,7 @@ export function DatesList({
                             {x.event_kind && <span>{tagText(x.event_kind)}</span>}
                             {!!x.event_services?.length && <span>{x.event_services.map(tagText).join(", ")}</span>}
                             {x.event_industry && <span>{tagText(x.event_industry)}</span>}
+                            {!!x.event_participation?.length && <span>{x.event_participation.join(", ")}</span>}
                             {!x.event_type && x.year === null && (
                               <span className="inline-flex items-center gap-1">
                                 <RepeatIcon className="size-3" />
