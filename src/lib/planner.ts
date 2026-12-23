@@ -231,8 +231,9 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   online: "Online event",
   hybrid: "Hybrid event",
 };
-// Events' colour on the calendar.
-export const EVENT_COLOR = "#14b8a6";
+// Events' colour on the calendar: yellow-orange (owner, Dec 23; teal is the
+// Awareness day category's).
+export const EVENT_COLOR = "#f59e0b";
 export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
 // What a calendar date is, for the "Holidays & events" filter (owner, Dec 23):
 // "event", or its category's id.
