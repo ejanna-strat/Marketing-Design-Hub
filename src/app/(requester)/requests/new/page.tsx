@@ -49,7 +49,7 @@ export default async function NewRequestPage({
   if (error) throw new Error(error.message);
 
   let prefill: Partial<RequestFormValues> | undefined;
-  let copyOf: { code: string; fingerprint: string } | undefined;
+  let copyOf: { code: string; fingerprint: string; values: RequestFormValues } | undefined;
   if (source) {
     const today = todayInManila();
     const values = requestToFormValues(source);
@@ -62,7 +62,7 @@ export default async function NewRequestPage({
       values.answers = {};
     }
     if (!(teams.data ?? []).some((t) => t.id === values.team_id)) values.team_id = "";
-    copyOf = { code: source.request_code, fingerprint: requestFingerprint(values, questions, user.email) };
+    copyOf = { code: source.request_code, fingerprint: requestFingerprint(values, questions, user.email), values };
     prefill = {
       ...values,
       requester_name: user.fullName,
