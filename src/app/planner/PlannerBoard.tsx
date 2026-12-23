@@ -53,6 +53,7 @@ import {
   dateKind,
   dateMatches,
   EVENT_COLOR,
+  isAwarenessDay,
   isBirthday,
   datesOn,
   plannerWorkingDayEnd,
@@ -84,6 +85,9 @@ import { cn } from "@/lib/utils";
 import { deleteIdeas, deletePost, moveEvent, movePost, saveTheme, searchPosts, setQuickStatus } from "./actions";
 import { PostDialog } from "./PostDialog";
 import { DateDialog } from "./settings/DatesEditor";
+
+// The Show filter's choice for entries; the rest are "event" or category ids.
+const ENTRIES = "entries";
 
 type Filters = { status: string[]; campaign: string[]; platform: string[]; artwork: string[] };
 const EMPTY_FILTERS: Filters = { status: [], campaign: [], platform: [], artwork: [] };
@@ -302,19 +306,25 @@ export function PlannerBoard({
     const kept = dateFilter.length ? list.filter((x) => dateFilter.includes(dateKind(x))) : list;
     if (kept.length) datesByDay.set(d, kept);
   }
-  // Each kind with how often it falls in this view.
-  const dateFacet = (() => {
+  // Entries are a choice in the same Show filter (owner, Dec 23): ticking only
+  // Events hides the entries too.
+  const entriesOn = !dateFilter.length || dateFilter.includes(ENTRIES);
+  // Each kind with how often it falls in this view (entries: how many the
+  // other filters and search leave).
+  const dateFacet = (entryCount: number) => {
     const counts = new Map<string, number>();
     for (const list of allDatesByDay.values())
       for (const x of list) counts.set(dateKind(x), (counts.get(dateKind(x)) ?? 0) + 1);
+    counts.set(ENTRIES, entryCount);
     const kinds = [
+      { value: ENTRIES, label: "Entries", color: undefined as string | undefined },
       { value: "event", label: "Events", color: EVENT_COLOR },
       ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
     ];
     return kinds
       .filter((k) => (counts.get(k.value) ?? 0) > 0 || dateFilter.includes(k.value))
       .map((k) => ({ ...k, count: counts.get(k.value) ?? 0 }));
-  })();
+  };
 
   // Filters (owner, Dec 16): status, campaign, platform and artwork type.
   // Kept in this browser so they stay while moving between months.
@@ -346,7 +356,7 @@ export function PlannerBoard({
   // Search (owner, Dec 17): every word must match the post's text.
   const [search, setSearch] = useState("");
   const words = useMemo(() => searchWords(search), [search]);
-  const shown = (p: PlannerPost) => passes(p) && matchesSearch(p, words);
+  const shown = (p: PlannerPost) => entriesOn && passes(p) && matchesSearch(p, words);
   const shownIdeas = words.length ? ideas.filter((p) => matchesSearch(p, words)) : ideas;
   // A filter's options with how many posts each would show (with the other
   // filters on); options with none are left out unless ticked (owner, Dec 16).
@@ -788,7 +798,7 @@ export function PlannerBoard({
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
       <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[calc(113px+var(--strip-h))] 2xl:-mx-10 2xl:px-10">
         <div className="inline-flex rounded-lg border p-0.5">
-          {(["month", "week", "year"] as const).map((v) => (
+          {(["year", "month", "week"] as const).map((v) => (
             <Link
               key={v}
               href={href(v, anchor)}
@@ -947,7 +957,12 @@ export function PlannerBoard({
           value={filters.artwork}
           onChange={(v) => changeFilters({ ...filters, artwork: v })}
         />
-        <FilterMenu label="Holidays & events" options={dateFacet} value={dateFilter} onChange={changeDateFilter} />
+        <FilterMenu
+          label="Show"
+          options={dateFacet(posts.filter((p) => passes(p) && matchesSearch(p, words)).length)}
+          value={dateFilter}
+          onChange={changeDateFilter}
+        />
         {activeFilters > 0 && (
           <Button
             variant="ghost"
@@ -1013,7 +1028,6 @@ export function PlannerBoard({
             posts={byDay}
             dates={datesByDay}
             blockedOn={blockedOn}
-            birthdayColor={categories.find((c) => /birthday/i.test(c.name))?.color ?? "#ef4444"}
             href={(d) => href("week", d)}
             monthHref={(m) => href("month", `${m}-01`)}
           />
@@ -1923,14 +1937,16 @@ function FilterMenu({
   );
 }
 
-// Year view (owner, Dec 23): twelve small months; each day shows up to three
-// markers (entries, events, birthdays) and non-working holidays are light
-// grey. A day opens its week; a month name opens the month.
-const MARKERS = [
-  { key: "posts", label: "Entry plotted", className: "bg-brand" },
-  { key: "event", label: "Event", color: EVENT_COLOR },
-  { key: "birthday", label: "Birthday" },
-] as const;
+// Year view (owner, Dec 23): twelve small months; each day shows markers
+// (entries, events, awareness days, birthdays) and non-working holidays are
+// light grey. A day opens its week; a month name opens the month. Marker
+// colours are fixed so they stay apart (events and awareness days share teal
+// on the calendar).
+const DATE_MARKERS: { key: string; label: string; color: string; test: (x: SocialDate) => boolean }[] = [
+  { key: "event", label: "Event", color: EVENT_COLOR, test: (x) => !!x.event_type },
+  { key: "awareness", label: "Awareness day", color: "#f59e0b", test: isAwarenessDay },
+  { key: "birthday", label: "Birthday", color: "#ef4444", test: isBirthday },
+];
 
 function YearView({
   year,
@@ -1938,7 +1954,6 @@ function YearView({
   posts,
   dates,
   blockedOn,
-  birthdayColor,
   href,
   monthHref,
 }: {
@@ -1947,7 +1962,6 @@ function YearView({
   posts: Map<string, PlannerPost[]>;
   dates: Map<string, SocialDate[]>;
   blockedOn: (d: string) => SocialDate[];
-  birthdayColor: string;
   href: (date: string) => string;
   monthHref: (month: string) => string;
 }) {
@@ -1955,12 +1969,13 @@ function YearView({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        {MARKERS.map((m) => (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-brand" />
+          Entry plotted
+        </span>
+        {DATE_MARKERS.map((m) => (
           <span key={m.key} className="inline-flex items-center gap-1.5">
-            <span
-              className={cn("size-2 rounded-full", "className" in m && m.className)}
-              style={{ backgroundColor: "color" in m ? m.color : m.key === "birthday" ? birthdayColor : undefined }}
-            />
+            <span className="size-2 rounded-full" style={{ backgroundColor: m.color }} />
             {m.label}
           </span>
         ))}
@@ -1992,18 +2007,14 @@ function YearView({
                   const d = `${m}-${String(i + 1).padStart(2, "0")}`;
                   const entries = (posts.get(d) ?? []).filter((p) => p.status !== "cancelled").length;
                   const list = dates.get(d) ?? [];
-                  const events = list.filter((x) => x.event_type);
-                  const birthdays = list.filter(isBirthday);
                   const blocked = blockedOn(d);
-                  const others = list.filter((x) => !x.event_type && !isBirthday(x));
+                  const marked = DATE_MARKERS.filter((mk) => list.some(mk.test));
+                  // Greyed-out days are listed even when the Show filter hides them.
+                  const named = [...list, ...blocked.filter((x) => !list.includes(x))];
                   const tip = [
                     format(parseISO(d), "EEE, MMM d"),
                     entries ? `${entries} ${entries === 1 ? "entry" : "entries"}` : "",
-                    ...events.map((x) => `Event: ${x.title}`),
-                    ...birthdays.map((x) => `Birthday: ${x.title}`),
-                    ...[...blocked, ...others.filter((x) => !x.blocked)].map(
-                      (x) => `${x.category?.name ?? "Holiday"}: ${x.title}`,
-                    ),
+                    ...named.map((x) => `${x.event_type ? "Event" : (x.category?.name ?? "Holiday")}: ${x.title}`),
                   ].filter(Boolean);
                   return (
                     <Link
@@ -2020,12 +2031,9 @@ function YearView({
                       {i + 1}
                       <span className="mt-0.5 flex h-1.5 gap-0.5">
                         {entries > 0 && <span className="size-1.5 rounded-full bg-brand" />}
-                        {events.length > 0 && (
-                          <span className="size-1.5 rounded-full" style={{ backgroundColor: EVENT_COLOR }} />
-                        )}
-                        {birthdays.length > 0 && (
-                          <span className="size-1.5 rounded-full" style={{ backgroundColor: birthdayColor }} />
-                        )}
+                        {marked.map((mk) => (
+                          <span key={mk.key} className="size-1.5 rounded-full" style={{ backgroundColor: mk.color }} />
+                        ))}
                       </span>
                     </Link>
                   );
