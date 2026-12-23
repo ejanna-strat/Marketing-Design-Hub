@@ -1975,6 +1975,10 @@ const dateMarkers = (categories: DateCategory[]) => {
   ];
 };
 
+// Year view dots (owner, Dec 23: easier to see on white): 8px with a thin
+// darker outline so pale colours (yellow-orange) still stand out.
+const DOT = "shrink-0 rounded-full ring-1 ring-black/30 dark:ring-white/50";
+
 type AddItem = { key: string; label: string; icon: typeof PlusIcon; buttonOnly?: boolean; run: () => void };
 
 function YearView({
@@ -2013,12 +2017,12 @@ function YearView({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-brand" />
+          <span className={cn(DOT, "size-2.5 bg-brand")} />
           Entry plotted
         </span>
         {markers.map((m) => (
           <span key={m.key} className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full" style={{ backgroundColor: m.color }} />
+            <span className={cn(DOT, "size-2.5")} style={{ backgroundColor: m.color }} />
             {m.label}
           </span>
         ))}
@@ -2074,17 +2078,17 @@ function YearView({
                         setOpen(open === d ? null : d);
                       }}
                       className={cn(
-                        "mx-auto flex h-9 w-full max-w-10 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted",
+                        "mx-auto flex h-10 w-full max-w-10 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted",
                         blocked.length && "bg-slate-200 text-muted-foreground hover:bg-slate-300 dark:bg-slate-700/70",
                         d === today && "font-bold text-brand ring-1 ring-brand",
                         open === d && "bg-brand-soft ring-2 ring-brand",
                       )}
                     >
                       {i + 1}
-                      <span className="mt-0.5 flex h-1.5 gap-0.5">
-                        {entries > 0 && <span className="size-1.5 rounded-full bg-brand" />}
+                      <span className="mt-1 flex h-2 gap-0.5">
+                        {entries > 0 && <span className={cn(DOT, "size-2 bg-brand")} />}
                         {marked.map((mk) => (
-                          <span key={mk.key} className="size-1.5 rounded-full" style={{ backgroundColor: mk.color }} />
+                          <span key={mk.key} className={cn(DOT, "size-2")} style={{ backgroundColor: mk.color }} />
                         ))}
                       </span>
                     </button>
