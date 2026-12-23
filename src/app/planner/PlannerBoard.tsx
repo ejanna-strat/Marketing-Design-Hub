@@ -752,7 +752,7 @@ export function PlannerBoard({
         </p>
       )}
       {/* Stays in view under the planner tabs (owner, Dec 16). */}
-      <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[113px] 2xl:-mx-10 2xl:px-10">
+      <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[calc(113px+var(--strip-h))] 2xl:-mx-10 2xl:px-10">
         <div className="inline-flex rounded-lg border p-0.5">
           {(["month", "week"] as const).map((v) => (
             <Link
@@ -1195,7 +1195,7 @@ export function PlannerBoard({
           )}
         </div>
 
-        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-[176px]">
+        <div className="flex flex-col gap-4 self-start xl:sticky xl:top-[calc(176px+var(--strip-h))]">
           <Reminders
             today={today}
             posts={upcoming}

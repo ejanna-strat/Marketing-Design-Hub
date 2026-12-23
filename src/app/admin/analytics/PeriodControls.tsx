@@ -5,7 +5,12 @@ import { useUrlParams } from "@/components/data-table/use-url-params";
 import { CalendarIcon, ChevronDownIcon, ListIcon } from "lucide-react";
 import { RangeCalendar } from "@/components/data-table/RangeCalendar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDate } from "@/lib/dates";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,9 +54,13 @@ export function PeriodControls({
   ] as const;
 
   return (
-    <div className="@container sticky top-14 z-30 -mx-1 bg-(--page-bg) px-1 py-2 text-sm [--page-bg:color-mix(in_srgb,var(--muted)_30%,var(--background))] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-(--page-bg) after:to-transparent">
+    <div className="@container sticky top-[calc(3.5rem+var(--strip-h))] z-30 -mx-1 bg-(--page-bg) px-1 py-2 text-sm [--page-bg:color-mix(in_srgb,var(--muted)_30%,var(--background))] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-(--page-bg) after:to-transparent">
       <div className={cn("flex flex-wrap items-center gap-1.5 @[40rem]:gap-2", pending && "opacity-60")}>
-        <div role="tablist" aria-label="Report" className="inline-flex shrink-0 gap-0.5 rounded-full border bg-background p-1 shadow-sm">
+        <div
+          role="tablist"
+          aria-label="Report"
+          className="inline-flex shrink-0 gap-0.5 rounded-full border bg-background p-1 shadow-sm"
+        >
           {tabs.map((t) => (
             <button
               key={t.value}
@@ -59,10 +68,20 @@ export function PeriodControls({
               role="tab"
               aria-selected={tab === t.value}
               aria-label={t.label}
-              onClick={() => setParams({ tab: t.value === "monthly" ? null : t.value, month: null, from: null, to: null, year: null })}
+              onClick={() =>
+                setParams({
+                  tab: t.value === "monthly" ? null : t.value,
+                  month: null,
+                  from: null,
+                  to: null,
+                  year: null,
+                })
+              }
               className={cn(
                 "h-7 cursor-pointer rounded-full px-2.5 font-medium whitespace-nowrap @[40rem]:px-3 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                tab === t.value ? "bg-brand text-white shadow-sm" : "text-foreground/80 hover:bg-brand-soft hover:text-brand",
+                tab === t.value
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-foreground/80 hover:bg-brand-soft hover:text-brand",
               )}
             >
               <span className="@[40rem]:hidden">{t.short}</span>
@@ -98,7 +117,14 @@ export function PeriodControls({
                 <SelectItem value={CUSTOM}>Custom range…</SelectItem>
               </SelectContent>
             </Select>
-            {custom && <CustomRange autoOpen={justPicked} from={from} to={to} onPick={(a, b) => setParams({ month: null, from: a, to: b })} />}
+            {custom && (
+              <CustomRange
+                autoOpen={justPicked}
+                from={from}
+                to={to}
+                onPick={(a, b) => setParams({ month: null, from: a, to: b })}
+              />
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2">
@@ -120,7 +146,9 @@ export function PeriodControls({
 
         <nav aria-label="Sections" className="ml-auto flex items-center">
           {/* Wide: one button per section. */}
-          <div className={cn("hidden items-center gap-1", custom && tab === "monthly" ? "@[72rem]:flex" : "@[58rem]:flex")}>
+          <div
+            className={cn("hidden items-center gap-1", custom && tab === "monthly" ? "@[72rem]:flex" : "@[58rem]:flex")}
+          >
             <span className="mr-1 text-muted-foreground">Jump to:</span>
             {sections.map((j) => (
               <a
