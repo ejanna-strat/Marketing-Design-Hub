@@ -207,8 +207,8 @@ export function NewRequestForm({
         !errs.acknowledged
           ? "Please fill in the fields marked in red."
           : others === 0
-            ? 'Please tick "I have read and agree to the above" in the Requester Acknowledgement.'
-            : 'Please fill in the fields marked in red and tick "I have read and agree to the above" in the Requester Acknowledgement.',
+            ? "Please agree to the Requester Acknowledgement."
+            : "Please fill in the fields marked in red and agree to the Requester Acknowledgement.",
       );
       requestAnimationFrame(() =>
         document
