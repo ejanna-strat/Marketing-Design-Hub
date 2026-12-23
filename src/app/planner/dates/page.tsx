@@ -3,7 +3,7 @@ import { loadCategories, loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { DatesList } from "./DatesList";
 
-// Events and special days (owner, Dec 23): one list for the year, January to
+// Key dates (owner, Dec 23): one list for the year, January to
 // December, with a header per month. Yearly dates repeat in every year.
 // ?year=YYYY (defaults to this year).
 export default async function PlannerDatesPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {

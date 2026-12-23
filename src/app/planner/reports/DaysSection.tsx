@@ -89,11 +89,11 @@ export function DaysSection({
   }
   if (avgRegular !== null && avgEvent !== null && eventDays.length)
     notes.push(
-      `Event days averaged ${fmt(avgEvent)} entries vs ${fmt(avgRegular)} on regular weekdays; ${postsOnEventDays} ${postsOnEventDays === 1 ? "entry" : "entries"} went out on event days.`,
+      `Company event days averaged ${fmt(avgEvent)} entries vs ${fmt(avgRegular)} on regular weekdays; ${postsOnEventDays} ${postsOnEventDays === 1 ? "entry" : "entries"} went out on company event days.`,
     );
   if (prepareCount)
     notes.push(
-      `${prepareCount} holiday${prepareCount === 1 ? "" : "s"} or event${prepareCount === 1 ? "" : "s"} asked to prepare an entry, so expect about that many extra entries.`,
+      `${prepareCount} holiday${prepareCount === 1 ? "" : "s"} or company event${prepareCount === 1 ? "" : "s"} asked to prepare an entry, so expect about that many extra entries.`,
     );
 
   const months = wholeYear
@@ -123,7 +123,7 @@ export function DaysSection({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Holidays, events and special days</CardTitle>
+        <CardTitle>Holidays, company events and special days</CardTitle>
         <CardDescription>
           How holidays, birthdays, awareness days and events line up with the number of entries. Each day a holiday or
           event falls on counts once.
@@ -137,7 +137,7 @@ export function DaysSection({
             "Holidays, birthdays, awareness days…",
             "bg-rose-50 dark:bg-rose-500/10",
           )}
-          {tile("Events", eventCount, "Live, online and hybrid", "bg-teal-50 dark:bg-teal-500/10")}
+          {tile("Company events", eventCount, "Live, online and hybrid", "bg-teal-50 dark:bg-teal-500/10")}
           {tile("Greyed-out days", greyedDays.length, "Days shaded on the calendar", "bg-muted/60")}
           {tile("Prepare an entry", prepareCount, "Reminders to prepare an entry for a day", "bg-brand-soft")}
         </div>
@@ -146,7 +146,7 @@ export function DaysSection({
           {[
             ["Regular weekday", avgRegular, `${regular.length} days`],
             ["Greyed-out day", avgGreyed, `${greyedDays.length} days`],
-            ["Event day", avgEvent, `${eventDays.length} days`],
+            ["Company event day", avgEvent, `${eventDays.length} days`],
           ].map(([label, value, note]) => (
             <div key={String(label)} className="rounded-lg border px-4 py-3">
               <p className="text-xs text-muted-foreground">Entries per {String(label).toLowerCase()}</p>
@@ -184,7 +184,7 @@ export function DaysSection({
             )}
           </div>
           <div className="space-y-2">
-            <p className="text-sm font-medium">Events by type</p>
+            <p className="text-sm font-medium">Company events by type</p>
             {byEventType.size === 0 ? (
               <p className="text-sm text-muted-foreground">None in this period.</p>
             ) : (
@@ -211,7 +211,7 @@ export function DaysSection({
                   <th className="px-3 py-2 font-medium">Entries</th>
                   <th className="px-3 py-2 font-medium">Greyed-out days</th>
                   <th className="px-3 py-2 font-medium">Holidays & special days</th>
-                  <th className="px-3 py-2 font-medium">Events</th>
+                  <th className="px-3 py-2 font-medium">Company events</th>
                   <th className="px-3 py-2 font-medium">Prepare an entry</th>
                   <th className="px-3 py-2 font-medium">Entries per working day</th>
                 </tr>

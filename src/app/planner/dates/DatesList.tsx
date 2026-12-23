@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { FilterMenu } from "../PlannerBoard";
 import { CategoriesCard, DateDialog } from "../settings/DatesEditor";
 
-// Events and special days (owner, Dec 23): every event, holiday, awareness
+// Key dates (owner, Dec 23; was "Events and special days"): every event, holiday, awareness
 // day and birthday falling in the year, January to December under a header
 // per month. Yearly dates show in every year. Filters: type, month, search.
 // Rows open the same pop-up as the calendar; new ones are added here too.
@@ -92,7 +92,7 @@ export function DatesList({
   };
   const kindCounts = count("kind", (r) => dateKind(r.date));
   const kindOptions = [
-    { value: "event", label: "Events", color: EVENT_COLOR },
+    { value: "event", label: "Company events", color: EVENT_COLOR },
     ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
   ]
     .map((k) => ({ ...k, count: kindCounts.get(k.value) ?? 0 }))
@@ -113,7 +113,7 @@ export function DatesList({
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-2 text-xl font-semibold">Events and special days</h1>
+        <h1 className="mr-2 text-xl font-semibold">Key dates</h1>
         <Button asChild variant="outline" size="icon" aria-label="Previous year">
           <Link href={`/planner/dates?year=${Number(year) - 1}`}>
             <ChevronLeftIcon />
@@ -154,7 +154,7 @@ export function DatesList({
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onSelect={() => setAdding("event")}>
               <CalendarCheckIcon className="size-4" />
-              Add event
+              Add company event
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setAdding("holiday")}>
               <SparklesIcon className="size-4" />
@@ -172,7 +172,7 @@ export function DatesList({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search names, places, notes"
             className="h-9 pl-8"
-            aria-label="Search events and special days"
+            aria-label="Search key dates"
           />
         </div>
         <FilterMenu label="Type" options={kindOptions} value={kinds} onChange={setKinds} />
