@@ -1,4 +1,15 @@
-import { addDays, addMonths, addWeeks, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  addYears,
+  endOfMonth,
+  format,
+  parseISO,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+} from "date-fns";
 
 // Social Media Planner (owner, Dec 16): shared by the planner pages, pop-ups
 // and actions. Weeks run Monday to Sunday like the old Sheet.
@@ -215,14 +226,91 @@ export const AUDIENCE_STYLES: Record<EventAudience, string> = {
   external: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
 };
 
+// Company event tags (owner, Dec 23). External types are the entry form's
+// Sub-campaign options under the Events campaign, minus Company-Hosted Event
+// (that's internal); Service and Industry are the entry form's own lists, so
+// each list is kept in one place. Internal types are their own list.
+export type TagList = { label: string; options: string[]; allowOther: boolean; allowNa: boolean };
+export type EventOptions = { external: TagList; internal: TagList; service: TagList; industry: TagList };
+export function eventOptions(fields: PlannerField[], internalTypes: string[]): EventOptions {
+  const f = (key: string) => fields.find((x) => x.key === key);
+  const sub = f("sub_campaign");
+  const list = (x: PlannerField | undefined, fallback: string): TagList => ({
+    label: x?.label ?? fallback,
+    options: x?.options ?? [],
+    allowOther: !!x?.allow_other,
+    allowNa: !!x?.allow_na,
+  });
+  return {
+    external: {
+      label: "Type of event",
+      options: (sub?.options ?? []).filter(
+        (o) => /^events?$/i.test(sub?.option_parents[o] ?? "") && !/company[- ]hosted/i.test(o),
+      ),
+      allowOther: !!sub?.allow_other,
+      allowNa: false,
+    },
+    internal: { label: "Type of event", options: internalTypes, allowOther: true, allowNa: false },
+    service: list(f("service"), "Service"),
+    industry: list(f("industry"), "Industry"),
+  };
+}
+// Participation on external company events (owner, Dec 23), plus "Other: …".
+export const AWARDEE = "Awardee/Nominee";
+export const PARTICIPATION: TagList = {
+  label: "Participation type",
+  // "Awardee/Nominee" (owner, Dec 23): nominations count too.
+  options: ["Sponsor", "Attendee", AWARDEE, "Speaker"],
+  allowOther: true,
+  allowNa: false,
+};
+
+// What's missing on a company event before it can be saved (owner, Dec 23:
+// required); "" when complete.
+export function eventTagsGap(x: {
+  audience: EventAudience | null;
+  event_kind: string | null;
+  event_services: string[] | null;
+  event_industry: string | null;
+  event_participation?: string[] | null;
+}): string {
+  const blank = (v: string | null) => !v || !v.replace(OTHER_PREFIX, "").trim();
+  if (!x.audience) return "Please choose Internal or External.";
+  if (blank(x.event_kind)) return "Please choose the type of event.";
+  if (!x.event_services?.length || x.event_services.some(blank)) return "Please choose the related service.";
+  if (x.audience === "external" && blank(x.event_industry)) return "Please choose the industry.";
+  if (x.audience === "external" && (!x.event_participation?.length || x.event_participation.some(blank)))
+    return "Please choose how we're taking part (participation type).";
+  return "";
+}
+// How a tag reads: "N/A" as Not applicable.
+export const tagText = (v: string) => (v === NOT_APPLICABLE ? "Not applicable" : v);
+
+// Format of a company event (owner, Dec 23: was "Type of company event").
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   live: "Live event",
   online: "Online event",
   hybrid: "Hybrid event",
 };
-// Events' colour on the calendar.
-export const EVENT_COLOR = "#14b8a6";
+// Events' colour on the calendar: yellow-orange (owner, Dec 23; teal is the
+// Awareness day category's).
+export const EVENT_COLOR = "#f59e0b";
 export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
+// What a calendar date is, for the Show filter and the Key dates Type filter
+// (owner, Dec 23): internal / external company event (or one not marked yet),
+// or its category's id.
+export const dateKind = (x: SocialDate) =>
+  x.event_type ? `event_${x.audience ?? "unmarked"}` : (x.category?.id ?? "other");
+// The company event choices in those filters, before the categories.
+export const EVENT_KINDS = [
+  { value: "event_internal", label: "Internal company events", color: EVENT_COLOR },
+  { value: "event_external", label: "External company events", color: EVENT_COLOR },
+  { value: "event_unmarked", label: "Company events (not marked)", color: EVENT_COLOR },
+];
+// The Birthday and Awareness day categories get their own markers in the
+// Year view (owner, Dec 23).
+export const isBirthday = (x: SocialDate) => !x.event_type && /birthday/i.test(x.category?.name ?? "");
+export const isAwarenessDay = (x: SocialDate) => !x.event_type && /awareness/i.test(x.category?.name ?? "");
 
 // A holiday, awareness day, birthday... every year on the same month and day.
 export type SocialDate = {
@@ -240,6 +328,20 @@ export type SocialDate = {
   tentative: boolean;
   // Internal or External event (owner, Dec 17); null for holidays and older events.
   audience: EventAudience | null;
+  // Company event tags (owner, Dec 23): Type of event, Related service(s) and
+  // (external only) Industry; null on older events.
+  event_kind: string | null;
+  event_services: string[] | null;
+  event_industry: string | null;
+  // External company events (owner, Dec 23): how we took part (several), the
+  // type of sponsorship, and who attended.
+  event_participation: string[] | null;
+  event_sponsorship: string | null;
+  event_attendee_count: number | null;
+  event_attendees: string | null;
+  // Award(s) won or nominated for (Awardee/Nominee) and speaker name(s) (Speaker), optional.
+  event_awards: string | null;
+  event_speakers: string | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
@@ -255,14 +357,20 @@ export type SocialDate = {
   note: string | null;
 };
 
-export type PlannerView = "month" | "week";
+// Year (owner, Dec 23): the whole year as small months with markers.
+export type PlannerView = "month" | "week" | "year";
 
 const WEEK = { weekStartsOn: 1 } as const;
 const day = (d: Date) => format(d, "yyyy-MM-dd");
 
-// The days shown: whole weeks covering the month, or one week.
+// The days shown: whole weeks covering the month, one week, or Jan 1 – Dec 31.
 export function visibleDays(view: PlannerView, anchor: string): string[] {
   const a = parseISO(anchor);
+  if (view === "year") {
+    const out: string[] = [];
+    for (let d = startOfYear(a); d.getFullYear() === a.getFullYear(); d = addDays(d, 1)) out.push(day(d));
+    return out;
+  }
   const first = view === "month" ? startOfWeek(startOfMonth(a), WEEK) : startOfWeek(a, WEEK);
   const lastShown = view === "month" ? addDays(startOfWeek(endOfMonth(a), WEEK), 6) : addDays(first, 6);
   const out: string[] = [];
@@ -273,11 +381,13 @@ export function visibleDays(view: PlannerView, anchor: string): string[] {
 // The same view one step back or forward.
 export function shiftAnchor(view: PlannerView, anchor: string, step: -1 | 1): string {
   const a = parseISO(anchor);
+  if (view === "year") return day(startOfYear(addYears(a, step)));
   return day(view === "month" ? startOfMonth(addMonths(a, step)) : addWeeks(a, step));
 }
 
 // "January 2027", or "Jan 4 – 10, 2027" for a week.
 export function viewTitle(view: PlannerView, anchor: string): string {
+  if (view === "year") return format(parseISO(anchor), "yyyy");
   if (view === "month") return format(parseISO(anchor), "MMMM yyyy");
   const days = visibleDays("week", anchor);
   const from = parseISO(days[0]!);

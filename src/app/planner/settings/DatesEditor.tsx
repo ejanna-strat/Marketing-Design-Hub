@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { BanIcon, CalendarPlusIcon, CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
 import { TimeInput } from "@/components/planner/TimeInput";
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -27,6 +28,15 @@ import {
   AUDIENCE_LABELS,
   AUDIENCE_STYLES,
   type EventAudience,
+  type EventOptions,
+  eventTagsGap,
+  PARTICIPATION,
+  AWARDEE,
+  isOther,
+  NOT_APPLICABLE,
+  OTHER_PREFIX,
+  type TagList,
+  tagText,
   EVENT_TYPE_LABELS,
   type EventType,
   MONTH_NAMES,
@@ -36,85 +46,19 @@ import {
   WEEKDAY_NAMES,
 } from "@/lib/planner";
 import { cn } from "@/lib/utils";
-import { type DateInput, deleteCategory, deleteDate, saveCategory, saveDate } from "../actions";
-
-// Holidays and awareness days (owner, Dec 16): every year on the same day,
-// shown on the calendar (with an optional release time) and / or blocked
-// (shaded only; posts can still be added, owner Dec 16).
-export function DatesEditor({ dates: all, categories }: { dates: SocialDate[]; categories: DateCategory[] }) {
-  // Only the yearly ones (owner, Dec 16); one-off holidays marked on the
-  // calendar are edited there.
-  const dates = all.filter((d) => d.year === null && !d.event_type);
-  const [editing, setEditing] = useState<SocialDate | "new" | null>(null);
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <CardTitle>Holidays and awareness days</CardTitle>
-            <CardDescription>
-              Holidays and special days that repeat every year. Greyed-out dates are shaded on the calendar; entries can
-              still be added there. One-off holidays are marked (and edited) on the calendar itself.
-            </CardDescription>
-          </div>
-          <Button onClick={() => setEditing("new")}>
-            <PlusIcon />
-            Add date
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {dates.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">No dates yet.</p>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {dates.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                  <span className="w-44 shrink-0 text-sm font-medium">{dateRuleText(d)}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{d.title}</p>
-                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <span className="size-2 rounded-full" style={{ backgroundColor: dateColor(d) }} />
-                        {d.category?.name ?? (d.event_type ? EVENT_TYPE_LABELS[d.event_type] : "")}
-                      </span>
-                      {d.on_calendar && (
-                        <span className="inline-flex items-center gap-1">
-                          <CalendarPlusIcon className="size-3" /> Reminder: prepare an entry
-                        </span>
-                      )}
-                      {d.blocked && (
-                        <span className="inline-flex items-center gap-1">
-                          <BanIcon className="size-3" /> Non-working holiday
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
-                    <PencilIcon />
-                    Edit
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-        {editing && (
-          <DateDialog
-            key={editing === "new" ? "new" : editing.id}
-            date={editing === "new" ? null : editing}
-            categories={categories}
-            onClose={() => setEditing(null)}
-          />
-        )}
-      </Card>
-      <CategoriesCard categories={categories} />
-    </div>
-  );
-}
+import {
+  type DateInput,
+  deleteCategory,
+  deleteDate,
+  deleteInternalEventType,
+  saveCategory,
+  saveDate,
+  saveInternalEventType,
+} from "../actions";
 
 // Categories for the dates (owner, Dec 16): Holiday, Awareness day, Birthday
 // and any the team adds, each with a colour on the calendar.
-function CategoriesCard({ categories }: { categories: DateCategory[] }) {
+export function CategoriesCard({ categories }: { categories: DateCategory[] }) {
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [color, setColor] = useState(OPTION_COLORS[5]!);
@@ -132,7 +76,11 @@ function CategoriesCard({ categories }: { categories: DateCategory[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Categories</CardTitle>
-        <CardDescription>Each date has a category. Its colour shows on the calendar.</CardDescription>
+        <CardDescription>
+          Categories group your special days (holidays, awareness days, birthdays) and set their colour on the calendar.
+          Company events don&apos;t need a category: they get their own colour automatically. To add one, use{" "}
+          <strong>Add → Add company event</strong>.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <ul className="divide-y rounded-lg border">
@@ -193,6 +141,84 @@ function CategoriesCard({ categories }: { categories: DateCategory[] }) {
   );
 }
 
+// Types of internal company events (owner, Dec 23): names only; renaming one
+// updates the internal events using it, deleting keeps their answer.
+export function InternalTypesCard({ types }: { types: { id: string; name: string }[] }) {
+  const [pending, startTransition] = useTransition();
+  const [name, setName] = useState("");
+  function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>, done?: () => void) {
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      done?.();
+    });
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Internal event types</CardTitle>
+        <CardDescription>
+          The &ldquo;Type of event&rdquo; choices for internal company events. External events use the Events
+          sub-campaigns from the entry form (Planner Settings → Entry form → Sub-campaign).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <ul className="divide-y rounded-lg border">
+          {types.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <Input
+                defaultValue={t.name}
+                maxLength={60}
+                className="h-8 max-w-80"
+                aria-label="Type name"
+                onBlur={(e) => {
+                  if (e.target.value.trim() && e.target.value.trim() !== t.name)
+                    run(() => saveInternalEventType({ id: t.id, name: e.target.value }));
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto text-destructive"
+                disabled={pending}
+                onClick={() => run(() => deleteInternalEventType(t.id))}
+              >
+                <Trash2Icon />
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="New type, e.g. Town Hall"
+            className="h-9 max-w-80"
+          />
+          <Button
+            variant="outline"
+            disabled={!name.trim() || pending}
+            onClick={() =>
+              run(
+                () => saveInternalEventType({ name }),
+                () => setName(""),
+              )
+            }
+          >
+            <PlusIcon />
+            Add type
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 // A colour dot that opens the colour choices (owner, Dec 16: not all shown).
 export function ColorPick({ value, onChange }: { value: string; onChange: (color: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -242,9 +268,12 @@ export function DateDialog({
   copyOf = null,
   onDuplicate,
   onClose,
+  eventOptions,
 }: {
   date: SocialDate | null;
   categories: DateCategory[];
+  // Option lists for the company event tags (owner, Dec 23).
+  eventOptions: EventOptions;
   // A day picked on the calendar ("yyyy-MM-dd").
   preset?: string;
   // An event (owner, Dec 16): Live / Online / Hybrid, a post reminder, no
@@ -303,6 +332,17 @@ export function DateDialog({
   const [tentative, setTentative] = useState(src?.tentative ?? false);
   // Internal or External (owner, Dec 17); new events start on External.
   const [audience, setAudience] = useState<EventAudience | null>(src ? src.audience : "external");
+  // Company event tags (owner, Dec 23): required.
+  const [eventKind, setEventKind] = useState(src?.event_kind ?? "");
+  const [services, setServices] = useState<string[]>(src?.event_services ?? []);
+  const [industry, setIndustry] = useState(src?.event_industry ?? "");
+  // External events: how we took part, with optional details (owner, Dec 23).
+  const [participation, setParticipation] = useState<string[]>(src?.event_participation ?? []);
+  const [sponsorship, setSponsorship] = useState(src?.event_sponsorship ?? "");
+  const [attendeeCount, setAttendeeCount] = useState(src?.event_attendee_count?.toString() ?? "");
+  const [attendees, setAttendees] = useState(src?.event_attendees ?? "");
+  const [awards, setAwards] = useState(src?.event_awards ?? "");
+  const [speakers, setSpeakers] = useState(src?.event_speakers ?? "");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -313,6 +353,15 @@ export function DateDialog({
     location: isEvent ? location : "",
     tentative: isEvent ? tentative : false,
     audience: isEvent ? audience : null,
+    event_kind: isEvent ? eventKind || null : null,
+    event_services: isEvent ? services : null,
+    event_industry: isEvent && audience === "external" ? industry || null : null,
+    event_participation: isEvent && audience === "external" ? participation : null,
+    event_sponsorship: sponsorship.trim() || null,
+    event_attendee_count: /^\d+$/.test(attendeeCount.trim()) ? Number(attendeeCount.trim()) : null,
+    event_attendees: attendees.trim() || null,
+    event_awards: awards.trim() || null,
+    event_speakers: speakers.trim() || null,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -338,7 +387,22 @@ export function DateDialog({
   const [leaving, setLeaving] = useState(false);
   const requestClose = () => (dirty ? setLeaving(true) : onClose());
   const canSave = !pending && dirty && !!title.trim() && (isEvent ? !!eventDate : !!categoryId);
-  const saveNow = () => run(() => saveDate(input()), "Saved");
+  const saveNow = () => {
+    const gap = isEvent
+      ? eventTagsGap({
+          audience,
+          event_kind: eventKind || null,
+          event_services: services,
+          event_industry: industry || null,
+          event_participation: participation,
+        })
+      : "";
+    if (gap) {
+      toast.error(gap);
+      return;
+    }
+    run(() => saveDate(input()), "Saved");
+  };
 
   return (
     <Dialog open onOpenChange={(o) => !o && requestClose()}>
@@ -373,7 +437,7 @@ export function DateDialog({
             variant="ghost"
             size="icon"
             className="absolute top-2 right-[4.5rem]"
-            aria-label="Duplicate event"
+            aria-label="Duplicate company event"
             title="Duplicate"
             onClick={() => onDuplicate(date)}
           >
@@ -386,24 +450,22 @@ export function DateDialog({
               ? date.title
               : isEvent
                 ? date
-                  ? "Edit event"
+                  ? "Edit company event"
                   : copyOf
-                    ? "Duplicate event"
-                    : "Add event"
+                    ? "Duplicate company event"
+                    : "Add company event"
                 : date
-                  ? "Edit holiday or day"
-                  : preset
-                    ? "Mark as holiday"
-                    : "Add holiday or day"}
+                  ? "Edit special day"
+                  : "Add special day"}
           </DialogTitle>
           <DialogDescription>
             {!editMode
               ? isEvent
-                ? `${date?.tentative ? "Event placeholder" : "Event"} · click the pencil to edit.`
-                : "Holiday or day · click the pencil to edit."
+                ? `${date?.tentative ? "Company event placeholder" : "Company event"} · click the pencil to edit.`
+                : `${date?.category?.name ?? "Special day"} · click the pencil to edit.`
               : isEvent
                 ? "Shows on the calendar with a reminder to prepare an entry for it."
-                : "Non-working holidays are greyed out on the calendar; entries can still be added there."}
+                : "A holiday, awareness day, birthday or other special day. Non-working holidays are greyed out on the calendar; entries can still be added there."}
           </DialogDescription>
         </DialogHeader>
         {!editMode && date ? (
@@ -430,8 +492,8 @@ export function DateDialog({
             {isEvent ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <div className="min-w-0 space-y-2">
-                  <Label>Type of event</Label>
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Type of event">
+                  <Label>Format</Label>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Format">
                     {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((t) => (
                       <button
                         key={t}
@@ -459,7 +521,11 @@ export function DateDialog({
                         type="button"
                         role="radio"
                         aria-checked={audience === a}
-                        onClick={() => setAudience(a)}
+                        onClick={() => {
+                          // The type lists differ; a picked type doesn't carry over.
+                          if (a !== audience && !isOther(eventKind)) setEventKind("");
+                          setAudience(a);
+                        }}
                         className={cn(
                           "rounded-lg border px-2.5 py-1 text-sm",
                           audience === a ? "border-brand bg-brand-soft font-medium text-brand" : "hover:bg-muted",
@@ -486,6 +552,99 @@ export function DateDialog({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+            {isEvent && audience && (
+              <div className="space-y-3 rounded-lg border p-3">
+                <TagSelect
+                  id="event-kind"
+                  list={audience === "external" ? eventOptions.external : eventOptions.internal}
+                  value={eventKind}
+                  onChange={setEventKind}
+                />
+                <TagChecks
+                  list={eventOptions.service}
+                  label="Related service"
+                  value={services}
+                  onChange={setServices}
+                />
+                {audience === "external" && (
+                  <TagSelect id="event-industry" list={eventOptions.industry} value={industry} onChange={setIndustry} />
+                )}
+                {audience === "external" && (
+                  <>
+                    <TagChecks
+                      list={PARTICIPATION}
+                      label={PARTICIPATION.label}
+                      value={participation}
+                      onChange={setParticipation}
+                    />
+                    {participation.includes("Sponsor") && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-sponsorship">Type of sponsorship (optional)</Label>
+                        <Input
+                          id="event-sponsorship"
+                          value={sponsorship}
+                          maxLength={200}
+                          onChange={(e) => setSponsorship(e.target.value)}
+                          placeholder="e.g. Gold sponsor, booth, lanyards"
+                        />
+                      </div>
+                    )}
+                    {participation.includes(AWARDEE) && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-awards">Award(s) won or nominated for (optional)</Label>
+                        <Textarea
+                          id="event-awards"
+                          value={awards}
+                          maxLength={1000}
+                          rows={2}
+                          onChange={(e) => setAwards(e.target.value)}
+                          placeholder={"One per line, e.g.\nBest Tech Employer 2026"}
+                        />
+                      </div>
+                    )}
+                    {participation.includes("Speaker") && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-speakers">Speaker name(s) (optional)</Label>
+                        <Textarea
+                          id="event-speakers"
+                          value={speakers}
+                          maxLength={1000}
+                          rows={2}
+                          onChange={(e) => setSpeakers(e.target.value)}
+                          placeholder={"One per line, e.g.\nJuan Dela Cruz – CTO"}
+                        />
+                      </div>
+                    )}
+                    {participation.includes("Attendee") && (
+                      <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+                        <div className="space-y-2">
+                          <Label htmlFor="event-pax">How many (optional)</Label>
+                          <Input
+                            id="event-pax"
+                            inputMode="numeric"
+                            value={attendeeCount}
+                            maxLength={5}
+                            onChange={(e) => setAttendeeCount(e.target.value.replace(/\D/g, ""))}
+                            placeholder="Pax"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="event-attendees">Attendees and teams (optional)</Label>
+                          <Textarea
+                            id="event-attendees"
+                            value={attendees}
+                            maxLength={2000}
+                            rows={3}
+                            onChange={(e) => setAttendees(e.target.value)}
+                            placeholder={"One per line, e.g.\nJuan Dela Cruz – Sales"}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
             {isEvent ? (
@@ -759,6 +918,7 @@ export function DateDialog({
 
 // The read-only holiday / event details (owner, Dec 17).
 function DateView({ date }: { date: SocialDate }) {
+  const tag = (v: string | null | undefined) => (v ? tagText(v) : notSet("answer"));
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[9rem_1fr] sm:gap-3">
       <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -777,7 +937,7 @@ function DateView({ date }: { date: SocialDate }) {
     return (
       <dl className="space-y-3">
         {row(
-          "Type of event",
+          "Format",
           <span className="inline-flex items-center gap-2">
             <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: dateColor(date) }} />
             {EVENT_TYPE_LABELS[date.event_type]}
@@ -789,6 +949,32 @@ function DateView({ date }: { date: SocialDate }) {
             <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", AUDIENCE_STYLES[date.audience])}>
               {AUDIENCE_LABELS[date.audience]}
             </span>,
+          )}
+        {row("Type of event", tag(date.event_kind))}
+        {row(
+          "Related service",
+          date.event_services?.length ? date.event_services.map(tagText).join(", ") : notSet("answer"),
+        )}
+        {date.audience === "external" && row("Industry", tag(date.event_industry))}
+        {date.audience === "external" &&
+          row(
+            "Participation type",
+            date.event_participation?.length ? date.event_participation.join(", ") : notSet("answer"),
+          )}
+        {date.event_sponsorship && row("Type of sponsorship", date.event_sponsorship)}
+        {date.event_awards && row("Award(s)", <span className="whitespace-pre-line">{date.event_awards}</span>)}
+        {date.event_speakers && row("Speaker(s)", <span className="whitespace-pre-line">{date.event_speakers}</span>)}
+        {(date.event_attendee_count !== null || date.event_attendees) &&
+          row(
+            "Attendees",
+            <>
+              {date.event_attendee_count !== null && (
+                <span className="block">
+                  {date.event_attendee_count} {date.event_attendee_count === 1 ? "person" : "people"}
+                </span>
+              )}
+              {date.event_attendees && <span className="block whitespace-pre-line">{date.event_attendees}</span>}
+            </>,
           )}
         {row(
           "Date",
@@ -822,5 +1008,120 @@ function DateView({ date }: { date: SocialDate }) {
       {row("Prepare an entry", date.on_calendar ? "Yes" : "No")}
       {date.note && row("Note", date.note)}
     </dl>
+  );
+}
+
+// One answer from a list (owner, Dec 23): the list's options, an "Other" box
+// when allowed, and Not applicable when allowed. A saved answer that's no
+// longer in the list stays selectable.
+function TagSelect({
+  id,
+  list,
+  value,
+  onChange,
+}: {
+  id: string;
+  list: TagList;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const other = isOther(value);
+  const kept = value && !other && value !== NOT_APPLICABLE && !list.options.includes(value) ? [value] : [];
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>
+        {list.label} <span className="text-destructive">*</span>
+      </Label>
+      <select
+        id={id}
+        value={other ? "__other__" : value}
+        onChange={(e) => onChange(e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
+        className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm"
+      >
+        <option value="">Choose…</option>
+        {[...list.options, ...kept].map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+        {list.allowOther && <option value="__other__">Other…</option>}
+        {list.allowNa && <option value={NOT_APPLICABLE}>Not applicable</option>}
+      </select>
+      {other && (
+        <Input
+          value={value.slice(OTHER_PREFIX.length)}
+          maxLength={100}
+          onChange={(e) => onChange(OTHER_PREFIX + e.target.value)}
+          placeholder="Type it in"
+          aria-label={`${list.label}: other`}
+        />
+      )}
+    </div>
+  );
+}
+
+// Several answers from a list (Service, owner Dec 23); Not applicable clears
+// the others.
+function TagChecks({
+  list,
+  label,
+  value,
+  onChange,
+}: {
+  list: TagList;
+  label: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const na = value.includes(NOT_APPLICABLE);
+  const other = value.find(isOther);
+  const kept = value.filter((v) => !isOther(v) && v !== NOT_APPLICABLE && !list.options.includes(v));
+  const toggle = (o: string, on: boolean) =>
+    onChange(on ? [...value.filter((v) => v !== NOT_APPLICABLE), o] : value.filter((v) => v !== o));
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">
+        {label} <span className="text-destructive">*</span>
+      </legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {[...list.options, ...kept].map((o) => (
+          <label key={o} className="flex items-center gap-2 text-sm">
+            <Checkbox checked={value.includes(o)} disabled={na} onCheckedChange={(c) => toggle(o, c === true)} />
+            {o}
+          </label>
+        ))}
+        {list.allowOther && (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={!!other}
+              disabled={na}
+              onCheckedChange={(c) =>
+                onChange(
+                  c === true
+                    ? [...value.filter((v) => v !== NOT_APPLICABLE), OTHER_PREFIX]
+                    : value.filter((v) => !isOther(v)),
+                )
+              }
+            />
+            Other
+          </label>
+        )}
+        {list.allowNa && (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={na} onCheckedChange={(c) => onChange(c === true ? [NOT_APPLICABLE] : [])} />
+            Not applicable
+          </label>
+        )}
+      </div>
+      {other !== undefined && (
+        <Input
+          value={other.slice(OTHER_PREFIX.length)}
+          maxLength={100}
+          onChange={(e) => onChange(value.map((v) => (isOther(v) ? OTHER_PREFIX + e.target.value : v)))}
+          placeholder="Type the other service"
+          aria-label={`${label}: other`}
+        />
+      )}
+    </fieldset>
   );
 }

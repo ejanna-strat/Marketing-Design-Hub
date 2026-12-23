@@ -32,7 +32,7 @@ export function roleLabel(user: CurrentUser) {
 // Marketing staff also get a link to the Design Pipeline.
 export function AppHeader({ user }: { user: CurrentUser }) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+    <header className="sticky top-[var(--strip-h)] z-40 border-b bg-background/95 backdrop-blur">
       <div className="flex h-14 items-center gap-4 px-4 sm:px-6">
         {/* Phones (owner, Oct 24): ☰ · logo · name menu. The ☰ menu holds the
             page links and, for the Marketing team, the team menu. */}

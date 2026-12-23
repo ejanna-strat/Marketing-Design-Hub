@@ -8,6 +8,7 @@ import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
 import { DaysSection } from "./DaysSection";
+import { EventsSection } from "./EventsSection";
 import { NOT_ANSWERED, ShareCard, type Slice } from "./ShareCard";
 import { cn } from "@/lib/utils";
 
@@ -188,7 +189,7 @@ export default async function PlannerReportsPage({
   return (
     <div className="space-y-6">
       {/* Stays in view under the planner tabs (owner, Dec 17). */}
-      <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[113px] 2xl:-mx-10 2xl:px-10">
+      <div className="z-20 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:sticky md:top-[calc(113px+var(--strip-h))] 2xl:-mx-10 2xl:px-10">
         <Link href={link(year - 1, month)} className={pill(false)}>
           ‹ {year - 1}
         </Link>
@@ -399,6 +400,9 @@ export default async function PlannerReportsPage({
           </CardContent>
         </Card>
       )}
+
+      {/* Company events by type, service and industry (owner, Dec 23). */}
+      <EventsSection from={from} to={to} period={period} wholeYear={month === null} dates={dates} />
 
       {/* Holidays, events and special days vs posting (owner, Dec 16). */}
       <DaysSection

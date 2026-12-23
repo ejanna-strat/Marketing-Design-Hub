@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { IS_STAGING, STRIP_HEIGHT, StagingStrip } from "@/components/StagingStrip";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { theme } from "@/config/theme";
@@ -25,8 +26,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: theme.suiteName,
-  description:
-    "One place to submit design requests, track progress, and understand our design service timelines.",
+  description: "One place to submit design requests, track progress, and understand our design service timelines.",
 };
 
 export default function RootLayout({
@@ -37,11 +37,17 @@ export default function RootLayout({
   return (
     // The theme script sets "dark" on <html> before React loads, so the class
     // can differ from the server's markup.
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${inter.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable}`}
+      style={IS_STAGING ? ({ "--strip-h": STRIP_HEIGHT } as React.CSSProperties) : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="antialiased">
+        <StagingStrip />
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />
       </body>

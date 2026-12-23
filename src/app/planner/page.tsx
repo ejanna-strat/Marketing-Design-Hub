@@ -1,19 +1,27 @@
 import { addDays, endOfMonth, format, parseISO, startOfWeek } from "date-fns";
 import { todayInManila } from "@/lib/dates";
 import { type FieldValue, type PlannerView, visibleDays } from "@/lib/planner";
-import { loadCategories, loadDates, loadFields, POST_COLUMNS, toPost } from "@/lib/planner-data";
+import {
+  loadCategories,
+  loadDates,
+  loadFields,
+  loadInternalEventTypes,
+  POST_COLUMNS,
+  toPost,
+} from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { PlannerBoard } from "./PlannerBoard";
 
 // Social Media Planner calendar (owner, Dec 16): month or week (optionally by
-// time), with an Ideas list beside it. ?view=month|week&date=YYYY-MM-DD&time=1.
+// time) or the whole year (Dec 23), with an Ideas list beside it.
+// ?view=month|week|year&date=YYYY-MM-DD&time=1.
 export default async function PlannerPage({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string; date?: string; time?: string; filed?: string }>;
 }) {
   const sp = await searchParams;
-  const view: PlannerView = sp.view === "week" ? "week" : "month";
+  const view: PlannerView = sp.view === "week" ? "week" : sp.view === "year" ? "year" : "month";
   const byTime = view === "week" && sp.time === "1";
   const today = todayInManila();
   const anchor = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
@@ -46,6 +54,7 @@ export default async function PlannerPage({
     { data: upcoming },
     categories,
     { data: placeholders },
+    internalTypes,
   ] = await Promise.all([
     supabase
       .from("social_posts")
@@ -70,6 +79,7 @@ export default async function PlannerPage({
       .select(POST_COLUMNS)
       .eq("status", "placeholder")
       .lte("publish_date", format(endOfMonth(parseISO(today)), "yyyy-MM-dd")),
+    loadInternalEventTypes(supabase),
   ]);
   if (error) throw new Error(error.message);
 
@@ -98,6 +108,7 @@ export default async function PlannerPage({
       theme={themeRow?.theme ?? ""}
       upcoming={(upcoming ?? []).map(toPost)}
       categories={categories}
+      internalTypes={internalTypes.map((t) => t.name)}
       placeholders={(placeholders ?? []).map(toPost)}
       filed={sp.filed && /^MDR-\d{2}-\d{4}$/.test(sp.filed) ? sp.filed : null}
     />

@@ -9,7 +9,8 @@ const active = "bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:t
 
 // Social Media Planner (owner, Dec 16): part of the Marketing Support Hub, for
 // the Marketing team only (anyone on Settings → Members with a team tag).
-// Calendar, Reports and Settings (the whole team edits the settings).
+// Calendar, Key dates, Reports and Settings (the whole team edits
+// the settings).
 export default async function PlannerLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   if (!user.isStaff) redirect("/hubs");
@@ -19,12 +20,16 @@ export default async function PlannerLayout({ children }: { children: React.Reac
       <main className="mx-auto w-full space-y-5 px-4 pb-6 sm:px-6 2xl:px-10">
         {/* Stays in view while scrolling (owner, Dec 16), under the top bar. */}
         <nav
-          className="sticky top-14 z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 2xl:-mx-10 2xl:px-10"
+          className="sticky top-[calc(3.5rem+var(--strip-h))] z-30 -mx-4 flex flex-wrap items-center gap-1 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 2xl:-mx-10 2xl:px-10"
           aria-label="Marketing Planner"
         >
           <span className="mr-3 font-brand text-lg font-bold text-brand">Marketing Planner</span>
           <NavLink href="/planner" exact className={tab} activeClassName={active}>
             Calendar
+          </NavLink>
+          {/* Key dates: company events and special days (owner, Dec 23). */}
+          <NavLink href="/planner/dates" className={tab} activeClassName={active}>
+            Key dates
           </NavLink>
           <NavLink href="/planner/reports" className={tab} activeClassName={active}>
             Reports

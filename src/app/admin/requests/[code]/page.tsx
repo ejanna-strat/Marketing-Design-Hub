@@ -371,7 +371,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
           />
         </div>
 
-        <Card className="xl:sticky xl:top-20">
+        <Card className="xl:sticky xl:top-[calc(5rem+var(--strip-h))]">
           <CardHeader>
             <CardTitle>Activity Log</CardTitle>
           </CardHeader>

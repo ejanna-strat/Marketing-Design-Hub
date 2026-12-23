@@ -10,7 +10,7 @@ import type { CurrentUser } from "@/lib/auth";
 // outside any one hub. `children` sits before the profile menu.
 export function SuiteHeader({ user, children }: { user: CurrentUser; children?: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+    <header className="sticky top-[var(--strip-h)] z-40 border-b bg-background/95 backdrop-blur">
       <div className="flex h-14 items-center gap-2 px-4 sm:px-6">
         <Link
           href="/hubs"
