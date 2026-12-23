@@ -2032,72 +2032,91 @@ function YearView({
         </span>
         <span className="ml-auto">Click a date to preview it.</span>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {months.map((m) => {
-          const first = parseISO(`${m}-01`);
-          const lead = (first.getDay() + 6) % 7; // Monday first
-          const count = endOfMonth(first).getDate();
-          return (
-            <section key={m} className="rounded-xl border p-3">
-              <Link href={monthHref(m)} className="mb-2 inline-block text-sm font-semibold hover:text-brand">
-                {format(first, "MMMM")}
-              </Link>
-              <div className="grid grid-cols-7 gap-y-0.5 text-center">
-                {["M", "T", "W", "T", "F", "S", "S"].map((w, i) => (
-                  <span key={i} className="pb-1 text-[10px] font-medium text-muted-foreground">
-                    {w}
-                  </span>
-                ))}
-                {Array.from({ length: lead }, (_, i) => (
-                  <span key={`x${i}`} />
-                ))}
-                {Array.from({ length: count }, (_, i) => {
-                  const d = `${m}-${String(i + 1).padStart(2, "0")}`;
-                  const entries = (posts.get(d) ?? []).filter((p) => p.status !== "cancelled").length;
-                  const list = dates.get(d) ?? [];
-                  const blocked = blockedOn(d);
-                  const marked = markers.filter((mk) => list.some(mk.test));
-                  // Greyed-out days are listed even when the Show filter hides them.
-                  const named = [...list, ...blocked.filter((x) => !list.includes(x))];
-                  const tip = [
-                    format(parseISO(d), "EEE, MMM d"),
-                    entries ? `${entries} ${entries === 1 ? "entry" : "entries"}` : "",
-                    ...named.map(
-                      (x) => `${x.event_type ? "Company event" : (x.category?.name ?? "Holiday")}: ${x.title}`,
-                    ),
-                  ].filter(Boolean);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      title={tip.join("\n")}
-                      aria-label={tip.join(", ")}
-                      aria-expanded={open === d}
-                      onClick={(e) => {
-                        anchorRef.current = e.currentTarget;
-                        setOpen(open === d ? null : d);
-                      }}
-                      className={cn(
-                        "mx-auto flex h-10 w-full max-w-10 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted",
-                        blocked.length && "bg-slate-200 text-muted-foreground hover:bg-slate-300 dark:bg-slate-700/70",
-                        d === today && "font-bold text-brand ring-1 ring-brand",
-                        open === d && "bg-brand-soft ring-2 ring-brand",
-                      )}
+      {/* One quarter per row (owner, Dec 23): Q1 Jan–Mar, Q2 Apr–Jun, ... */}
+      <div className="space-y-5">
+        {[0, 1, 2, 3].map((q) => (
+          <div key={q} className="space-y-2">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Q{q + 1} · {format(parseISO(`${months[q * 3]}-01`), "MMM")}–
+              {format(parseISO(`${months[q * 3 + 2]}-01`), "MMM")}
+            </p>
+            <div className="grid gap-4 md:grid-cols-3">
+              {months.slice(q * 3, q * 3 + 3).map((m) => {
+                const first = parseISO(`${m}-01`);
+                const lead = (first.getDay() + 6) % 7; // Monday first
+                const count = endOfMonth(first).getDate();
+                return (
+                  <section key={m} className="rounded-xl border p-3">
+                    <Link
+                      href={monthHref(m)}
+                      className="mb-2 inline-block text-sm font-semibold hover:text-brand 2xl:text-base"
                     >
-                      {i + 1}
-                      <span className="mt-1 flex h-2 gap-0.5">
-                        {entries > 0 && <span className={cn(DOT, "size-2 bg-brand")} />}
-                        {marked.map((mk) => (
-                          <span key={mk.key} className={cn(DOT, "size-2")} style={{ backgroundColor: mk.color }} />
-                        ))}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+                      {format(first, "MMMM")}
+                    </Link>
+                    <div className="grid grid-cols-7 gap-y-0.5 text-center">
+                      {["M", "T", "W", "T", "F", "S", "S"].map((w, i) => (
+                        <span key={i} className="pb-1 text-[10px] font-medium text-muted-foreground 2xl:text-xs">
+                          {w}
+                        </span>
+                      ))}
+                      {Array.from({ length: lead }, (_, i) => (
+                        <span key={`x${i}`} />
+                      ))}
+                      {Array.from({ length: count }, (_, i) => {
+                        const d = `${m}-${String(i + 1).padStart(2, "0")}`;
+                        const entries = (posts.get(d) ?? []).filter((p) => p.status !== "cancelled").length;
+                        const list = dates.get(d) ?? [];
+                        const blocked = blockedOn(d);
+                        const marked = markers.filter((mk) => list.some(mk.test));
+                        // Greyed-out days are listed even when the Show filter hides them.
+                        const named = [...list, ...blocked.filter((x) => !list.includes(x))];
+                        const tip = [
+                          format(parseISO(d), "EEE, MMM d"),
+                          entries ? `${entries} ${entries === 1 ? "entry" : "entries"}` : "",
+                          ...named.map(
+                            (x) => `${x.event_type ? "Company event" : (x.category?.name ?? "Holiday")}: ${x.title}`,
+                          ),
+                        ].filter(Boolean);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            title={tip.join("\n")}
+                            aria-label={tip.join(", ")}
+                            aria-expanded={open === d}
+                            onClick={(e) => {
+                              anchorRef.current = e.currentTarget;
+                              setOpen(open === d ? null : d);
+                            }}
+                            className={cn(
+                              "mx-auto flex h-10 w-full max-w-12 flex-col items-center justify-start rounded-md pt-1 text-xs tabular-nums hover:bg-muted 2xl:h-12 2xl:max-w-14 2xl:text-sm",
+                              blocked.length &&
+                                "bg-slate-200 text-muted-foreground hover:bg-slate-300 dark:bg-slate-700/70",
+                              d === today && "font-bold text-brand ring-1 ring-brand",
+                              open === d && "bg-brand-soft ring-2 ring-brand",
+                            )}
+                          >
+                            {i + 1}
+                            <span className="mt-1 flex h-2 gap-0.5">
+                              {entries > 0 && <span className={cn(DOT, "size-2 bg-brand 2xl:size-2.5")} />}
+                              {marked.map((mk) => (
+                                <span
+                                  key={mk.key}
+                                  className={cn(DOT, "size-2 2xl:size-2.5")}
+                                  style={{ backgroundColor: mk.color }}
+                                />
+                              ))}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
       <Popover open={!!open} onOpenChange={(o) => !o && close()}>
         <PopoverAnchor virtualRef={anchorRef as React.RefObject<HTMLElement>} />
