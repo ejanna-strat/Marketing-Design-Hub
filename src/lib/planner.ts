@@ -296,9 +296,17 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
 // Awareness day category's).
 export const EVENT_COLOR = "#f59e0b";
 export const dateColor = (x: SocialDate) => x.category?.color ?? EVENT_COLOR;
-// What a calendar date is, for the "Holidays & events" filter (owner, Dec 23):
-// "event", or its category's id.
-export const dateKind = (x: SocialDate) => (x.event_type ? "event" : (x.category?.id ?? "other"));
+// What a calendar date is, for the Show filter and the Key dates Type filter
+// (owner, Dec 23): internal / external company event (or one not marked yet),
+// or its category's id.
+export const dateKind = (x: SocialDate) =>
+  x.event_type ? `event_${x.audience ?? "unmarked"}` : (x.category?.id ?? "other");
+// The company event choices in those filters, before the categories.
+export const EVENT_KINDS = [
+  { value: "event_internal", label: "Internal company events", color: EVENT_COLOR },
+  { value: "event_external", label: "External company events", color: EVENT_COLOR },
+  { value: "event_unmarked", label: "Company events (not marked)", color: EVENT_COLOR },
+];
 // The Birthday and Awareness day categories get their own markers in the
 // Year view (owner, Dec 23).
 export const isBirthday = (x: SocialDate) => !x.event_type && /birthday/i.test(x.category?.name ?? "");
