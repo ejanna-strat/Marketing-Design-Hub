@@ -199,8 +199,17 @@ export function NewRequestForm({
       const result = edit ? await updateMyRequest(edit.requestId, values) : await submitRequest(values, socialPost?.id);
       if (result?.error) toast.error(result.error);
     },
-    () => {
-      toast.error("Please check the highlighted fields.");
+    (errs) => {
+      // Name the acknowledgement when it's what is missing, so the red-field
+      // message isn't mistaken for the amber "same as the original" highlights.
+      const others = Object.keys(errs).filter((k) => k !== "acknowledged").length;
+      toast.error(
+        !errs.acknowledged
+          ? "Please fill in the fields marked in red."
+          : others === 0
+            ? 'Please tick "I have read and agree to the above" in the Requester Acknowledgement.'
+            : 'Please fill in the fields marked in red and tick "I have read and agree to the above" in the Requester Acknowledgement.',
+      );
       requestAnimationFrame(() =>
         document
           .querySelector<HTMLElement>("[aria-invalid=true]")
