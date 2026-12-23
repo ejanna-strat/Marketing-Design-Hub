@@ -36,7 +36,9 @@ import {
   requestIsRush,
   SECTION_TITLES,
 } from "@/lib/requests/schema";
+import { requestFingerprint } from "@/lib/requests/form-values";
 import { RUSH_NOTE, type Tier, type TierMapping, tierLabel } from "@/lib/tiers";
+import { cn } from "@/lib/utils";
 import { updateMyRequest } from "../../my-requests/[code]/edit/actions";
 import { submitRequest } from "./actions";
 
@@ -60,6 +62,7 @@ export function NewRequestForm({
   recentBuHeads = [],
   prefill,
   socialPost,
+  copyOf,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: TeamOption[];
@@ -80,6 +83,9 @@ export function NewRequestForm({
   // Filed from a Social Media Planner post (owner, Dec 16).
   prefill?: Partial<RequestFormValues>;
   socialPost?: { id: string; title: string; date: string | null };
+  // Duplicate request (owner, Dec 23): the request it was copied from and
+  // what it looked like (requestFingerprint).
+  copyOf?: { code: string; fingerprint: string };
 }) {
   const today = useMemo(() => todayInManila(), []);
   const help = (key: FixedKey) => (fixed[key].help ? <FaqInlineText text={fixed[key].help!} /> : undefined);
@@ -156,6 +162,8 @@ export function NewRequestForm({
   const typeQuestions = questionsByType.get(typeId) ?? [];
   const typeName = requestTypes.find((t) => t.id === typeId)?.name;
   const answerErrors = errors.answers as Record<string, { message?: string }> | undefined;
+  // A copy can't be submitted until at least one detail changes (owner, Dec 23).
+  const sameAsCopy = !!copyOf && requestFingerprint(watch(), questions, user.email) === copyOf.fingerprint;
 
   // The estimated tier and RUSH, live (owner, Dec 14). The database works
   // them out again when the request is saved.
@@ -198,6 +206,27 @@ export function NewRequestForm({
             stayLabel="Continue filling out my request"
             leaveLabel="Leave without submitting"
           />
+        )}
+        {copyOf && (
+          <p
+            className={cn(
+              "rounded-xl border p-4 text-sm",
+              sameAsCopy
+                ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                : "border-brand/30 bg-brand-soft",
+            )}
+          >
+            {sameAsCopy ? (
+              <>
+                This is a copy of <span className="font-semibold">{copyOf.code}</span> with the same details. Change at
+                least one detail (for example the deadlines or the title) before submitting.
+              </>
+            ) : (
+              <>
+                Copied from <span className="font-semibold">{copyOf.code}</span>. Check every detail before submitting.
+              </>
+            )}
+          </p>
         )}
         {socialPost && (
           <p className="rounded-xl border border-brand/30 bg-brand-soft p-4 text-sm">
@@ -771,8 +800,14 @@ export function NewRequestForm({
           <Button
             type="submit"
             size="lg"
-            disabled={isSubmitting || (!!edit && !isDirty)}
-            title={edit && !isDirty ? "No changes to save yet" : undefined}
+            disabled={isSubmitting || (!!edit && !isDirty) || sameAsCopy}
+            title={
+              edit && !isDirty
+                ? "No changes to save yet"
+                : sameAsCopy
+                  ? "Change at least one detail of the copy first"
+                  : undefined
+            }
           >
             {edit ? (isSubmitting ? "Saving…" : "Save changes") : isSubmitting ? "Submitting…" : "Submit Request"}
           </Button>
