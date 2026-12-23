@@ -340,6 +340,8 @@ export function DateDialog({
   const [sponsorship, setSponsorship] = useState(src?.event_sponsorship ?? "");
   const [attendeeCount, setAttendeeCount] = useState(src?.event_attendee_count?.toString() ?? "");
   const [attendees, setAttendees] = useState(src?.event_attendees ?? "");
+  const [awards, setAwards] = useState(src?.event_awards ?? "");
+  const [speakers, setSpeakers] = useState(src?.event_speakers ?? "");
   const input = (): DateInput => ({
     id: date?.id,
     title,
@@ -357,6 +359,8 @@ export function DateDialog({
     event_sponsorship: sponsorship.trim() || null,
     event_attendee_count: /^\d+$/.test(attendeeCount.trim()) ? Number(attendeeCount.trim()) : null,
     event_attendees: attendees.trim() || null,
+    event_awards: awards.trim() || null,
+    event_speakers: speakers.trim() || null,
     month: isEvent ? Number(eventDate.slice(5, 7)) || 1 : month,
     rule: isEvent ? "date" : rule,
     day: isEvent ? Number(eventDate.slice(8, 10)) || 1 : rule === "date" ? Math.min(day, daysIn) : null,
@@ -583,6 +587,32 @@ export function DateDialog({
                           maxLength={200}
                           onChange={(e) => setSponsorship(e.target.value)}
                           placeholder="e.g. Gold sponsor, booth, lanyards"
+                        />
+                      </div>
+                    )}
+                    {participation.includes("Awardee") && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-awards">Award(s) received (optional)</Label>
+                        <Textarea
+                          id="event-awards"
+                          value={awards}
+                          maxLength={1000}
+                          rows={2}
+                          onChange={(e) => setAwards(e.target.value)}
+                          placeholder={"One per line, e.g.\nBest Tech Employer 2026"}
+                        />
+                      </div>
+                    )}
+                    {participation.includes("Speaker") && (
+                      <div className="space-y-2">
+                        <Label htmlFor="event-speakers">Speaker name(s) (optional)</Label>
+                        <Textarea
+                          id="event-speakers"
+                          value={speakers}
+                          maxLength={1000}
+                          rows={2}
+                          onChange={(e) => setSpeakers(e.target.value)}
+                          placeholder={"One per line, e.g.\nJuan Dela Cruz – CTO"}
                         />
                       </div>
                     )}
@@ -931,6 +961,8 @@ function DateView({ date }: { date: SocialDate }) {
             date.event_participation?.length ? date.event_participation.join(", ") : notSet("answer"),
           )}
         {date.event_sponsorship && row("Type of sponsorship", date.event_sponsorship)}
+        {date.event_awards && row("Award(s)", <span className="whitespace-pre-line">{date.event_awards}</span>)}
+        {date.event_speakers && row("Speaker(s)", <span className="whitespace-pre-line">{date.event_speakers}</span>)}
         {(date.event_attendee_count !== null || date.event_attendees) &&
           row(
             "Attendees",

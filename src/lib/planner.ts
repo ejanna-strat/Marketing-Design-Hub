@@ -329,6 +329,9 @@ export type SocialDate = {
   event_sponsorship: string | null;
   event_attendee_count: number | null;
   event_attendees: string | null;
+  // Award(s) received (Awardee) and speaker name(s) (Speaker), optional.
+  event_awards: string | null;
+  event_speakers: string | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
