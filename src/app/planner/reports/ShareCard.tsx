@@ -16,13 +16,17 @@ export function ShareCard({
   slices,
   total,
   multi = false,
+  unit = { one: "entry", many: "entries" },
 }: {
   title: string;
   description: string;
   slices: Slice[];
   total: number;
   multi?: boolean;
+  // What is counted (company events, owner Dec 23); entries by default.
+  unit?: { one: string; many: string };
 }) {
+  const Many = unit.many[0]!.toUpperCase() + unit.many.slice(1);
   const top = slices.find((s) => !s.muted);
   const unanswered = slices.find((s) => s.label === NOT_ANSWERED)?.value ?? 0;
   return (
@@ -33,22 +37,22 @@ export function ShareCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {total === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No entries in this period.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">No {unit.many} in this period.</p>
         ) : (
           <>
             {top && (
               <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm">
-                {multi ? "Most picked" : "Most entries"}: <strong>{top.label}</strong> ({multi ? "on " : ""}
-                {top.value} of {total} entries, {pct(top.value, total)})
+                {multi ? "Most picked" : `Most ${unit.many}`}: <strong>{top.label}</strong> ({multi ? "on " : ""}
+                {top.value} of {total} {unit.many}, {pct(top.value, total)})
               </p>
             )}
             <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-              <ShareDonut data={slices} unit="entries" total={total} />
+              <ShareDonut data={slices} unit={unit.many} total={total} />
               <table className="zebra w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-muted-foreground">
                     <th className="px-2 py-2 font-medium">Answer</th>
-                    <th className="px-2 py-2 text-right font-medium">Entries</th>
+                    <th className="px-2 py-2 text-right font-medium">{Many}</th>
                     <th className="px-2 py-2 text-right font-medium">Share</th>
                   </tr>
                 </thead>
@@ -70,13 +74,14 @@ export function ShareCard({
             </div>
             {multi && (
               <p className="text-xs text-muted-foreground">
-                An entry with more than one answer counts once for each, so the shares can add up to more than 100%.
+                {unit.one === "entry" ? "An entry" : `A ${unit.one}`} with more than one answer counts once for each, so
+                the shares can add up to more than 100%.
               </p>
             )}
             {unanswered > 0 && (
               <p className="text-xs text-muted-foreground">
-                {unanswered} {unanswered === 1 ? "entry has" : "entries have"} no answer yet. Fill them in for a truer
-                picture.
+                {unanswered} {unanswered === 1 ? `${unit.one} has` : `${unit.many} have`} no answer yet. Fill them in
+                for a truer picture.
               </p>
             )}
           </>

@@ -982,12 +982,36 @@ export type Database = {
         Relationships: [
         ];
       };
+      social_internal_event_types: {
+        Row: {
+          id: string;
+          name: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       social_dates: {
         Row: {
           id: string;
           title: string;
           category_id: string | null;
           event_type: string | null;
+          event_kind: string | null;
+          event_services: string[] | null;
+          event_industry: string | null;
           start_time: string | null;
           end_time: string | null;
           location: string | null;
@@ -1010,6 +1034,9 @@ export type Database = {
           title: string;
           category_id: string | null;
           event_type: string | null;
+          event_kind?: string | null;
+          event_services?: string[] | null;
+          event_industry?: string | null;
           start_time: string | null;
           end_time: string | null;
           location: string | null;
@@ -1032,6 +1059,9 @@ export type Database = {
           title?: string;
           category_id?: string | null;
           event_type?: string | null;
+          event_kind?: string | null;
+          event_services?: string[] | null;
+          event_industry?: string | null;
           start_time?: string | null;
           end_time?: string | null;
           location?: string | null;

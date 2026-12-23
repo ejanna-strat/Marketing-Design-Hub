@@ -8,6 +8,7 @@ import { loadDates } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { PlatformIcon } from "@/components/planner/PlatformIcon";
 import { DaysSection } from "./DaysSection";
+import { EventsSection } from "./EventsSection";
 import { NOT_ANSWERED, ShareCard, type Slice } from "./ShareCard";
 import { cn } from "@/lib/utils";
 
@@ -399,6 +400,9 @@ export default async function PlannerReportsPage({
           </CardContent>
         </Card>
       )}
+
+      {/* Company events by type, service and industry (owner, Dec 23). */}
+      <EventsSection from={from} to={to} period={period} wholeYear={month === null} dates={dates} />
 
       {/* Holidays, events and special days vs posting (owner, Dec 16). */}
       <DaysSection

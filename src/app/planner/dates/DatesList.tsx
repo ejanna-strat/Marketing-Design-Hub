@@ -14,7 +14,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,14 +33,17 @@ import {
   type DateCategory,
   EVENT_COLOR,
   EVENT_TYPE_LABELS,
+  eventOptions,
   MONTH_NAMES,
+  type PlannerField,
+  tagText,
   type SocialDate,
   timeText,
   visibleDays,
 } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { FilterMenu } from "../PlannerBoard";
-import { CategoriesCard, DateDialog } from "../settings/DatesEditor";
+import { CategoriesCard, DateDialog, InternalTypesCard } from "../settings/DatesEditor";
 
 // Key dates (owner, Dec 23; was "Events and special days"): every event, holiday, awareness
 // day and birthday falling in the year, January to December under a header
@@ -51,12 +54,24 @@ export function DatesList({
   today,
   dates,
   categories,
+  fields,
+  internalTypes,
 }: {
   year: string;
   today: string;
   dates: SocialDate[];
   categories: DateCategory[];
+  fields: PlannerField[];
+  internalTypes: { id: string; name: string }[];
 }) {
+  const options = useMemo(
+    () =>
+      eventOptions(
+        fields,
+        internalTypes.map((t) => t.name),
+      ),
+    [fields, internalTypes],
+  );
   const [kinds, setKinds] = useState<string[]>([]);
   const [months, setMonths] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -71,7 +86,16 @@ export function DatesList({
 
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (x: SocialDate) => {
-    const text = [x.title, x.note, x.location, x.category?.name, x.event_type && EVENT_TYPE_LABELS[x.event_type]]
+    const text = [
+      x.title,
+      x.note,
+      x.location,
+      x.category?.name,
+      x.event_type && EVENT_TYPE_LABELS[x.event_type],
+      x.event_kind,
+      x.event_industry,
+      ...(x.event_services ?? []),
+    ]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -262,6 +286,9 @@ export function DatesList({
                               </span>
                             )}
                             {x.location && <span>{x.location}</span>}
+                            {x.event_kind && <span>{tagText(x.event_kind)}</span>}
+                            {!!x.event_services?.length && <span>{x.event_services.map(tagText).join(", ")}</span>}
+                            {x.event_industry && <span>{tagText(x.event_industry)}</span>}
                             {!x.event_type && x.year === null && (
                               <span className="inline-flex items-center gap-1">
                                 <RepeatIcon className="size-3" />
@@ -292,12 +319,14 @@ export function DatesList({
       </div>
 
       <CategoriesCard categories={categories} />
+      <InternalTypesCard types={internalTypes} />
 
       {viewing && (
         <DateDialog
           key={viewing.id}
           date={viewing}
           categories={categories}
+          eventOptions={options}
           viewFirst
           onDuplicate={(d) => {
             setViewing(null);
@@ -312,10 +341,19 @@ export function DatesList({
           date={null}
           copyOf={copying}
           categories={categories}
+          eventOptions={options}
           onClose={() => setCopying(null)}
         />
       )}
-      {adding && <DateDialog date={null} categories={categories} kind={adding} onClose={() => setAdding(null)} />}
+      {adding && (
+        <DateDialog
+          date={null}
+          categories={categories}
+          eventOptions={options}
+          kind={adding}
+          onClose={() => setAdding(null)}
+        />
+      )}
     </div>
   );
 }

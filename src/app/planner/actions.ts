@@ -7,6 +7,7 @@ import {
   type FieldValue,
   isEmptyValue,
   OPTION_COLORS,
+  eventTagsGap,
   PLANNER_FIELD_COLUMNS,
   COLOR_FIELD,
   designerNames,
@@ -671,6 +672,34 @@ async function carryRenames(supabase: Supabase, key: string, map: Map<string, st
         .update({ fields: { ...fields, [key]: next } })
         .eq("id", post.id);
   }
+  // Company events use the Sub-campaign, Service and Industry lists too (Dec 23).
+  const column =
+    key === "sub_campaign"
+      ? "event_kind"
+      : key === "service"
+        ? "event_services"
+        : key === "industry"
+          ? "event_industry"
+          : null;
+  if (!column) return;
+  const { data: events } = await supabase
+    .from("social_dates")
+    .select("id, event_kind, event_services, event_industry")
+    .not("event_type", "is", null);
+  for (const e of events ?? []) {
+    if (column === "event_services") {
+      const next = (e.event_services ?? []).map((x) => map.get(x) ?? x);
+      if (JSON.stringify(next) !== JSON.stringify(e.event_services ?? []))
+        await supabase.from("social_dates").update({ event_services: next }).eq("id", e.id);
+    } else {
+      const v = e[column];
+      if (v && map.has(v))
+        await supabase
+          .from("social_dates")
+          .update(column === "event_kind" ? { event_kind: map.get(v)! } : { event_industry: map.get(v)! })
+          .eq("id", e.id);
+    }
+  }
 }
 
 export async function reorderFields(ids: string[]): Promise<Result> {
@@ -703,6 +732,10 @@ const dateInput = z.object({
   tentative: z.boolean(),
   // Internal or External event (owner, Dec 17).
   audience: z.enum(["internal", "external"]).nullable().optional(),
+  // Company event tags (owner, Dec 23).
+  event_kind: z.string().max(120).nullable().optional(),
+  event_services: z.array(z.string().max(120)).max(20).nullable().optional(),
+  event_industry: z.string().max(120).nullable().optional(),
   month: z.number().int().min(1).max(12),
   rule: z.enum(["date", "nth_weekday"]),
   day: z.number().int().min(1).max(31).nullable(),
@@ -741,6 +774,14 @@ export async function saveDate(input: DateInput): Promise<Result> {
     if (d.start_time && d.end_time && d.end_time < d.start_time)
       return { ok: false, error: "The end time must be after the start time." };
     if (d.location.trim().length > 200) return { ok: false, error: "Please keep the location under 200 characters." };
+    // Type of event, service and (external) industry are required (owner, Dec 23).
+    const gap = eventTagsGap({
+      audience: d.audience ?? null,
+      event_kind: d.event_kind ?? null,
+      event_services: d.event_services ?? null,
+      event_industry: d.event_industry ?? null,
+    });
+    if (gap) return { ok: false, error: gap };
   }
   if (!d.event_type && !d.category_id) return { ok: false, error: "Please choose a category." };
   const supabase = await createClient();
@@ -763,6 +804,9 @@ export async function saveDate(input: DateInput): Promise<Result> {
     location: d.event_type ? d.location.trim() || null : null,
     tentative: d.event_type ? d.tentative : false,
     audience: d.event_type ? (d.audience ?? null) : null,
+    event_kind: d.event_type ? d.event_kind?.trim() || null : null,
+    event_services: d.event_type ? [...new Set((d.event_services ?? []).map((x) => x.trim()))] : null,
+    event_industry: d.event_type && d.audience === "external" ? d.event_industry?.trim() || null : null,
     note: d.note.trim() || null,
   };
   const { error } = d.id
@@ -838,6 +882,47 @@ export async function deleteCategory(id: string): Promise<Result> {
       return { ok: false, error: "Some dates use this category. Move them to another first." };
     return { ok: false, error: "We couldn't delete the category. Please try again." };
   }
+  refresh();
+  return { ok: true };
+}
+
+// Key dates: types of internal company events (owner, Dec 23). A rename
+// carries over to the internal events using it; deleting keeps their answer.
+export async function saveInternalEventType(input: { id?: string; name: string }): Promise<Result> {
+  await requireStaff();
+  const name = input.name.trim();
+  if (!name || name.length > 60) return { ok: false, error: "Please give the type a name (up to 60 characters)." };
+  if (input.id && !z.uuid().safeParse(input.id).success) return { ok: false, error: "Type not found." };
+  const supabase = await createClient();
+  let old: string | null = null;
+  if (input.id) {
+    const { data } = await supabase.from("social_internal_event_types").select("name").eq("id", input.id).maybeSingle();
+    old = data?.name ?? null;
+  }
+  const { error } = input.id
+    ? await supabase.from("social_internal_event_types").update({ name }).eq("id", input.id)
+    : await supabase.from("social_internal_event_types").insert({ name, sort_order: Date.now() % 1e9 });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `There's already a type called ${name}.` };
+    return { ok: false, error: "We couldn't save the type. Please try again." };
+  }
+  if (old && old !== name)
+    await supabase
+      .from("social_dates")
+      .update({ event_kind: name })
+      .eq("audience", "internal")
+      .eq("event_kind", old)
+      .not("event_type", "is", null);
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteInternalEventType(id: string): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Type not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("social_internal_event_types").delete().eq("id", id);
+  if (error) return { ok: false, error: "We couldn't delete the type. Please try again." };
   refresh();
   return { ok: true };
 }

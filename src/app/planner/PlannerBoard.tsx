@@ -51,6 +51,7 @@ import {
   isEmptyValue,
   dateColor,
   dateKind,
+  eventOptions,
   dateMatches,
   EVENT_COLOR,
   isAwarenessDay,
@@ -161,6 +162,7 @@ export function PlannerBoard({
   theme,
   upcoming,
   categories,
+  internalTypes,
   placeholders,
 }: {
   view: PlannerView;
@@ -181,6 +183,8 @@ export function PlannerBoard({
   upcoming: PlannerPost[];
   // Date categories, for Add special day.
   categories: DateCategory[];
+  // Types of internal company events (owner, Dec 23).
+  internalTypes: string[];
   // Placeholders up to the end of this month, for Reminders.
   placeholders: PlannerPost[];
 }) {
@@ -285,6 +289,7 @@ export function PlannerBoard({
   const href = (v: PlannerView, date: string, time = byTime) =>
     `/planner?view=${v}&date=${date}${v === "week" && time ? "&time=1" : ""}`;
   const colorField = fields.find((f) => f.key === COLOR_FIELD);
+  const eventOpts = useMemo(() => eventOptions(fields, internalTypes), [fields, internalTypes]);
   // Holidays & events filter (owner, Dec 23): "event" or category ids; empty
   // = show all. Greyed-out days stay shaded whatever is ticked.
   const [dateFilter, setDateFilter] = useState<string[]>([]);
@@ -1425,6 +1430,7 @@ export function PlannerBoard({
         <DateDialog
           date={editingDate}
           categories={categories}
+          eventOptions={eventOpts}
           viewFirst
           onDuplicate={(d) => {
             setEditingDate(null);
@@ -1439,6 +1445,7 @@ export function PlannerBoard({
           date={null}
           copyOf={copyingDate}
           categories={categories}
+          eventOptions={eventOpts}
           onClose={() => setCopyingDate(null)}
         />
       )}
@@ -1446,6 +1453,7 @@ export function PlannerBoard({
         <DateDialog
           date={null}
           categories={categories}
+          eventOptions={eventOpts}
           preset={marking.date}
           kind={marking.kind}
           onClose={() => setMarking(null)}
