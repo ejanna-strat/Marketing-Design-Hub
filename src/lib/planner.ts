@@ -226,6 +226,54 @@ export const AUDIENCE_STYLES: Record<EventAudience, string> = {
   external: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
 };
 
+// Company event tags (owner, Dec 23). External types are the entry form's
+// Sub-campaign options under the Events campaign, minus Company-Hosted Event
+// (that's internal); Service and Industry are the entry form's own lists, so
+// each list is kept in one place. Internal types are their own list.
+export type TagList = { label: string; options: string[]; allowOther: boolean; allowNa: boolean };
+export type EventOptions = { external: TagList; internal: TagList; service: TagList; industry: TagList };
+export function eventOptions(fields: PlannerField[], internalTypes: string[]): EventOptions {
+  const f = (key: string) => fields.find((x) => x.key === key);
+  const sub = f("sub_campaign");
+  const list = (x: PlannerField | undefined, fallback: string): TagList => ({
+    label: x?.label ?? fallback,
+    options: x?.options ?? [],
+    allowOther: !!x?.allow_other,
+    allowNa: !!x?.allow_na,
+  });
+  return {
+    external: {
+      label: "Type of event",
+      options: (sub?.options ?? []).filter(
+        (o) => /^events?$/i.test(sub?.option_parents[o] ?? "") && !/company[- ]hosted/i.test(o),
+      ),
+      allowOther: !!sub?.allow_other,
+      allowNa: false,
+    },
+    internal: { label: "Type of event", options: internalTypes, allowOther: true, allowNa: false },
+    service: list(f("service"), "Service"),
+    industry: list(f("industry"), "Industry"),
+  };
+}
+// What's missing on a company event before it can be saved (owner, Dec 23:
+// required); "" when complete.
+export function eventTagsGap(x: {
+  audience: EventAudience | null;
+  event_kind: string | null;
+  event_services: string[] | null;
+  event_industry: string | null;
+}): string {
+  const blank = (v: string | null) => !v || !v.replace(OTHER_PREFIX, "").trim();
+  if (!x.audience) return "Please choose Internal or External.";
+  if (blank(x.event_kind)) return "Please choose the type of event.";
+  if (!x.event_services?.length || x.event_services.some(blank)) return "Please choose the related service.";
+  if (x.audience === "external" && blank(x.event_industry)) return "Please choose the industry.";
+  return "";
+}
+// How a tag reads: "N/A" as Not applicable.
+export const tagText = (v: string) => (v === NOT_APPLICABLE ? "Not applicable" : v);
+
+// Format of a company event (owner, Dec 23: was "Type of company event").
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   live: "Live event",
   online: "Online event",
@@ -259,6 +307,11 @@ export type SocialDate = {
   tentative: boolean;
   // Internal or External event (owner, Dec 17); null for holidays and older events.
   audience: EventAudience | null;
+  // Company event tags (owner, Dec 23): Type of event, Related service(s) and
+  // (external only) Industry; null on older events.
+  event_kind: string | null;
+  event_services: string[] | null;
+  event_industry: string | null;
   month: number;
   // rule "date": the month and day; rule "nth_weekday": the Nth weekday of
   // the month (nth -1 = last; weekday 0 = Sunday), e.g. Mother's Day.
