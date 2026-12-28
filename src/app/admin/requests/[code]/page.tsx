@@ -1,4 +1,4 @@
-import { MailIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import Link from "next/link";
@@ -17,11 +17,12 @@ import { RushTag } from "@/components/requests/RushTag";
 import { TierEditor } from "@/components/requests/TierPicker";
 import { DatesPanel, ProposeDatesButton } from "@/components/requests/DatesProposal";
 import { WorkflowPanel } from "@/components/requests/WorkflowPanel";
+import { ActivityCard, RequestColumns, RequestHeader, TimelineEmail, TimelineEntry } from "@/components/request-page";
 import { RevisionsBox } from "@/components/requests/RevisionsBox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
-import { formatDate, formatDateTime, todayInManila } from "@/lib/dates";
+import { formatDate, todayInManila } from "@/lib/dates";
 import { loadOffDayList } from "@/lib/holidays";
 import { type EmailLogEntry, loadEmailLog } from "@/lib/email/log";
 import { one } from "@/lib/feedback";
@@ -144,49 +145,49 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   return (
     <div className="space-y-6">
       <BackToList fallbackHref="/admin/pipeline" fallbackLabel="Marketing Design Pipeline" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <p className="flex items-center gap-2 font-mono text-sm text-muted-foreground">
-            {request.request_code}
-            {request.is_rush && <RushTag />}
-          </p>
-          <h1 className="text-2xl font-bold">{request.title}</h1>
-          <p className="text-sm text-muted-foreground">
+      <RequestHeader
+        code={request.request_code}
+        codeExtra={request.is_rush && <RushTag />}
+        title={request.title}
+        subtitle={
+          <>
             {request.request_type?.name} · Requested by {request.requester_name} ({request.team?.name})
-          </p>
-        </div>
-        <WorkflowPanel
-          isManager={user.isManager}
-          myDesignerId={user.designerId}
-          canAddMe={access.canAddMe}
-          tier={tierCtx}
-          isMarketingLead={user.isMarketingLead}
-          designers={designerOptions
-            .filter((d) => d.active)
-            .map((d) => ({ id: d.id, name: d.name, wip: wip[d.id] ?? 0 }))}
-          state={{
-            requestId: request.id,
-            status: request.status,
-            designers: team.map((d) => ({
-              id: d.designer_id,
-              name: d.designer?.display_name ?? "the designer",
-              response: d.response,
-              respondedAt: d.responded_at,
-            })),
-            lastReassign,
-            returnReason: request.return_reason,
-            returnedByName: returnedBy?.full_name ?? null,
-            reassignReason: request.reassign_reason,
-            cancelReason: request.cancel_reason,
-            cancelledByName:
-              request.cancelled_by && request.cancelled_by === request.requester_id
-                ? "the requester"
-                : (cancelledBy?.full_name ?? null),
-            rushStatus: request.rush_status,
-            datesProposed: !!request.proposed_date_needed,
-          }}
-        />
-      </div>
+          </>
+        }
+        actions={
+          <WorkflowPanel
+            isManager={user.isManager}
+            myDesignerId={user.designerId}
+            canAddMe={access.canAddMe}
+            tier={tierCtx}
+            isMarketingLead={user.isMarketingLead}
+            designers={designerOptions
+              .filter((d) => d.active)
+              .map((d) => ({ id: d.id, name: d.name, wip: wip[d.id] ?? 0 }))}
+            state={{
+              requestId: request.id,
+              status: request.status,
+              designers: team.map((d) => ({
+                id: d.designer_id,
+                name: d.designer?.display_name ?? "the designer",
+                response: d.response,
+                respondedAt: d.responded_at,
+              })),
+              lastReassign,
+              returnReason: request.return_reason,
+              returnedByName: returnedBy?.full_name ?? null,
+              reassignReason: request.reassign_reason,
+              cancelReason: request.cancel_reason,
+              cancelledByName:
+                request.cancelled_by && request.cancelled_by === request.requester_id
+                  ? "the requester"
+                  : (cancelledBy?.full_name ?? null),
+              rushStatus: request.rush_status,
+              datesProposed: !!request.proposed_date_needed,
+            }}
+          />
+        }
+      />
 
       <DatesPanel
         requestId={request.id}
@@ -220,166 +221,158 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         />
       )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pipeline</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-                <Item
-                  label="Status"
-                  value={
-                    <StatusSelect
-                      requestId={request.id}
-                      value={request.status}
-                      hasDesigner={team.length > 0}
-                      hasLink={outputLinks(request).length > 0}
-                      accepted={request.designer_response === "accepted"}
-                      designTeamOnly={adminOnly(viewer)}
-                      awaitingMe={awaitingMe}
-                      reviewRound={request.review_round}
-                      lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
-                      canCorrectRound={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
-                    />
-                  }
-                />
-                <Item
-                  label="Tier"
-                  value={<TierEditor requestId={request.id} ctx={tierCtx} canEdit={canChangeTier} />}
-                />
-                <Item
-                  label={team.length > 1 ? "Assigned Designers" : "Assigned Designer"}
-                  value={
-                    <DesignersEditor
-                      requestId={request.id}
-                      value={team}
-                      designers={designerOptions}
-                      canEdit={access.canEdit}
-                      locked={access.locked}
-                      selfId={user.designerId}
-                    />
-                  }
-                />
-                <Item
-                  label="Link to Output"
-                  value={
-                    <LinkEditor
-                      requestId={request.id}
-                      links={request}
-                      locked={closed || awaitingMe}
-                      notStarted={!request.date_started}
-                    />
-                  }
-                />
-                <Item
-                  label="First Draft Deadline"
-                  value={
-                    closed ? (
-                      formatDate(request.first_draft_due)
-                    ) : (
-                      <FirstDraftDueEditor
-                        requestId={request.id}
-                        value={request.first_draft_due}
-                        dateNeeded={request.date_needed}
-                      />
-                    )
-                  }
-                />
-                <Item
-                  label="Final Delivery Deadline"
-                  value={
-                    closed ? (
-                      formatDate(request.date_needed)
-                    ) : (
-                      <DateNeededEditor
-                        requestId={request.id}
-                        value={request.date_needed}
-                        firstDraftDue={request.first_draft_due}
-                      />
-                    )
-                  }
-                />
-                {canProposeDates && !request.proposed_date_needed && request.rush_status !== "declined" && (
-                  <Item
-                    label="Dates not feasible?"
-                    value={<ProposeDatesButton requestId={request.id} current={currentDates} />}
-                  />
-                )}
-                {/* Turnaround counts from here (owner, Dec 15). */}
-                <Item label="Dates settled" value={formatDate(request.dates_settled_at)} />
-                <Item label="Date Started" value={formatDate(request.date_started)} />
-                <Item label="Date Completed" value={formatDate(request.date_completed)} />
-              </dl>
-            </CardContent>
-          </Card>
-          {/* Revision requests (Release 3, owner Dec 14). */}
-          {(request.review_round > 0 || revisions.length > 0) && (
-            <RevisionsBox
-              requestId={request.id}
-              code={request.request_code}
-              status={request.status}
-              reviewRound={request.review_round}
-              lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
-              revisions={revisions}
-              audience="team"
-              canAct={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
-            />
-          )}
-          <FeedbackCard
-            feedback={one(request.feedback)}
-            status={request.status}
-            code={request.request_code}
-            audience="staff"
-          />
-          <RequestInfo
-            request={request}
-            copyApprover
-            // Cancelled and Returned requests are read-only except the status (owner, Oct 21).
-            specsActions={
-              closed ? undefined : (
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/admin/requests/${request.request_code}/specifications`}>
-                    <PencilIcon />
-                    Edit specifications
-                  </Link>
-                </Button>
-              )
-            }
-            generalActions={
-              closed ? undefined : (
-                <GeneralInfoEditor
-                  requestId={request.id}
-                  teams={teams ?? []}
-                  value={{
-                    title: request.title,
-                    projectOverview: request.project_overview ?? "",
-                    requesterName: request.requester_name,
-                    teamId: request.team_id,
-                    dateNeeded: request.date_needed,
-                    firstDraftDue: request.first_draft_due ?? "",
-                    approverName: request.final_approver_name,
-                    approverEmail: request.final_approver_email,
-                    isDeal: request.is_deal,
-                    dealName: request.deal_name ?? "",
-                    dealSize: request.deal_size === null ? "" : String(request.deal_size),
-                  }}
-                />
-              )
-            }
-          />
-        </div>
-
-        <Card className="xl:sticky xl:top-[calc(5rem+var(--strip-h))]">
+      <RequestColumns
+        side={
+          <ActivityCard empty={(log ?? []).length === 0 && emails.length === 0}>
+            <ActivityLog entries={log ?? []} emails={emails} />
+          </ActivityCard>
+        }
+      >
+        <Card>
           <CardHeader>
-            <CardTitle>Activity Log</CardTitle>
+            <CardTitle>Pipeline</CardTitle>
           </CardHeader>
           <CardContent>
-            <ActivityLog entries={log ?? []} emails={emails} />
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Item
+                label="Status"
+                value={
+                  <StatusSelect
+                    requestId={request.id}
+                    value={request.status}
+                    hasDesigner={team.length > 0}
+                    hasLink={outputLinks(request).length > 0}
+                    accepted={request.designer_response === "accepted"}
+                    designTeamOnly={adminOnly(viewer)}
+                    awaitingMe={awaitingMe}
+                    reviewRound={request.review_round}
+                    lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
+                    canCorrectRound={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
+                  />
+                }
+              />
+              <Item label="Tier" value={<TierEditor requestId={request.id} ctx={tierCtx} canEdit={canChangeTier} />} />
+              <Item
+                label={team.length > 1 ? "Assigned Designers" : "Assigned Designer"}
+                value={
+                  <DesignersEditor
+                    requestId={request.id}
+                    value={team}
+                    designers={designerOptions}
+                    canEdit={access.canEdit}
+                    locked={access.locked}
+                    selfId={user.designerId}
+                  />
+                }
+              />
+              <Item
+                label="Link to Output"
+                value={
+                  <LinkEditor
+                    requestId={request.id}
+                    links={request}
+                    locked={closed || awaitingMe}
+                    notStarted={!request.date_started}
+                  />
+                }
+              />
+              <Item
+                label="First Draft Deadline"
+                value={
+                  closed ? (
+                    formatDate(request.first_draft_due)
+                  ) : (
+                    <FirstDraftDueEditor
+                      requestId={request.id}
+                      value={request.first_draft_due}
+                      dateNeeded={request.date_needed}
+                    />
+                  )
+                }
+              />
+              <Item
+                label="Final Delivery Deadline"
+                value={
+                  closed ? (
+                    formatDate(request.date_needed)
+                  ) : (
+                    <DateNeededEditor
+                      requestId={request.id}
+                      value={request.date_needed}
+                      firstDraftDue={request.first_draft_due}
+                    />
+                  )
+                }
+              />
+              {canProposeDates && !request.proposed_date_needed && request.rush_status !== "declined" && (
+                <Item
+                  label="Dates not feasible?"
+                  value={<ProposeDatesButton requestId={request.id} current={currentDates} />}
+                />
+              )}
+              {/* Turnaround counts from here (owner, Dec 15). */}
+              <Item label="Dates settled" value={formatDate(request.dates_settled_at)} />
+              <Item label="Date Started" value={formatDate(request.date_started)} />
+              <Item label="Date Completed" value={formatDate(request.date_completed)} />
+            </dl>
           </CardContent>
         </Card>
-      </div>
+        {/* Revision requests (Release 3, owner Dec 14). */}
+        {(request.review_round > 0 || revisions.length > 0) && (
+          <RevisionsBox
+            requestId={request.id}
+            code={request.request_code}
+            status={request.status}
+            reviewRound={request.review_round}
+            lastRound={lastReviewRound(request.tier_info?.revision_rounds)}
+            revisions={revisions}
+            audience="team"
+            canAct={user.isManager || myRow(team, user.designerId)?.response === "accepted"}
+          />
+        )}
+        <FeedbackCard
+          feedback={one(request.feedback)}
+          status={request.status}
+          code={request.request_code}
+          audience="staff"
+        />
+        <RequestInfo
+          request={request}
+          copyApprover
+          // Cancelled and Returned requests are read-only except the status (owner, Oct 21).
+          specsActions={
+            closed ? undefined : (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/admin/requests/${request.request_code}/specifications`}>
+                  <PencilIcon />
+                  Edit specifications
+                </Link>
+              </Button>
+            )
+          }
+          generalActions={
+            closed ? undefined : (
+              <GeneralInfoEditor
+                requestId={request.id}
+                teams={teams ?? []}
+                value={{
+                  title: request.title,
+                  projectOverview: request.project_overview ?? "",
+                  requesterName: request.requester_name,
+                  teamId: request.team_id,
+                  dateNeeded: request.date_needed,
+                  firstDraftDue: request.first_draft_due ?? "",
+                  approverName: request.final_approver_name,
+                  approverEmail: request.final_approver_email,
+                  isDeal: request.is_deal,
+                  dealName: request.deal_name ?? "",
+                  dealSize: request.deal_size === null ? "" : String(request.deal_size),
+                }}
+              />
+            )
+          }
+        />
+      </RequestColumns>
     </div>
   );
 }
@@ -471,36 +464,17 @@ function showValue(action: string, value: string | null) {
 }
 
 function LogItem({ e }: { e: LogEntry }) {
+  const said = sentence(e);
+  const withValues = !said && e.action !== "feedback";
   return (
-    <li className="relative text-sm">
-      <span className="absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-background bg-brand" />
-      <p>
-        <span className="font-medium">{e.actor?.full_name ?? e.actor_label ?? "System"}</span>{" "}
-        {sentence(e) ? (
-          sentence(e)
-        ) : e.action === "feedback" ? (
-          <>
-            shared feedback: <span className="font-medium">{Number(e.to_value).toFixed(1)} ⭐</span>
-          </>
-        ) : e.action === "dates_proposed" ? (
-          <>
-            proposed new dates <span className="text-muted-foreground">(first draft / final)</span>
-          </>
-        ) : (
-          <>
-            changed <span className="font-medium">{FIELD_NAMES[e.action] ?? e.action}</span>
-          </>
-        )}
-      </p>
-      {!sentence(e) && e.action !== "feedback" && (
-        <p className="mt-1 break-words text-muted-foreground">
-          <span className="line-through decoration-muted-foreground/50">{showValue(e.action, e.from_value)}</span>
-          {" → "}
-          <span className="text-foreground">{showValue(e.action, e.to_value)}</span>
-        </p>
-      )}
-      {e.note &&
-        (!sentence(e) ||
+    <TimelineEntry
+      actor={e.actor?.full_name ?? e.actor_label ?? "System"}
+      at={e.created_at}
+      from={withValues ? showValue(e.action, e.from_value) : undefined}
+      to={withValues ? showValue(e.action, e.to_value) : undefined}
+      note={
+        e.note &&
+        (!said ||
           [
             "returned",
             "reassign_requested",
@@ -509,53 +483,45 @@ function LogItem({ e }: { e: LogEntry }) {
             "revision_requested",
             "revision_resolved",
           ].includes(e.action)) &&
-        e.note !== "Took the request" && <p className="mt-1 text-muted-foreground">{e.note}</p>}
-      <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.created_at}>
-        {formatDateTime(e.created_at)}
-      </time>
-    </li>
-  );
-}
-
-// Automated emails sit in the same timeline (owner, Dec 15), with a grey
-// envelope instead of the blue dot.
-function EmailItem({ e }: { e: EmailLogEntry }) {
-  const shown = e.to.slice(0, 3);
-  const more = e.to.length - shown.length;
-  return (
-    <li className="relative text-sm">
-      <span className="absolute top-0.5 -left-[29px] flex size-4.5 items-center justify-center rounded-full border-2 border-background bg-muted text-muted-foreground">
-        <MailIcon className="size-2.5" />
-      </span>
-      <p>
-        <span className="text-muted-foreground">Email sent:</span> <span className="font-medium">{e.name}</span>
-      </p>
-      {e.to.length > 0 && (
-        <p className="mt-1 break-words text-muted-foreground" title={more > 0 ? e.to.join(", ") : undefined}>
-          To {shown.join(", ")}
-          {more > 0 && ` and ${more} more`}
-        </p>
+        e.note !== "Took the request"
+          ? e.note
+          : undefined
+      }
+    >
+      {said ? (
+        said
+      ) : e.action === "feedback" ? (
+        <>
+          shared feedback: <span className="font-medium">{Number(e.to_value).toFixed(1)} ⭐</span>
+        </>
+      ) : e.action === "dates_proposed" ? (
+        <>
+          proposed new dates <span className="text-muted-foreground">(first draft / final)</span>
+        </>
+      ) : (
+        <>
+          changed <span className="font-medium">{FIELD_NAMES[e.action] ?? e.action}</span>
+        </>
       )}
-      <time className="mt-1 block text-xs text-muted-foreground" dateTime={e.sentAt}>
-        {formatDateTime(e.sentAt)}
-      </time>
-    </li>
+    </TimelineEntry>
   );
 }
 
 function ActivityLog({ entries, emails }: { entries: LogEntry[]; emails: EmailLogEntry[] }) {
-  if (entries.length === 0 && emails.length === 0)
-    return <p className="text-sm text-muted-foreground">No activity yet.</p>;
   // One timeline, newest first.
   const items = [
     ...entries.map((e) => ({ at: e.created_at, entry: e, email: null })),
     ...emails.map((m) => ({ at: m.sentAt, entry: null, email: m })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return (
-    <ol className="relative space-y-5 border-l pl-5">
+    <>
       {items.map(({ entry: e, email }) =>
-        email ? <EmailItem key={`email-${email.id}`} e={email} /> : <LogItem key={e!.id} e={e!} />,
+        email ? (
+          <TimelineEmail key={`email-${email.id}`} name={email.name} to={email.to} at={email.sentAt} />
+        ) : (
+          <LogItem key={e!.id} e={e!} />
+        ),
       )}
-    </ol>
+    </>
   );
 }

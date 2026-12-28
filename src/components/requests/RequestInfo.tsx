@@ -1,3 +1,4 @@
+import { Field as Item } from "@/components/request-page/Field";
 import { CopyButton } from "@/components/CopyButton";
 import { LinkifiedText } from "@/components/LinkifiedText";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -153,11 +154,4 @@ export function RequestInfo({
   );
 }
 
-export function Item({ label, value, wide }: { label: string; value: React.ReactNode; wide?: boolean }) {
-  return (
-    <div className={wide ? "sm:col-span-2" : undefined}>
-      <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
-      <dd className="mt-1 text-sm">{value || <span className="text-muted-foreground">—</span>}</dd>
-    </div>
-  );
-}
+export { Item };

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, HandIcon, HourglassIcon, RotateCcwIcon, UndoIcon, UserCheckIcon, UserPlusIcon } from "lucide-react";
+import { CheckIcon, HandIcon, RotateCcwIcon, UndoIcon, UserCheckIcon, UserPlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { addMeAsDesigner, respondAsDesigner, returnRequest, setDesigners, setReq
 import { type TierContext, TierPicker, useTierChoice } from "@/components/requests/TierPicker";
 import { ProposeDatesButton } from "@/components/requests/DatesProposal";
 import { RushDecisionButtons } from "@/components/requests/RushDecision";
+import { ActionBanner } from "@/components/request-page/ActionBanner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -88,32 +89,23 @@ export function WorkflowPanel({
   // reviewers can still return it. Assigning waits for the approval.
   if (rushWaiting) {
     return (
-      <div
-        role="region"
-        aria-label="Action needed"
-        className="flex basis-full flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-red-300 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40"
+      <ActionBanner
+        tone="red"
+        title={
+          isMarketingLead
+            ? "This RUSH request is waiting for your approval"
+            : "RUSH request waiting for a Marketing Lead's approval"
+        }
+        hint={
+          <>
+            Designers can be assigned or take it once it&apos;s approved. If it&apos;s declined, it continues as a
+            regular request and a Lead Designer proposes new dates.
+          </>
+        }
       >
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-red-600 text-white">
-            <HourglassIcon className="size-5" aria-hidden />
-          </span>
-          <div>
-            <p className="font-semibold">
-              {isMarketingLead
-                ? "This RUSH request is waiting for your approval"
-                : "RUSH request waiting for a Marketing Lead's approval"}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Designers can be assigned or take it once it&apos;s approved. If it&apos;s declined, it continues as a
-              regular request and a Lead Designer proposes new dates.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isMarketingLead && <RushDecisionButtons requestId={s.requestId} size="lg" />}
-          {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
-        </div>
-      </div>
+        {isMarketingLead && <RushDecisionButtons requestId={s.requestId} size="lg" />}
+        {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
+      </ActionBanner>
     );
   }
 
@@ -138,39 +130,24 @@ export function WorkflowPanel({
             hint: s.reassignReason ?? "Accept and assign a designer, or return it to the requester with a reason.",
           };
     return (
-      <div
-        role="region"
-        aria-label="Action needed"
-        className="flex basis-full flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-brand/40 bg-brand-soft p-4"
-      >
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-white">
-            <HourglassIcon className="size-5" aria-hidden />
-          </span>
-          <div>
-            <p className="font-semibold">{message.title}</p>
-            <p className="text-sm text-muted-foreground">{message.hint}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canRespond && <DesignerButtons requestId={s.requestId} alone={s.designers.length === 1} tier={tier} />}
-          {canReview && !hasDesigners && (
-            <AssignButton requestId={s.requestId} designers={designers} selfId={myDesignerId} tier={tier} />
-          )}
-          {canTake && <TakeButton requestId={s.requestId} primary={!canReview} tier={tier} />}
-          {/* Dates not feasible (owner, Dec 14): propose new ones instead. */}
-          {canReview && !hasDesigners && !s.datesProposed && (
-            <ProposeDatesButton
-              requestId={s.requestId}
-              label="Dates not feasible"
-              size="lg"
-              current={{ first: tier.firstDraftDue, final: tier.dateNeeded }}
-            />
-          )}
-          {/* Return only before a designer is assigned (owner, Oct 20). */}
-          {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
-        </div>
-      </div>
+      <ActionBanner title={message.title} hint={message.hint}>
+        {canRespond && <DesignerButtons requestId={s.requestId} alone={s.designers.length === 1} tier={tier} />}
+        {canReview && !hasDesigners && (
+          <AssignButton requestId={s.requestId} designers={designers} selfId={myDesignerId} tier={tier} />
+        )}
+        {canTake && <TakeButton requestId={s.requestId} primary={!canReview} tier={tier} />}
+        {/* Dates not feasible (owner, Dec 14): propose new ones instead. */}
+        {canReview && !hasDesigners && !s.datesProposed && (
+          <ProposeDatesButton
+            requestId={s.requestId}
+            label="Dates not feasible"
+            size="lg"
+            current={{ first: tier.firstDraftDue, final: tier.dateNeeded }}
+          />
+        )}
+        {/* Return only before a designer is assigned (owner, Oct 20). */}
+        {canReview && !hasDesigners && <ReturnButton requestId={s.requestId} />}
+      </ActionBanner>
     );
   }
 
