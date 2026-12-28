@@ -1,5 +1,6 @@
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { SpamNotice } from "@/components/SpamNotice";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
 import { RememberList } from "@/components/data-table/ListMemory";
 import { ViewSwitch } from "@/components/data-table/ViewSwitch";
@@ -41,6 +42,7 @@ export default async function MyRequestsPage({
           </Link>
         </Button>
       </div>
+      <SpamNotice />
       <RememberList label="My Design Requests" />
       <DataTableToolbar
         leading={<ViewSwitch list="requester" />}
@@ -50,7 +52,10 @@ export default async function MyRequestsPage({
           {
             key: "type",
             label: "Type",
-            options: markAvailable((types.data ?? []).map((t) => ({ value: t.id, label: t.name })), facets.type),
+            options: markAvailable(
+              (types.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              facets.type,
+            ),
           },
           {
             key: "assignee",
