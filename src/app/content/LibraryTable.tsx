@@ -3,6 +3,7 @@
 import { format, parseISO } from "date-fns";
 import { EyeOffIcon, PlusIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
+import { LinkRow } from "@/components/data-table/LinkRow";
 import { useMemo, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { FilterMenu } from "@/components/FilterMenu";
@@ -173,7 +174,8 @@ export function LibraryTable({
               </tr>
             )}
             {shown.slice(0, shownCount).map((i) => (
-              <tr key={i.id} className="border-b align-top last:border-0">
+              // Hover tint + click anywhere opens the item (owner, Dec 29).
+              <LinkRow key={i.id} href={`/content/items/${i.id}`}>
                 <td className="px-3 py-2">
                   <Link href={`/content/items/${i.id}`} className="font-medium hover:text-brand hover:underline">
                     {i.title}
@@ -208,7 +210,7 @@ export function LibraryTable({
                   <LinkCell url={i.final_link} label="final material link" />
                 </td>
                 <td className="px-3 py-2">{i.campaign ?? "—"}</td>
-              </tr>
+              </LinkRow>
             ))}
           </tbody>
         </table>
