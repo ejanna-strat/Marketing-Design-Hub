@@ -3,11 +3,12 @@ import { ArrowLeftIcon, EyeOffIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
-import { HIDDEN_NOTE } from "@/lib/content";
+import { type ContentFeedback, HIDDEN_NOTE } from "@/lib/content";
 import { loadAbm, loadItem, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
 import { LinkCell } from "../../LibraryTable";
 import { AbmSection } from "./AbmSection";
+import { FeedbackSection } from "./FeedbackSection";
 import { ItemActions } from "./ItemActions";
 
 // One library item (owner, Dec 28): its details, links with Copy buttons, and
@@ -20,7 +21,15 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
   const [item, lists] = await Promise.all([loadItem(supabase, id), loadLists(supabase)]);
   if (!item) notFound();
   const showAbm = user.isStaff || user.isSales;
-  const abm = showAbm ? await loadAbm(supabase, id) : [];
+  const [abm, { data: feedback }] = await Promise.all([
+    showAbm ? loadAbm(supabase, id) : Promise.resolve([]),
+    supabase
+      .from("content_feedback")
+      .select("id, user_id, content_rating, design_rating, process_rating, comments, created_at")
+      .eq("item_id", id)
+      .order("created_at", { ascending: false }),
+  ]);
+  const ratings = (feedback ?? []) as ContentFeedback[];
 
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid gap-1 py-2 sm:grid-cols-[11rem_1fr] sm:gap-3">
@@ -85,6 +94,13 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
           {row("Notes", item.notes ? <span className="whitespace-pre-line">{item.notes}</span> : null)}
         </dl>
       </section>
+      <FeedbackSection
+        itemId={item.id}
+        completed={item.stage === "completed"}
+        mine={ratings.find((f) => f.user_id === user.id) ?? null}
+        all={user.isStaff ? ratings : []}
+        isStaff={user.isStaff}
+      />
 
       {showAbm && (
         <AbmSection itemId={item.id} records={abm} accounts={lists.accounts} me={user.id} isStaff={user.isStaff} />

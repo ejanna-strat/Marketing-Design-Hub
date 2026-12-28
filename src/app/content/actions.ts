@@ -6,6 +6,8 @@ import { z } from "zod";
 import { getCurrentUser, requireStaff, requireUser } from "@/lib/auth";
 import { ABM_CHANNELS, isHttp, isOtherAnswer } from "@/lib/content";
 import { mapContentCsv } from "@/lib/content-import";
+import { optionsFor } from "@/lib/planner";
+import { loadFields } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -297,10 +299,15 @@ export async function importLibrary(
 const requestInput = z.object({
   requester_name: text(120),
   team_id: z.string(),
-  campaigns: z.array(text(160)).max(20),
+  title: text(200),
+  campaign: text(160),
+  sub_campaign: text(160),
+  campaign_notes: text(1000),
   request_type: text(160),
   objectives: text(5000),
   audience: text(2000),
+  industry: text(160),
+  services: z.array(text(160)).max(20),
   channels: z.array(text(160)).max(20),
   draft_format: text(160),
   word_count: text(500),
@@ -327,14 +334,29 @@ export async function submitContentRequest(
   const parsed = requestInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
   const d = parsed.data;
+  const supabase = await createClient();
+  const fields = await loadFields(supabase);
+  const subField = fields.find((f) => f.key === "sub_campaign");
+  const subOptions = subField ? optionsFor(subField, d.campaign) : [];
   const blank = (v: string) => !v.trim() || (isOtherAnswer(v) && !v.slice(7).trim());
   const need: [string, boolean, string][] = [
     ["requester_name", !d.requester_name.trim(), "Please enter your name."],
     ["team_id", !z.uuid().safeParse(d.team_id).success, "Please choose your business unit."],
-    ["campaigns", !d.campaigns.length || d.campaigns.some(blank), "Please choose the campaign alignment."],
+    ["title", !d.title.trim(), "Please give your request a title."],
+    ["campaign", blank(d.campaign), "Please choose the campaign."],
+    // Sub-campaign only with a campaign, and required when it has choices.
+    [
+      "sub_campaign",
+      (!!d.sub_campaign && blank(d.campaign)) ||
+        (!!d.sub_campaign && !isOtherAnswer(d.sub_campaign) && !subOptions.includes(d.sub_campaign)) ||
+        (subOptions.length > 0 && blank(d.sub_campaign)),
+      "Please choose the sub-campaign for this campaign.",
+    ],
     ["request_type", blank(d.request_type), "Please choose what your request is."],
-    ["objectives", blank(d.objectives), "Please describe your objectives."],
-    ["audience", blank(d.audience), "Please describe the audience."],
+    ["objectives", blank(d.objectives), "Please describe the purpose and objective."],
+    ["audience", blank(d.audience), "Please describe the target audience."],
+    ["industry", blank(d.industry), "Please choose the industry."],
+    ["services", !d.services.length || d.services.some(blank), "Please choose the service."],
     ["channels", !d.channels.length || d.channels.some(blank), "Please choose where the content will be released."],
     ["draft_format", blank(d.draft_format), "Please choose the format of the draft."],
     ["word_count", blank(d.word_count), "Please fill in the word or character count (N/A if none)."],
@@ -357,17 +379,21 @@ export async function submitContentRequest(
   const gap = need.find(([, missing]) => missing);
   if (gap) return { ok: false, error: gap[2], field: gap[0] };
 
-  const supabase = await createClient();
   const { data, error } = await supabase
     .from("content_requests")
     .insert({
       requester_name: d.requester_name.trim(),
       requester_email: user.email,
       team_id: d.team_id,
-      campaigns: d.campaigns.map((c) => c.trim()),
+      title: d.title.trim(),
+      campaign: d.campaign.trim(),
+      sub_campaign: d.sub_campaign.trim() || null,
+      campaign_notes: d.campaign_notes.trim() || null,
       request_type: d.request_type.trim(),
       objectives: d.objectives.trim(),
       audience: d.audience.trim(),
+      industry: d.industry.trim(),
+      services: d.services.map((c) => c.trim()),
       channels: d.channels.map((c) => c.trim()),
       draft_format: d.draft_format.trim(),
       word_count: d.word_count.trim(),
@@ -390,4 +416,95 @@ export async function submitContentRequest(
   }
   refresh();
   redirect(`/content/requests/${data.request_code}?filed=1`);
+}
+
+// Hub settings → Request form: the choice lists (owner, Dec 28) ---------------
+
+export async function saveFormOption(input: {
+  id?: string;
+  list_key: string;
+  value: string;
+  active?: boolean;
+}): Promise<Result> {
+  await requireStaff();
+  const value = input.value.trim();
+  if (!value || value.length > 160) return { ok: false, error: "Please enter the choice (up to 160 characters)." };
+  if (!["request_type", "channel", "draft_format"].includes(input.list_key)) return { ok: false, error: "Not found." };
+  if (input.id && !z.uuid().safeParse(input.id).success) return { ok: false, error: "Not found." };
+  const supabase = await createClient();
+  const { error } = input.id
+    ? await supabase
+        .from("content_form_options")
+        .update({ value, ...(input.active === undefined ? {} : { active: input.active }) })
+        .eq("id", input.id)
+    : await supabase
+        .from("content_form_options")
+        .insert({ list_key: input.list_key, value, sort_order: Date.now() % 1e9 });
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: `"${value}" is already in this list.` };
+    return { ok: false, error: "We couldn't save the choice. Please try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+// Saved requests keep their answers, so a removed choice is only hidden.
+export async function hideFormOption(id: string, active: boolean): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_form_options").update({ active }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the change. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// Hub settings → Revision rounds: per asset type, null = No limit (owner, Dec 28).
+export async function setRevisionLimit(id: string, limit: number | null): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  if (limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= 20))
+    return { ok: false, error: "Revision rounds must be between 1 and 20, or No limit." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_asset_types").update({ revision_limit: limit }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the change. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// Feedback on library content (owner, Dec 28): Content, Design/Layout (or Not
+// applicable) and Process (only for content the person requested), 1–5 stars
+// like Creative Hub's, plus optional comments. One per person per item.
+export async function saveContentFeedback(input: {
+  item_id: string;
+  content: number;
+  design: number | null;
+  comments: string;
+}): Promise<Result> {
+  const user = await requireUser();
+  const star = (n: number | null) => n === null || (Number.isInteger(n) && n >= 1 && n <= 5);
+  if (!z.uuid().safeParse(input.item_id).success) return { ok: false, error: "Not found." };
+  if (!star(input.content) || !input.content) return { ok: false, error: "Please rate the content." };
+  if (!star(input.design)) return { ok: false, error: "Please rate the design and layout, or tick Not applicable." };
+  if (input.comments.length > 2000) return { ok: false, error: "Please keep the comments under 2,000 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_feedback").upsert(
+    {
+      item_id: input.item_id,
+      user_id: user.id,
+      content_rating: input.content,
+      design_rating: input.design,
+      // Process: only once requests are linked to library items.
+      process_rating: null,
+      comments: input.comments.trim() || null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "item_id,user_id" },
+  );
+  if (error) {
+    console.error("saveContentFeedback failed", error);
+    return { ok: false, error: "We couldn't save your feedback. Please try again." };
+  }
+  refresh();
+  return { ok: true };
 }
