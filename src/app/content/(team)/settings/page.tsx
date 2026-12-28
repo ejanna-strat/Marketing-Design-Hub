@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { FaqsManager } from "@/app/admin/settings/faqs/FaqsManager";
 import { requireStaff } from "@/lib/auth";
-import { loadFormOptions, loadSettings } from "@/lib/content-data";
+import { loadAbmQuestions, loadFormOptions, loadSettings } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { AbmSettings } from "./AbmSettings";
 import { ContentSettingsEditor } from "./ContentSettingsEditor";
 import { FormOptionsEditor, RevisionRoundsEditor } from "./RequestSettings";
 
@@ -11,6 +12,7 @@ const TABS = [
   { key: "general", label: "General" },
   { key: "form", label: "Request form" },
   { key: "rounds", label: "Revision rounds" },
+  { key: "abm", label: "Account-Based Marketing" },
   { key: "faqs", label: "FAQs" },
 ] as const;
 
@@ -57,6 +59,8 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
         <FormOptionsEditor options={options} />
       ) : current === "rounds" ? (
         <RevisionRoundsEditor types={types ?? []} />
+      ) : current === "abm" ? (
+        <AbmSettings shown={settings.show_abm_section} questions={await loadAbmQuestions(supabase, true)} />
       ) : current === "faqs" ? (
         <section className="space-y-3">
           <p className="text-sm text-muted-foreground">

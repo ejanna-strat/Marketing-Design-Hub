@@ -34,7 +34,8 @@ import {
   PICKABLE_CONTENT_STATUSES,
   TEMPLATE_STATUS_LABELS,
 } from "@/lib/content";
-import { statusLabel } from "@/lib/statuses";
+import type { DesignInfo } from "@/app/content/request-view";
+import { StatusBadge } from "@/components/StatusBadge";
 
 type Result = { ok: true } | { ok: false; error: string };
 const day = (v: string | null) => (v ? format(parseISO(v), "MMM d, yyyy") : "—");
@@ -348,13 +349,8 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
 
 // Design: file a Creative Hub design request or use a template (owner, Dec 29,
 // like the planner). Completing the content waits for the design.
-export function DesignCard({
-  req,
-  design,
-}: {
-  req: ContentRequest;
-  design: { request_code: string; status: string; title: string } | null;
-}) {
+
+export function DesignCard({ req, design }: { req: ContentRequest; design: DesignInfo | null }) {
   const { pending, run } = useRun();
   const [templating, setTemplating] = useState(!!req.design_template_link || !!req.template_status);
   const [link, setLink] = useState(req.design_template_link ?? "");
@@ -365,16 +361,38 @@ export function DesignCard({
       <h2 className="border-b px-4 py-3 text-base font-semibold">Design</h2>
       <div className="space-y-3 p-4 text-sm">
         {design ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <PaletteIcon className="size-4 text-brand" />
-            <Link
-              href={`/admin/requests/${design.request_code}`}
-              className="font-mono font-medium text-brand hover:underline"
-            >
-              {design.request_code}
-            </Link>
-            <span className="text-muted-foreground">{design.title}</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{statusLabel(design.status)}</span>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <PaletteIcon className="size-4 text-brand" />
+              <Link
+                href={`/admin/requests/${design.request_code}`}
+                className="font-mono font-medium text-brand hover:underline"
+              >
+                {design.request_code}
+              </Link>
+              <StatusBadge status={design.status} />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{design.title}</span>
+            </div>
+            <dl className="grid gap-x-3 gap-y-1 sm:grid-cols-[8rem_1fr]">
+              <dt className="text-muted-foreground">Designer</dt>
+              <dd>{design.designers.length ? design.designers.join(", ") : "Not assigned yet"}</dd>
+              <dt className="text-muted-foreground">Link to output</dt>
+              <dd className="space-y-0.5">
+                {design.links.length
+                  ? design.links.map((l) => (
+                      <a
+                        key={l.url}
+                        href={l.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate text-brand hover:underline"
+                      >
+                        {l.label}
+                      </a>
+                    ))
+                  : "—"}
+              </dd>
+            </dl>
             {!closed && (
               <Button
                 variant="ghost"

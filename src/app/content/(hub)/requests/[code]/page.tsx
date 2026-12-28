@@ -27,7 +27,7 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
   if (user.isStaff && r.requester_id !== user.id) redirect(`/content/pipeline/${code}`);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="space-y-5">
       <Link
         href="/content/my-requests"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -44,41 +44,47 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
         </h1>
         {r.title && <p className="text-lg text-muted-foreground">{r.title}</p>}
       </div>
-      <RequesterActions req={r} />
-      {!["new_request", "cancelled", "returned"].includes(r.status) && (
-        <Section title="Progress">
-          <Row label="Due date">{day(r.due_date)}</Row>
-          <Row label="Date started">{day(r.date_started)}</Row>
-          <Row label="Date completed">{day(r.date_completed)}</Row>
-          {r.status === "completed" && (
-            <Row label="Final output">
-              <LinkCell url={r.final_link} label="final output link" full />
-            </Row>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+        <div className="min-w-0 space-y-5">
+          <RequesterActions req={r} />
+          {!["new_request", "cancelled", "returned"].includes(r.status) && (
+            <Section title="Progress">
+              <Row label="Due date">{day(r.due_date)}</Row>
+              <Row label="Date started">{day(r.date_started)}</Row>
+              <Row label="Date completed">{day(r.date_completed)}</Row>
+              {r.status === "completed" && (
+                <Row label="Final output">
+                  <LinkCell url={r.final_link} label="final output link" full />
+                </Row>
+              )}
+              {r.published && r.website_link && (
+                <Row label="Website">
+                  <LinkCell url={r.website_link} label="website link" full />
+                </Row>
+              )}
+              {r.published && r.youtube_link && (
+                <Row label="YouTube">
+                  <LinkCell url={r.youtube_link} label="YouTube link" full />
+                </Row>
+              )}
+            </Section>
           )}
-          {r.published && r.website_link && (
-            <Row label="Website">
-              <LinkCell url={r.website_link} label="website link" full />
-            </Row>
+          <RequestSections view={view} />
+          {r.status === "completed" && r.library_item_id && (
+            <FeedbackSection
+              itemId={r.library_item_id}
+              completed
+              mine={view.feedback.find((f) => f.user_id === user.id) ?? null}
+              all={[]}
+              isStaff={false}
+              askProcess={r.requester_id === user.id}
+            />
           )}
-          {r.published && r.youtube_link && (
-            <Row label="YouTube">
-              <LinkCell url={r.youtube_link} label="YouTube link" full />
-            </Row>
-          )}
-        </Section>
-      )}
-      <RequestSections view={view} />
-      {r.status === "completed" && r.library_item_id && (
-        <FeedbackSection
-          itemId={r.library_item_id}
-          completed
-          mine={view.feedback.find((f) => f.user_id === user.id) ?? null}
-          all={[]}
-          isStaff={false}
-          askProcess={r.requester_id === user.id}
-        />
-      )}
-      <ActivityLog log={view.log} />
+        </div>
+        <aside className="xl:sticky xl:top-[calc(5rem+var(--strip-h))]">
+          <ActivityLog log={view.log} />
+        </aside>
+      </div>
     </div>
   );
 }

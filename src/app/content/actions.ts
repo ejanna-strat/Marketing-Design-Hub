@@ -13,6 +13,7 @@ import {
   PICKABLE_CONTENT_STATUSES,
   REQUEST_COLUMNS,
 } from "@/lib/content";
+import { loadAbmQuestions, loadSettings } from "@/lib/content-data";
 import { mapContentCsv } from "@/lib/content-import";
 import { optionsFor } from "@/lib/planner";
 import { loadFields } from "@/lib/planner-data";
@@ -364,6 +365,12 @@ const requestInput = z.object({
   bu_head_name: text(120),
   bu_head_email: text(254),
   reviewers: z.array(z.object({ name: text(120), email: text(254) })).max(10),
+  // Deal (like Creative Hub) and Account-Based Marketing (owner, Dec 29).
+  is_deal: z.enum(["", "yes", "no"]),
+  deal_name: text(200),
+  deal_size: text(20),
+  is_abm: z.enum(["", "yes", "no"]),
+  abm_answers: z.record(z.string(), z.union([text(5000), z.array(text(300)).max(30)])),
 });
 export type ContentRequestInput = z.infer<typeof requestInput>;
 type FormResult = { ok: false; error: string; field?: string };
@@ -376,6 +383,8 @@ async function checkRequest(
   input: ContentRequestInput,
   user: { isStaff: boolean },
   supabase: Awaited<ReturnType<typeof createClient>>,
+  // The ABM question is asked when the section is on, or the request already has ABM details.
+  askAbm: boolean,
 ): Promise<{ row: Record<string, unknown> } | FormResult> {
   const parsed = requestInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
@@ -424,6 +433,30 @@ async function checkRequest(
     .filter((r) => r.name || r.email);
   if (reviewers.some((r) => !r.name || !EMAIL.test(r.email)))
     need.push(["reviewers", true, "Each extra reviewer needs a name and a valid email."]);
+  need.push(["is_deal", !d.is_deal, "Please say whether this is associated with a deal."]);
+  if (d.is_deal === "yes") {
+    need.push(["deal_name", !d.deal_name.trim(), "Please enter the deal name."]);
+    need.push([
+      "deal_size",
+      !/^\d{1,15}$/.test(d.deal_size.replace(/,/g, "")),
+      "Please enter the deal size in whole pesos.",
+    ]);
+  }
+  const questions = askAbm ? await loadAbmQuestions(supabase) : [];
+  const answers: Record<string, string | string[]> = {};
+  if (askAbm) {
+    need.push(["is_abm", !d.is_abm, "Please say whether this is for Account-Based Marketing."]);
+    if (d.is_abm === "yes")
+      for (const q of questions) {
+        const raw = d.abm_answers[q.id];
+        const v = Array.isArray(raw) ? raw.map((x) => x.trim()).filter(Boolean) : (raw ?? "").trim();
+        const empty = Array.isArray(v) ? !v.length || v.some((x) => blank(x)) : blank(v);
+        if (q.required && empty) need.push([`abm:${q.id}`, true, `Please answer "${q.label}".`]);
+        if (q.field_type === "url" && typeof v === "string" && v && !isHttp(v))
+          need.push([`abm:${q.id}`, true, `"${q.label}" must be a link starting with http:// or https://.`]);
+        if (!empty) answers[q.id] = v;
+      }
+  }
   const gap = need.find(([, missing]) => missing);
   if (gap) return { ok: false, error: gap[2], field: gap[0] };
   return {
@@ -452,6 +485,10 @@ async function checkRequest(
       bu_head_name: d.needs_bu_approval ? d.bu_head_name.trim() : null,
       bu_head_email: d.needs_bu_approval ? d.bu_head_email.trim().toLowerCase() : null,
       reviewers,
+      is_deal: d.is_deal === "yes",
+      deal_name: d.is_deal === "yes" ? d.deal_name.trim() : null,
+      deal_size: d.is_deal === "yes" ? Number(d.deal_size.replace(/,/g, "")) : null,
+      ...(askAbm ? { is_abm: d.is_abm === "yes", abm_answers: d.is_abm === "yes" ? answers : {} } : {}),
     },
   };
 }
@@ -459,7 +496,8 @@ async function checkRequest(
 export async function submitContentRequest(input: ContentRequestInput): Promise<FormResult | never> {
   const user = await requireUser();
   const supabase = await createClient();
-  const checked = await checkRequest(input, user, supabase);
+  const settings = await loadSettings(supabase);
+  const checked = await checkRequest(input, user, supabase, settings.show_abm_section);
   if (!("row" in checked)) return checked;
   const { data, error } = await supabase
     .from("content_requests")
@@ -476,12 +514,17 @@ export async function submitContentRequest(input: ContentRequestInput): Promise<
 
 // Requesters edit their request while it's a New request; Marketing edits
 // any open request (owner, Dec 29).
-export async function updateContentRequest(code: string, input: ContentRequestInput): Promise<FormResult | never> {
+// `from`: the page the edit started on, so it goes back there (owner, Dec 29).
+export async function updateContentRequest(
+  code: string,
+  input: ContentRequestInput,
+  from: "pipeline" | "mine" = "mine",
+): Promise<FormResult | never> {
   const user = await requireUser();
   const supabase = await createClient();
   const { data: req } = await supabase
     .from("content_requests")
-    .select("id, requester_id, status")
+    .select("id, requester_id, status, is_abm")
     .eq("request_code", code)
     .maybeSingle();
   if (!req) return { ok: false, error: "Request not found." };
@@ -490,7 +533,8 @@ export async function updateContentRequest(code: string, input: ContentRequestIn
     return { ok: false, error: "This request can no longer be edited." };
   if (["completed", "cancelled", "returned"].includes(req.status))
     return { ok: false, error: "Closed requests can't be edited." };
-  const checked = await checkRequest(input, user, supabase);
+  const settings = await loadSettings(supabase);
+  const checked = await checkRequest(input, user, supabase, settings.show_abm_section || req.is_abm === true);
   if (!("row" in checked)) return checked;
   const { error } = await supabase
     .from("content_requests")
@@ -504,7 +548,7 @@ export async function updateContentRequest(code: string, input: ContentRequestIn
     };
   }
   refresh();
-  redirect(user.isStaff && !mine ? `/content/pipeline/${code}` : `/content/requests/${code}`);
+  redirect(user.isStaff && (from === "pipeline" || !mine) ? `/content/pipeline/${code}` : `/content/requests/${code}`);
 }
 
 // Workflow (owner, Dec 29) ---------------------------------------------------------
@@ -893,6 +937,85 @@ export async function saveContentFeedback(input: {
     console.error("saveContentFeedback failed", error);
     return { ok: false, error: "We couldn't save your feedback. Please try again." };
   }
+  refresh();
+  return { ok: true };
+}
+
+// Hub settings → Account-Based Marketing (owner, Dec 29) ---------------------
+
+export async function setAbmSectionShown(shown: boolean): Promise<Result> {
+  const user = await requireStaff();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("content_settings")
+    .update({ show_abm_section: shown, updated_at: new Date().toISOString(), updated_by: user.id })
+    .eq("id", 1);
+  if (error) return { ok: false, error: "We couldn't save the setting. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+const questionInput = z.object({
+  id: z.uuid().optional(),
+  label: text(300),
+  help_text: text(1000),
+  field_type: z.enum(["short_text", "long_text", "single_select", "multi_select", "date", "url"]),
+  options: z.array(text(300)).max(50),
+  allow_other: z.boolean(),
+  required: z.boolean(),
+});
+export type QuestionInput = z.infer<typeof questionInput>;
+
+export async function saveAbmQuestion(input: QuestionInput): Promise<Result> {
+  await requireStaff();
+  const parsed = questionInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Please check the form." };
+  const d = parsed.data;
+  if (!d.label.trim()) return { ok: false, error: "Please enter the question." };
+  const choice = d.field_type === "single_select" || d.field_type === "multi_select";
+  const options = choice ? [...new Set(d.options.map((o) => o.trim()).filter(Boolean))] : [];
+  if (choice && !options.length) return { ok: false, error: "Please add at least one choice." };
+  const row = {
+    label: d.label.trim(),
+    help_text: d.help_text.trim() || null,
+    field_type: d.field_type,
+    options,
+    allow_other: choice && d.allow_other,
+    required: d.required,
+  };
+  const supabase = await createClient();
+  const { error } = d.id
+    ? await supabase.from("content_form_questions").update(row).eq("id", d.id)
+    : await supabase.from("content_form_questions").insert({ ...row, section: "abm", sort_order: Date.now() % 1e9 });
+  if (error) return { ok: false, error: "We couldn't save the question. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// Hidden, not deleted, so requests keep their answers readable.
+export async function setAbmQuestionActive(id: string, active: boolean): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_form_questions").update({ active }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the change. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+export async function reorderAbmQuestions(ids: string[]): Promise<Result> {
+  await requireStaff();
+  if (!z.array(z.uuid()).max(100).safeParse(ids).success) return { ok: false, error: "We couldn't save the order." };
+  const supabase = await createClient();
+  const results = await Promise.all(
+    ids.map((id, i) =>
+      supabase
+        .from("content_form_questions")
+        .update({ sort_order: (i + 1) * 10 })
+        .eq("id", id),
+    ),
+  );
+  if (results.some((r) => r.error)) return { ok: false, error: "We couldn't save the order. Please try again." };
   refresh();
   return { ok: true };
 }

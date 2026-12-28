@@ -7,8 +7,14 @@ import { ContentRequestForm } from "../../new/ContentRequestForm";
 
 // Edit a content request (owner, Dec 29): the requester while it's a New
 // request (like Creative Hub), Marketing while it's open.
-export default async function EditContentRequestPage({ params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
+export default async function EditContentRequestPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ code: string }>;
+  searchParams: Promise<{ from?: string }>;
+}) {
+  const [{ code }, sp] = await Promise.all([params, searchParams]);
   if (!/^MCR-\d{2}-\d{4}$/.test(code)) notFound();
   const user = await requireUser();
   const supabase = await createClient();
@@ -16,16 +22,20 @@ export default async function EditContentRequestPage({ params }: { params: Promi
   if (!view) notFound();
   const r = view.req;
   const mine = r.requester_id === user.id;
-  const back = user.isStaff && !mine ? `/content/pipeline/${code}` : `/content/requests/${code}`;
+  // Started from the Content Pipeline: go back there (owner, Dec 29).
+  const from = user.isStaff && (sp.from === "pipeline" || !mine) ? "pipeline" : "mine";
+  const back = from === "pipeline" ? `/content/pipeline/${code}` : `/content/requests/${code}`;
   const open = !["completed", "cancelled", "returned"].includes(r.status);
   if (!open || !(user.isStaff || (mine && r.status === "new_request"))) redirect(back);
   const props = await loadFormProps(user, supabase);
   return (
     <ContentRequestForm
       {...props}
+      abm={{ show: props.abm.show || r.is_abm === true, questions: props.abm.questions }}
       edit={{
         code,
         back,
+        from,
         values: {
           requester_name: r.requester_name,
           team_id: r.team_id ?? "",
@@ -51,6 +61,11 @@ export default async function EditContentRequestPage({ params }: { params: Promi
           bu_head_name: r.bu_head_name ?? "",
           bu_head_email: r.bu_head_email ?? "",
           reviewers: r.reviewers,
+          is_deal: r.is_deal === null ? "" : r.is_deal ? "yes" : "no",
+          deal_name: r.deal_name ?? "",
+          deal_size: r.deal_size === null ? "" : String(r.deal_size),
+          is_abm: r.is_abm === null ? "" : r.is_abm ? "yes" : "no",
+          abm_answers: r.abm_answers ?? {},
         },
       }}
     />

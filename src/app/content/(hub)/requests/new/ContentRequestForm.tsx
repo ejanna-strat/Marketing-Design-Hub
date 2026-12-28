@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { isOtherAnswer, NA, OTHER } from "@/lib/content";
+import { type ContentQuestion, isOtherAnswer, NA, OTHER } from "@/lib/content";
 import { cn } from "@/lib/utils";
 import { type ContentRequestInput, submitContentRequest, updateContentRequest } from "@/app/content/actions";
 
@@ -36,6 +36,7 @@ export function ContentRequestForm({
   planner,
   assetTypes,
   edit,
+  abm,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
@@ -45,7 +46,10 @@ export function ContentRequestForm({
   // Asset types this person may pick, with their revision rounds (null = no limit).
   assetTypes: { name: string; rounds: number | null }[];
   // Editing a saved request (owner, Dec 29): its code, values and where to go back.
-  edit?: { code: string; values: ContentRequestInput; back: string };
+  edit?: { code: string; values: ContentRequestInput; back: string; from: "pipeline" | "mine" };
+  // The Account-Based Marketing section (owner, Dec 29): shown when Hub
+  // settings has it on (or the request already has ABM details).
+  abm: { show: boolean; questions: ContentQuestion[] };
 }) {
   const empty: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
@@ -72,6 +76,11 @@ export function ContentRequestForm({
     bu_head_name: "",
     bu_head_email: "",
     reviewers: [],
+    is_deal: "",
+    deal_name: "",
+    deal_size: "",
+    is_abm: "",
+    abm_answers: {},
   };
   const [initial] = useState(() => JSON.stringify(empty));
   const [v, setV] = useState(empty);
@@ -95,7 +104,7 @@ export function ContentRequestForm({
     e.preventDefault();
     startTransition(async () => {
       setSubmitted(true);
-      const result = edit ? await updateContentRequest(edit.code, v) : await submitContentRequest(v);
+      const result = edit ? await updateContentRequest(edit.code, v, edit.from) : await submitContentRequest(v);
       // Success redirects to the request page.
       if (result && !result.ok) {
         setSubmitted(false);
@@ -143,10 +152,6 @@ export function ContentRequestForm({
           Tell the content writer what you need. The person who submits the request is the main point of contact for it.
           Fields marked <span className="text-destructive">*</span> are required; type N/A where something doesn&apos;t
           apply.
-        </p>
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          Draft for review: the fields follow the current Google Form so they can be checked. Social media captions
-          aren&apos;t requested here; they go through the Marketing Planner.
         </p>
         <SpamNotice />
       </div>
@@ -241,6 +246,40 @@ export function ContentRequestForm({
               onChange={(e) => set("campaign_notes", e.target.value)}
             />
           </div>
+          <div data-field="is_deal" className={box("is_deal")}>
+            <Label>
+              Is this request associated with a deal? <span className="text-destructive">*</span>
+            </Label>
+            <YesNo value={v.is_deal} onChange={(x) => set("is_deal", x)} name="is_deal" />
+          </div>
+          {v.is_deal === "yes" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div data-field="deal_name" className={box("deal_name")}>
+                <Label htmlFor="deal_name">
+                  Deal Name <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="deal_name"
+                  maxLength={200}
+                  value={v.deal_name}
+                  onChange={(e) => set("deal_name", e.target.value)}
+                />
+              </div>
+              <div data-field="deal_size" className={box("deal_size")}>
+                <Label htmlFor="deal_size">
+                  Deal Size (whole pesos) <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="deal_size"
+                  inputMode="numeric"
+                  maxLength={20}
+                  value={v.deal_size}
+                  onChange={(e) => set("deal_size", e.target.value.replace(/[^\d,]/g, ""))}
+                  placeholder="e.g. 1,500,000"
+                />
+              </div>
+            </div>
+          )}
           <div data-field="asset_type" className={cn(box("asset_type"), "max-w-md")}>
             <Label htmlFor="asset_type">
               Asset type <span className="text-destructive">*</span>
@@ -338,6 +377,64 @@ export function ContentRequestForm({
       </Card>
 
       <Card className="overflow-visible">
+        {abm.show && (
+          <Card className="overflow-visible">
+            <CardHeader>
+              <CardTitle>Account-Based Marketing</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div data-field="is_abm" className={box("is_abm")}>
+                <Label>
+                  Is this content requested for Account-Based Marketing (ABM)?{" "}
+                  <span className="text-destructive">*</span>
+                </Label>
+                <YesNo value={v.is_abm} onChange={(x) => set("is_abm", x)} name="is_abm" />
+              </div>
+              {v.is_abm === "yes" &&
+                abm.questions.map((q) => {
+                  const value = v.abm_answers[q.id];
+                  const setAnswer = (x: string | string[]) => set("abm_answers", { ...v.abm_answers, [q.id]: x });
+                  const k = `abm:${q.id}`;
+                  return (
+                    <div key={q.id} data-field={k} className={box(k)}>
+                      <Label htmlFor={k}>
+                        {q.label} {q.required && <span className="text-destructive">*</span>}
+                      </Label>
+                      {q.help_text && <p className="text-xs text-muted-foreground">{q.help_text}</p>}
+                      {q.field_type === "long_text" ? (
+                        <Textarea
+                          id={k}
+                          rows={3}
+                          maxLength={5000}
+                          value={(value as string) ?? ""}
+                          onChange={(e) => setAnswer(e.target.value)}
+                        />
+                      ) : q.field_type === "multi_select" || q.field_type === "single_select" ? (
+                        <Choices
+                          options={q.options}
+                          value={Array.isArray(value) ? value : value ? [value] : []}
+                          onChange={(x) => setAnswer(q.field_type === "multi_select" ? x : (x[0] ?? ""))}
+                          multiple={q.field_type === "multi_select"}
+                          allowOther={q.allow_other}
+                        />
+                      ) : (
+                        <Input
+                          id={k}
+                          type={q.field_type === "date" ? "date" : "text"}
+                          maxLength={q.field_type === "url" ? 1000 : 300}
+                          placeholder={q.field_type === "url" ? "https://…" : undefined}
+                          className={q.field_type === "date" ? "max-w-56" : undefined}
+                          value={(value as string) ?? ""}
+                          onChange={(e) => setAnswer(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+            </CardContent>
+          </Card>
+        )}
+
         <CardHeader>
           <CardTitle>Approval</CardTitle>
         </CardHeader>
@@ -586,6 +683,26 @@ function PickOne({
           onChange={(e) => onChange(OTHER + e.target.value)}
         />
       )}
+    </div>
+  );
+}
+
+// Yes / No buttons (deal and ABM questions).
+function YesNo({ value, onChange, name }: { value: string; onChange: (v: "yes" | "no") => void; name: string }) {
+  return (
+    <div className="flex gap-4" role="radiogroup" aria-label={name}>
+      {(["yes", "no"] as const).map((o) => (
+        <label key={o} className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name={name}
+            className="size-4 accent-[var(--brand)]"
+            checked={value === o}
+            onChange={() => onChange(o)}
+          />
+          {o === "yes" ? "Yes" : "No"}
+        </label>
+      ))}
     </div>
   );
 }
