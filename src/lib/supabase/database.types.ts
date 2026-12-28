@@ -139,6 +139,7 @@ export type Database = {
           active: boolean;
           created_at: string;
           revision_limit: number | null;
+          requester_visible: boolean;
         };
         Insert: {
           id?: string;
@@ -147,6 +148,7 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           revision_limit?: number | null;
+          requester_visible?: boolean;
         };
         Update: {
           id?: string;
@@ -155,6 +157,7 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           revision_limit?: number | null;
+          requester_visible?: boolean;
         };
         Relationships: [];
       };
@@ -300,6 +303,7 @@ export type Database = {
           campaign_notes: string | null;
           industry: string | null;
           services: string[];
+          asset_type: string | null;
         };
         Insert: {
           id?: string;
@@ -334,6 +338,7 @@ export type Database = {
           campaign_notes?: string | null;
           industry?: string | null;
           services?: string[];
+          asset_type?: string | null;
         };
         Update: {
           id?: string;
@@ -368,6 +373,7 @@ export type Database = {
           campaign_notes?: string | null;
           industry?: string | null;
           services?: string[];
+          asset_type?: string | null;
         };
         Relationships: [];
       };

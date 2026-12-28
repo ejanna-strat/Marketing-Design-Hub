@@ -207,6 +207,8 @@ export type ImportRow = {
   award_name: string | null;
   event_name: string | null;
   notes: string | null;
+  writer?: string | null;
+  approvers?: string | null;
   publicly_available: boolean;
   hidden: boolean;
   import_key: string;
@@ -227,8 +229,169 @@ function usDate(v: string): string | null {
   return Number.isNaN(Date.parse(iso)) ? null : iso;
 }
 
+// The Content Hub's own CSV template for batch uploads (owner, Dec 28): one
+// column per library field. Service takes several values separated by ";".
+// Publicly Available and Hidden take Yes / No. Dates: YYYY-MM-DD or MM/DD/YYYY.
+export const TEMPLATE_COLUMNS = [
+  "Title",
+  "Service",
+  "Asset Type",
+  "Industry",
+  "Date Published",
+  "Year Published",
+  "Page Link",
+  "Final Material",
+  "Editable File",
+  "Campaign",
+  "Client",
+  "Partner",
+  "Format",
+  "Event Name",
+  "Award Name",
+  "Writer",
+  "Approvers",
+  "Notes",
+  "Publicly Available",
+  "Hidden",
+] as const;
+
+export const TEMPLATE_GUIDE: Record<(typeof TEMPLATE_COLUMNS)[number], string> = {
+  Title: "Required.",
+  Service: "One or more of the Service list, separated by ; (e.g. Cloud; Data).",
+  "Asset Type": "One of the asset types in Hub settings.",
+  Industry: "One of the Industry list.",
+  "Date Published": "YYYY-MM-DD or MM/DD/YYYY. Leave empty if you only know the year.",
+  "Year Published": "Only when there's no exact date.",
+  "Page Link": "The public page (http… link).",
+  "Final Material": "The final file (http… link).",
+  "Editable File": "The editable file (http… link).",
+  Campaign: "Optional.",
+  Client: "Optional.",
+  Partner: "Optional.",
+  Format: "Optional (e.g. video style).",
+  "Event Name": "Optional.",
+  "Award Name": "Optional.",
+  Writer: "Optional.",
+  Approvers: "Optional.",
+  Notes: "Optional.",
+  "Publicly Available": "Yes or No.",
+  Hidden: "Yes or No. Hidden items stay out of general search.",
+};
+
+const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+// Library rows as the template CSV (also used to produce a cleaned file).
+export function toTemplateCsv(rows: ImportRow[]): string {
+  const lines = [TEMPLATE_COLUMNS.join(",")];
+  for (const r of rows)
+    lines.push(
+      [
+        r.title,
+        r.services.join("; "),
+        r.asset_type ?? "",
+        r.industry ?? "",
+        r.published_on ?? "",
+        r.published_on ? "" : (r.published_year?.toString() ?? ""),
+        r.page_link ?? "",
+        r.final_link ?? "",
+        r.editable_link ?? "",
+        r.campaign ?? "",
+        r.client ?? "",
+        r.partner ?? "",
+        r.format ?? "",
+        r.event_name ?? "",
+        r.award_name ?? "",
+        r.writer ?? "",
+        r.approvers ?? "",
+        r.notes ?? "",
+        r.publicly_available ? "Yes" : "No",
+        r.hidden ? "Yes" : "No",
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  return lines.join("\n") + "\n";
+}
+
+function mapTemplate(all: string[][], headerAt: number): ImportResult {
+  const header = all[headerAt]!.map((h) => clean(h).toLowerCase());
+  const at = (name: string) => header.indexOf(name.toLowerCase());
+  const get = (r: string[], name: string) => {
+    const i = at(name);
+    return i >= 0 ? clean(r[i]) : "";
+  };
+  const rows: ImportRow[] = [];
+  const skipped: ImportResult["skipped"] = [];
+  const seen = new Set<string>();
+  all.slice(headerAt + 1).forEach((r, n) => {
+    const line = headerAt + n + 2;
+    const title = get(r, "Title");
+    if (!title) {
+      if (r.some((c) => clean(c))) skipped.push({ line, reason: "No title" });
+      return;
+    }
+    const notes: string[] = [];
+    const link = (v: string, label: string) => {
+      if (!v || /^n\/?a$/i.test(v)) return null;
+      if (isHttp(v)) return v;
+      notes.push(`${label}: ${v}`);
+      return null;
+    };
+    const dateRaw = get(r, "Date Published");
+    const published_on = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : usDate(dateRaw);
+    const yearRaw = Number(get(r, "Year Published"));
+    const page_link = link(get(r, "Page Link"), "Page link");
+    const final_link = link(get(r, "Final Material"), "Final material");
+    const editable_link = link(get(r, "Editable File"), "Editable file");
+    if (get(r, "Notes")) notes.unshift(get(r, "Notes"));
+    const key = `${title.toLowerCase()}|${(page_link ?? final_link ?? "").toLowerCase()}`;
+    if (seen.has(key)) {
+      skipped.push({ line, reason: `Same title and link as an earlier row: ${title}` });
+      return;
+    }
+    seen.add(key);
+    const opt = (name: string) => get(r, name) || null;
+    rows.push({
+      title: title.slice(0, 300),
+      services: get(r, "Service")
+        .split(";")
+        .map((x) => x.trim())
+        .filter(Boolean),
+      asset_type: opt("Asset Type"),
+      industry: opt("Industry"),
+      published_on,
+      published_year: published_on
+        ? Number(published_on.slice(0, 4))
+        : yearRaw >= 1990 && yearRaw <= 2100
+          ? yearRaw
+          : null,
+      page_link,
+      final_link,
+      editable_link,
+      campaign: opt("Campaign"),
+      client: opt("Client"),
+      partner: opt("Partner"),
+      format: opt("Format"),
+      award_name: opt("Award Name"),
+      event_name: opt("Event Name"),
+      writer: opt("Writer"),
+      approvers: opt("Approvers"),
+      notes: notes.join("\n").slice(0, 2000) || null,
+      publicly_available: /^y(es)?$/i.test(get(r, "Publicly Available")),
+      hidden: /^y(es)?$/i.test(get(r, "Hidden")),
+      import_key: key,
+    });
+  });
+  return { rows, skipped, unmappedProjects: [] };
+}
+
 export function mapContentCsv(text: string): ImportResult {
-  const all = parseCsv(text);
+  const all = parseCsv(text.replace(/^\uFEFF/, ""));
+  // The Content Hub template (has "Publicly Available"), else the old sheet.
+  const templateAt = all.findIndex(
+    (r) => r.some((c) => clean(c).toLowerCase() === "title") && r.some((c) => /publicly available/i.test(c)),
+  );
+  if (templateAt >= 0) return mapTemplate(all, templateAt);
   const headerAt = all.findIndex((r) => r.some((c) => /content title/i.test(c)));
   if (headerAt < 0) throw new Error('This file has no "Content Title" column.');
   const header = all[headerAt]!.map((h) => clean(h).toLowerCase());

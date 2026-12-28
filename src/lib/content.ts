@@ -165,6 +165,7 @@ export type ContentRequest = {
   campaign_notes: string | null;
   industry: string | null;
   services: string[];
+  asset_type: string | null;
   requester_id: string;
   requester_name: string;
   requester_email: string;
@@ -191,7 +192,7 @@ export type ContentRequest = {
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";
