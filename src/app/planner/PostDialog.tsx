@@ -860,7 +860,7 @@ export function PostDialog({
                               </button>
                             );
                           })}
-                          {f.allow_other && (
+                          {f.allow_other && (!f.depends_on || parentChosen) && (
                             <OtherInput
                               value={(Array.isArray(value) ? value : []).find(isOther) ?? null}
                               onChange={(other) => {
@@ -883,7 +883,8 @@ export function PostDialog({
                             id={id}
                             value={typeof value === "string" ? (isOther(value) ? "__other__" : value) : ""}
                             onChange={(e) => set(f.key, e.target.value === "__other__" ? OTHER_PREFIX : e.target.value)}
-                            disabled={!!f.depends_on && options.length === 0 && !f.allow_other}
+                            // Connected fields wait for their parent, Other included (owner, Dec 28).
+                            disabled={!!f.depends_on && (!parentChosen || (options.length === 0 && !f.allow_other))}
                             className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm"
                           >
                             <option value="">
@@ -894,7 +895,9 @@ export function PostDialog({
                                 {o}
                               </option>
                             ))}
-                            {f.allow_other && <option value="__other__">Other…</option>}
+                            {f.allow_other && (!f.depends_on || parentChosen) && (
+                              <option value="__other__">Other…</option>
+                            )}
                           </select>
                           {typeof value === "string" && isOther(value) && (
                             <Input

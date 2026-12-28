@@ -96,51 +96,18 @@ export type AbmRecord = {
 };
 
 // Content requests --------------------------------------------------------------
-// Fields and choices follow the content writer's Google Form (owner, Dec 28),
-// for her to check on staging. "Social media caption" is left out: social
-// posts go through the planner and the future Social Requests space.
+// Fields follow the content writer's Google Form (owner, Dec 28), plus Request
+// Title, Campaign / Sub-campaign (the planner's lists) with remarks, Industry
+// and Service (the planner's lists). The choice lists for request type,
+// channels and draft format live in content_form_options (Hub settings →
+// Request form). Social posts go through the planner, not here.
 
-export const CAMPAIGN_ALIGNMENT = [
-  "Corporate brand (Umbrella campaigns)",
-  "Software Services",
-  "QA",
-  "Cloud",
-  "Data",
-  "AI",
-  "Employer branding",
-  "Internal",
-  "ABM",
-];
-
-export const CONTENT_REQUEST_TYPES = [
-  "Proofread/copy edit existing work",
-  "Blog",
-  "Whitepaper",
-  "EDM",
-  "Case study (PDF and webpage draft)",
-  "Client success story (slide)",
-  "PR/News article",
-  "Video script",
-  "Wireframe/new webpage draft",
-  "Industry Research",
-  "Account Research",
-];
-
-export const CONTENT_CHANNELS = [
-  "Facebook",
-  "Instagram",
-  "LinkedIn",
-  "TikTok",
-  "X (Twitter)",
-  "YouTube",
-  "Email",
-  "Website blog",
-  "Website (existing/new webpage)",
-  "Print",
-  "PDF attachment",
-];
-
-export const DRAFT_FORMATS = ["Google Docs", "Google Slides", "Google Sheets"];
+export const FORM_LISTS = [
+  { key: "request_type", label: "What's your request?", hint: "One choice, with Other." },
+  { key: "channel", label: "Channel/s where the content will be released", hint: "Tick all that apply, with Other." },
+  { key: "draft_format", label: "Expected format of the draft", hint: "One choice, with Other." },
+] as const;
+export type FormListKey = (typeof FORM_LISTS)[number]["key"];
 
 // Statuses from the business plan; the workflow that moves them comes later.
 export const CONTENT_STATUS_LABELS: Record<string, string> = {
@@ -160,6 +127,12 @@ export type Reviewer = { name: string; email: string };
 export type ContentRequest = {
   id: string;
   request_code: string;
+  title: string | null;
+  campaign: string | null;
+  sub_campaign: string | null;
+  campaign_notes: string | null;
+  industry: string | null;
+  services: string[];
   requester_id: string;
   requester_name: string;
   requester_email: string;
@@ -186,10 +159,66 @@ export type ContentRequest = {
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at";
 
-// "Other: …" answers, like the planner's.
+// "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";
+export const NA = "N/A";
 export const isOtherAnswer = (v: string) => v.startsWith(OTHER);
 
 export const isHttp = (v: string) => /^https?:\/\/\S+$/i.test(v.trim());
+
+// Feedback on content (owner, Dec 28): the same 1–5 stars as Creative Hub's
+// feedback, wording adapted. Process only applies to content someone
+// requested; Design/Layout can be Not applicable.
+export const CONTENT_FEEDBACK = {
+  content: {
+    heading: "Content",
+    question: "How would you rate the overall quality and usefulness of the written content?",
+    levels: [
+      "The content did not meet the intended purpose and required significant improvement.",
+      "The content had several areas that needed improvement.",
+      "The content was generally usable but had some areas that could be improved.",
+      "The content was effective and met most of the intended needs.",
+      "The content was effective, well-written, and served its intended purpose well.",
+    ],
+  },
+  design: {
+    heading: "Design / Layout",
+    question: "How would you rate the design and layout of the content?",
+    levels: [
+      "The design and layout did not work for the content and needed significant improvement.",
+      "The design and layout had several areas that needed improvement.",
+      "The design and layout were generally okay, with some areas that could be improved.",
+      "The design and layout were effective, with only minor issues.",
+      "The design and layout were effective, well-executed, and made the content easy to use.",
+    ],
+  },
+  process: {
+    heading: "Process",
+    question:
+      "How would you rate your overall experience with the content request process, from submitting the request and communicating with the team to receiving the final content?",
+    levels: [
+      "The process was difficult or unclear, with significant issues in communication or coordination.",
+      "The process had several challenges that affected the experience.",
+      "The process was generally okay, with some areas that could be improved.",
+      "The process was smooth and easy to navigate, with only minor issues.",
+      "The process was smooth, clear, and easy from request to delivery.",
+    ],
+  },
+  comments: {
+    heading: "Additional Comments (optional)",
+    question:
+      "Do you have any feedback or suggestions about the content, its design or the request process? Share what worked well, what could be improved, or anything you'd like the Marketing team to know. You can write your comments in English or Filipino.",
+  },
+} as const;
+
+export type ContentFeedback = {
+  id: string;
+  user_id: string;
+  content_rating: number;
+  design_rating: number | null;
+  process_rating: number | null;
+  comments: string | null;
+  created_at: string;
+};

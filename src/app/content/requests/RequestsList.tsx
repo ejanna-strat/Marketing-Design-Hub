@@ -68,7 +68,12 @@ export async function RequestsList({ mine }: { mine: boolean }) {
                   </Link>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">{format(parseISO(r.created_at), "MMM d, yyyy")}</td>
-                <td className="px-3 py-2">{r.request_type.replace(/^Other: /, "")}</td>
+                <td className="px-3 py-2">
+                  {r.title && <span className="block font-medium">{r.title}</span>}
+                  <span className={r.title ? "text-xs text-muted-foreground" : undefined}>
+                    {r.request_type.replace(/^Other: /, "")}
+                  </span>
+                </td>
                 <td className="px-3 py-2">{r.requester_name}</td>
                 <td className="px-3 py-2">{team(r.team_id)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{format(parseISO(r.needed_by), "MMM d, yyyy")}</td>

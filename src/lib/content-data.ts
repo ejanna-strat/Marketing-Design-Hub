@@ -1,5 +1,12 @@
 import type { createClient } from "@/lib/supabase/server";
-import { type AbmRecord, type ContentItem, type ContentStage, ITEM_COLUMNS, type Stakeholder } from "@/lib/content";
+import {
+  type AbmRecord,
+  type ContentItem,
+  type ContentStage,
+  type FormListKey,
+  ITEM_COLUMNS,
+  type Stakeholder,
+} from "@/lib/content";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -98,3 +105,18 @@ export async function loadSettings(supabase: Supabase): Promise<ContentSettings>
     .maybeSingle();
   return { revision_limit: data?.revision_limit ?? null, show_hidden_to_all: data?.show_hidden_to_all ?? false };
 }
+
+// The request form's choice lists (Hub settings → Request form).
+export type FormOption = { id: string; list_key: FormListKey; value: string; active: boolean };
+export async function loadFormOptions(supabase: Supabase, all = false): Promise<FormOption[]> {
+  let q = supabase
+    .from("content_form_options")
+    .select("id, list_key, value, active")
+    .order("sort_order")
+    .order("value");
+  if (!all) q = q.eq("active", true);
+  const { data } = await q;
+  return (data ?? []) as FormOption[];
+}
+export const optionValues = (options: FormOption[], key: FormListKey) =>
+  options.filter((o) => o.list_key === key && o.active).map((o) => o.value);

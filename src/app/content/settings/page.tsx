@@ -1,40 +1,78 @@
+import Link from "next/link";
 import { FaqsManager } from "@/app/admin/settings/faqs/FaqsManager";
 import { requireStaff } from "@/lib/auth";
-import { loadSettings } from "@/lib/content-data";
+import { loadFormOptions, loadSettings } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 import { ContentSettingsEditor } from "./ContentSettingsEditor";
+import { FormOptionsEditor, RevisionRoundsEditor } from "./RequestSettings";
 
-// Content Hub settings (owner, Dec 28): revision rounds (or No limit), whether
-// people outside Marketing see hidden items, asset types, the CSV import, and
-// the hub's FAQs (same editors as Creative Hub's: Settings → Access → FAQs).
-export default async function ContentSettingsPage() {
+const TABS = [
+  { key: "general", label: "General" },
+  { key: "form", label: "Request form" },
+  { key: "rounds", label: "Revision rounds" },
+] as const;
+
+// Content Hub settings (owner, Dec 28), in tabs like the planner's:
+// General (visibility, asset types, CSV import, FAQs), Request form (choice
+// lists) and Revision rounds (per asset type).
+export default async function ContentSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const current = TABS.find((t) => t.key === tab)?.key ?? "general";
   const user = await requireStaff();
   const supabase = await createClient();
-  const [settings, { data: types }, { count }, { data: faqs }] = await Promise.all([
+  const [settings, { data: types }, { count }, { data: faqs }, options] = await Promise.all([
     loadSettings(supabase),
-    supabase.from("content_asset_types").select("id, name, active").order("sort_order").order("name"),
+    supabase.from("content_asset_types").select("id, name, active, revision_limit").order("sort_order").order("name"),
     supabase.from("content_items").select("id", { count: "exact", head: true }),
     supabase.from("faqs").select("id, question, answer, visible").eq("hub", "content").order("position"),
+    loadFormOptions(supabase, true),
   ]);
+
   return (
-    <div className="space-y-6">
-      <ContentSettingsEditor settings={settings} types={types ?? []} itemCount={count ?? 0} />
-      <section className="mx-auto max-w-3xl space-y-3">
-        <div>
-          <h2 className="text-lg font-semibold">Content Hub FAQs</h2>
-          <p className="text-sm text-muted-foreground">
-            The Frequently Asked Questions at the bottom of the Content Hub home page. Hidden questions stay here but
-            don&apos;t show there.
-          </p>
-        </div>
-        {user.canEditFaqs ? (
-          <FaqsManager faqs={faqs ?? []} hub="content" />
-        ) : (
-          <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
-            You don&apos;t have access to edit FAQs. A Super Admin can give it in Settings → Access.
-          </p>
-        )}
-      </section>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <h1 className="text-xl font-semibold">Hub settings</h1>
+      <div className="flex flex-wrap gap-6 border-b">
+        {TABS.map((t) => (
+          <Link
+            key={t.key}
+            href={`/content/settings${t.key === "general" ? "" : `?tab=${t.key}`}`}
+            className={cn(
+              "px-1 pb-2 text-sm",
+              current === t.key
+                ? "border-b-2 border-brand font-medium text-brand"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </div>
+      {current === "form" ? (
+        <FormOptionsEditor options={options} />
+      ) : current === "rounds" ? (
+        <RevisionRoundsEditor types={types ?? []} />
+      ) : (
+        <>
+          <ContentSettingsEditor settings={settings} types={types ?? []} itemCount={count ?? 0} />
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Content Hub FAQs</h2>
+              <p className="text-sm text-muted-foreground">
+                The Frequently Asked Questions at the bottom of the Content Hub home page. Hidden questions stay here
+                but don&apos;t show there.
+              </p>
+            </div>
+            {user.canEditFaqs ? (
+              <FaqsManager faqs={faqs ?? []} hub="content" />
+            ) : (
+              <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+                You don&apos;t have access to edit FAQs. A Super Admin can give it in Settings → Access.
+              </p>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }

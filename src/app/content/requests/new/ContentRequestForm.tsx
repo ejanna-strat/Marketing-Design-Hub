@@ -10,35 +10,47 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  CAMPAIGN_ALIGNMENT,
-  CONTENT_CHANNELS,
-  CONTENT_REQUEST_TYPES,
-  DRAFT_FORMATS,
-  isOtherAnswer,
-  OTHER,
-} from "@/lib/content";
+import { isOtherAnswer, NA, OTHER } from "@/lib/content";
 import { cn } from "@/lib/utils";
 import { type ContentRequestInput, submitContentRequest } from "../../actions";
 
+// A planner list (Campaign, Sub-campaign, Industry, Service) with its settings.
+export type PlannerList = {
+  label: string;
+  options: string[];
+  parents: Record<string, string>;
+  allowOther: boolean;
+  allowNa: boolean;
+};
+
 // The content request form (owner, Dec 28): the writer's Google Form, plus
-// who approves (Marketing Lead always; BU head when ticked; extra reviewers).
+// Request Title, Campaign / Sub-campaign with remarks, Industry and Service,
+// and who approves (Marketing Lead always; BU head when ticked; reviewers).
 export function ContentRequestForm({
   user,
   teams,
   today,
+  lists,
+  planner,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
   today: string;
+  lists: { requestTypes: string[]; channels: string[]; draftFormats: string[] };
+  planner: { campaign: PlannerList; subCampaign: PlannerList; industry: PlannerList; service: PlannerList };
 }) {
   const empty: ContentRequestInput = {
     requester_name: user.name,
     team_id: user.teamId ?? "",
-    campaigns: [],
+    title: "",
+    campaign: "",
+    sub_campaign: "",
+    campaign_notes: "",
     request_type: "",
     objectives: "",
     audience: "",
+    industry: "",
+    services: [],
     channels: [],
     draft_format: "",
     word_count: "",
@@ -63,6 +75,12 @@ export function ContentRequestForm({
     setV((x) => ({ ...x, [k]: value }));
     if (errorField === k) setErrorField(null);
   };
+  const campaignChosen = !!v.campaign && !(isOtherAnswer(v.campaign) && !v.campaign.slice(OTHER.length).trim());
+  const subOptions = campaignChosen
+    ? planner.subCampaign.options.filter(
+        (o) => !planner.subCampaign.parents[o] || planner.subCampaign.parents[o] === v.campaign,
+      )
+    : [];
   const box = (k: string) => cn("space-y-2 rounded-lg p-1", errorField === k && "ring-2 ring-destructive");
 
   function submit(e: React.FormEvent) {
@@ -170,38 +188,103 @@ export function ContentRequestForm({
           <CardTitle>Your request</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div data-field="campaigns" className={box("campaigns")}>
-            <Label>
-              Campaign alignment <span className="text-destructive">*</span>
-            </Label>
-            <p className="text-xs text-muted-foreground">Tick all that apply.</p>
-            <Choices options={CAMPAIGN_ALIGNMENT} value={v.campaigns} onChange={(x) => set("campaigns", x)} multiple />
+          {shortText("title", "Request Title", 'A short name for what you need, e.g. "Blog: AI in banking".')}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div data-field="campaign" className={box("campaign")}>
+              <Label htmlFor="campaign">
+                {planner.campaign.label} <span className="text-destructive">*</span>
+              </Label>
+              <PickOne
+                id="campaign"
+                list={planner.campaign}
+                options={planner.campaign.options}
+                value={v.campaign}
+                onChange={(x) => {
+                  set("campaign", x);
+                  // A sub-campaign belongs to its campaign.
+                  setV((cur) => ({ ...cur, campaign: x, sub_campaign: "" }));
+                }}
+              />
+            </div>
+            <div data-field="sub_campaign" className={box("sub_campaign")}>
+              <Label htmlFor="sub_campaign">
+                {planner.subCampaign.label}
+                {subOptions.length > 0 && <span className="text-destructive"> *</span>}
+              </Label>
+              <PickOne
+                id="sub_campaign"
+                list={planner.subCampaign}
+                options={subOptions}
+                value={v.sub_campaign}
+                onChange={(x) => set("sub_campaign", x)}
+                waitingFor={campaignChosen ? undefined : planner.campaign.label}
+              />
+            </div>
+          </div>
+          <div data-field="campaign_notes" className={box("campaign_notes")}>
+            <Label htmlFor="campaign_notes">Campaign remarks or notes (optional)</Label>
+            <p className="text-xs text-muted-foreground">For example the event name or award name.</p>
+            <Textarea
+              id="campaign_notes"
+              rows={2}
+              maxLength={1000}
+              value={v.campaign_notes}
+              onChange={(e) => set("campaign_notes", e.target.value)}
+            />
           </div>
           <div data-field="request_type" className={box("request_type")}>
             <Label>
               What&apos;s your request? <span className="text-destructive">*</span>
             </Label>
             <Choices
-              options={CONTENT_REQUEST_TYPES}
+              options={lists.requestTypes}
               value={v.request_type ? [v.request_type] : []}
               onChange={(x) => set("request_type", x[0] ?? "")}
             />
           </div>
-          {longText("objectives", "What are your objectives? What is this for?")}
-          {longText("audience", "Who is the audience?", undefined, 2)}
+          {longText("objectives", "Purpose and objective", "What is this content for, and what should it achieve?")}
+          {longText("audience", "Target audience", undefined, 2)}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div data-field="industry" className={box("industry")}>
+              <Label htmlFor="industry">
+                {planner.industry.label} <span className="text-destructive">*</span>
+              </Label>
+              <PickOne
+                id="industry"
+                list={planner.industry}
+                options={planner.industry.options}
+                value={v.industry}
+                onChange={(x) => set("industry", x)}
+              />
+            </div>
+            <div data-field="services" className={box("services")}>
+              <Label>
+                {planner.service.label} <span className="text-destructive">*</span>
+              </Label>
+              <p className="text-xs text-muted-foreground">Tick all that apply.</p>
+              <Choices
+                options={planner.service.options}
+                value={v.services}
+                onChange={(x) => set("services", x)}
+                multiple
+                allowOther={planner.service.allowOther}
+                allowNa={planner.service.allowNa}
+              />
+            </div>
+          </div>
           <div data-field="channels" className={box("channels")}>
             <Label>
               Channel/s where the content will be released <span className="text-destructive">*</span>
             </Label>
             <p className="text-xs text-muted-foreground">Tick all that apply.</p>
-            <Choices options={CONTENT_CHANNELS} value={v.channels} onChange={(x) => set("channels", x)} multiple />
+            <Choices options={lists.channels} value={v.channels} onChange={(x) => set("channels", x)} multiple />
           </div>
           <div data-field="draft_format" className={box("draft_format")}>
             <Label>
               What&apos;s the expected format of the draft? <span className="text-destructive">*</span>
             </Label>
             <Choices
-              options={DRAFT_FORMATS}
+              options={lists.draftFormats}
               value={v.draft_format ? [v.draft_format] : []}
               onChange={(x) => set("draft_format", x[0] ?? "")}
             />
@@ -344,22 +427,29 @@ function Choices({
   value,
   onChange,
   multiple = false,
+  allowOther = true,
+  allowNa = false,
 }: {
   options: string[];
   value: string[];
   onChange: (v: string[]) => void;
   multiple?: boolean;
+  allowOther?: boolean;
+  allowNa?: boolean;
 }) {
   const other = value.find(isOtherAnswer);
+  const na = value.includes(NA);
   const toggle = (o: string, on: boolean) =>
-    multiple ? onChange(on ? [...value, o] : value.filter((x) => x !== o)) : onChange(on ? [o] : []);
+    multiple
+      ? onChange(on ? [...value.filter((x) => x !== NA), o] : value.filter((x) => x !== o))
+      : onChange(on ? [o] : []);
   return (
     <div className="space-y-2">
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
         {options.map((o) => (
           <label key={o} className="flex items-center gap-2 text-sm">
             {multiple ? (
-              <Checkbox checked={value.includes(o)} onCheckedChange={(c) => toggle(o, c === true)} />
+              <Checkbox checked={value.includes(o)} disabled={na} onCheckedChange={(c) => toggle(o, c === true)} />
             ) : (
               <input
                 type="radio"
@@ -371,22 +461,33 @@ function Choices({
             {o}
           </label>
         ))}
-        <label className="flex items-center gap-2 text-sm">
-          {multiple ? (
-            <Checkbox
-              checked={other !== undefined}
-              onCheckedChange={(c) => onChange(c === true ? [...value, OTHER] : value.filter((x) => !isOtherAnswer(x)))}
-            />
-          ) : (
-            <input
-              type="radio"
-              className="size-4 accent-[var(--brand)]"
-              checked={other !== undefined}
-              onChange={() => onChange([OTHER])}
-            />
-          )}
-          Other
-        </label>
+        {allowOther && (
+          <label className="flex items-center gap-2 text-sm">
+            {multiple ? (
+              <Checkbox
+                checked={other !== undefined}
+                disabled={na}
+                onCheckedChange={(c) =>
+                  onChange(c === true ? [...value, OTHER] : value.filter((x) => !isOtherAnswer(x) && x !== NA))
+                }
+              />
+            ) : (
+              <input
+                type="radio"
+                className="size-4 accent-[var(--brand)]"
+                checked={other !== undefined}
+                onChange={() => onChange([OTHER])}
+              />
+            )}
+            Other
+          </label>
+        )}
+        {allowNa && multiple && (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={na} onCheckedChange={(c) => onChange(c === true ? [NA] : [])} />
+            Not applicable
+          </label>
+        )}
       </div>
       {other !== undefined && (
         <Input
@@ -395,6 +496,62 @@ function Choices({
           placeholder="Type it in"
           aria-label="Other"
           onChange={(e) => onChange(value.map((x) => (isOtherAnswer(x) ? OTHER + e.target.value : x)))}
+        />
+      )}
+    </div>
+  );
+}
+
+// One answer from a planner list: a dropdown with Other… and Not applicable
+// when the list allows them. A connected list (Sub-campaign) waits for its
+// parent, Other included (owner, Dec 28).
+function PickOne({
+  id,
+  list,
+  options,
+  value,
+  onChange,
+  waitingFor,
+}: {
+  id: string;
+  list: PlannerList;
+  options: string[];
+  value: string;
+  onChange: (v: string) => void;
+  waitingFor?: string;
+}) {
+  const other = isOtherAnswer(value);
+  return (
+    <div className="space-y-2">
+      <select
+        id={id}
+        disabled={!!waitingFor || (options.length === 0 && !list.allowOther)}
+        className="h-9 w-full min-w-0 rounded-md border bg-transparent px-3 text-sm disabled:opacity-60"
+        value={other ? "__other__" : value}
+        onChange={(e) => onChange(e.target.value === "__other__" ? OTHER : e.target.value)}
+      >
+        <option value="">
+          {waitingFor
+            ? `Choose ${waitingFor} first`
+            : options.length || list.allowOther
+              ? "Choose…"
+              : "None for this campaign"}
+        </option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+        {list.allowOther && !waitingFor && <option value="__other__">Other…</option>}
+        {list.allowNa && !waitingFor && <option value={NA}>Not applicable</option>}
+      </select>
+      {other && (
+        <Input
+          value={value.slice(OTHER.length)}
+          maxLength={150}
+          placeholder="Type it in"
+          aria-label={`${list.label}: other`}
+          onChange={(e) => onChange(OTHER + e.target.value)}
         />
       )}
     </div>
