@@ -38,6 +38,7 @@ export function ContentRequestForm({
   edit,
   abm,
   canInitiate = false,
+  pastReviewers = [],
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
@@ -53,6 +54,8 @@ export function ContentRequestForm({
   abm: { show: boolean; questions: ContentQuestion[] };
   // Content writers can file their own content as Marketing initiated (owner, Dec 29).
   canInitiate?: boolean;
+  // Reviewers on the person's earlier requests (owner, Dec 29), newest first.
+  pastReviewers?: { name: string; email: string }[];
 }) {
   const empty: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
@@ -75,7 +78,7 @@ export function ContentRequestForm({
     mandatories: "",
     notes: "",
     needed_by: "",
-    needs_bu_approval: false,
+    needs_bu_approval: true,
     bu_head_name: "",
     bu_head_email: "",
     reviewers: [],
@@ -294,7 +297,14 @@ export function ContentRequestForm({
                   inputMode="numeric"
                   maxLength={20}
                   value={v.deal_size}
-                  onChange={(e) => set("deal_size", e.target.value.replace(/[^\d,]/g, ""))}
+                  // Commas while typing (owner, Dec 29): 1000000 → 1,000,000.
+                  onChange={(e) => {
+                    const digits = e.target.value
+                      .replace(/\D/g, "")
+                      .replace(/^0+(?=\d)/, "")
+                      .slice(0, 15);
+                    set("deal_size", digits ? Number(digits).toLocaleString("en-US") : "");
+                  }}
                   placeholder="e.g. 1,500,000"
                 />
               </div>
@@ -396,77 +406,74 @@ export function ContentRequestForm({
         </CardContent>
       </Card>
 
-      <Card className="overflow-visible">
-        {abm.show && (
-          <Card className="overflow-visible">
-            <CardHeader>
-              <CardTitle>Account-Based Marketing</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div data-field="is_abm" className={box("is_abm")}>
-                <Label>
-                  Is this content requested for Account-Based Marketing (ABM)?{" "}
-                  <span className="text-destructive">*</span>
-                </Label>
-                <YesNo value={v.is_abm} onChange={(x) => set("is_abm", x)} name="is_abm" />
-              </div>
-              {v.is_abm === "yes" &&
-                abm.questions.map((q) => {
-                  const value = v.abm_answers[q.id];
-                  const setAnswer = (x: string | string[]) => set("abm_answers", { ...v.abm_answers, [q.id]: x });
-                  const k = `abm:${q.id}`;
-                  return (
-                    <div key={q.id} data-field={k} className={box(k)}>
-                      <Label htmlFor={k}>
-                        {q.label} {q.required && <span className="text-destructive">*</span>}
-                      </Label>
-                      {q.help_text && <p className="text-xs text-muted-foreground">{q.help_text}</p>}
-                      {q.field_type === "long_text" ? (
-                        <Textarea
-                          id={k}
-                          rows={3}
-                          maxLength={5000}
-                          value={(value as string) ?? ""}
-                          onChange={(e) => setAnswer(e.target.value)}
-                        />
-                      ) : q.field_type === "multi_select" || q.field_type === "single_select" ? (
-                        <Choices
-                          options={q.options}
-                          value={Array.isArray(value) ? value : value ? [value] : []}
-                          onChange={(x) => setAnswer(q.field_type === "multi_select" ? x : (x[0] ?? ""))}
-                          multiple={q.field_type === "multi_select"}
-                          allowOther={q.allow_other}
-                        />
-                      ) : (
-                        <Input
-                          id={k}
-                          type={q.field_type === "date" ? "date" : "text"}
-                          maxLength={q.field_type === "url" ? 1000 : 300}
-                          placeholder={q.field_type === "url" ? "https://…" : undefined}
-                          className={q.field_type === "date" ? "max-w-56" : undefined}
-                          value={(value as string) ?? ""}
-                          onChange={(e) => setAnswer(e.target.value)}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-            </CardContent>
-          </Card>
-        )}
+      {abm.show && (
+        <Card className="overflow-visible">
+          <CardHeader>
+            <CardTitle>Account-Based Marketing</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div data-field="is_abm" className={box("is_abm")}>
+              <Label>
+                Is this content requested for Account-Based Marketing (ABM)? <span className="text-destructive">*</span>
+              </Label>
+              <YesNo value={v.is_abm} onChange={(x) => set("is_abm", x)} name="is_abm" />
+            </div>
+            {v.is_abm === "yes" &&
+              abm.questions.map((q) => {
+                const value = v.abm_answers[q.id];
+                const setAnswer = (x: string | string[]) => set("abm_answers", { ...v.abm_answers, [q.id]: x });
+                const k = `abm:${q.id}`;
+                return (
+                  <div key={q.id} data-field={k} className={box(k)}>
+                    <Label htmlFor={k}>
+                      {q.label} {q.required && <span className="text-destructive">*</span>}
+                    </Label>
+                    {q.help_text && <p className="text-xs text-muted-foreground">{q.help_text}</p>}
+                    {q.field_type === "long_text" ? (
+                      <Textarea
+                        id={k}
+                        rows={3}
+                        maxLength={5000}
+                        value={(value as string) ?? ""}
+                        onChange={(e) => setAnswer(e.target.value)}
+                      />
+                    ) : q.field_type === "multi_select" || q.field_type === "single_select" ? (
+                      <Choices
+                        options={q.options}
+                        value={Array.isArray(value) ? value : value ? [value] : []}
+                        onChange={(x) => setAnswer(q.field_type === "multi_select" ? x : (x[0] ?? ""))}
+                        multiple={q.field_type === "multi_select"}
+                        allowOther={q.allow_other}
+                      />
+                    ) : (
+                      <Input
+                        id={k}
+                        type={q.field_type === "date" ? "date" : "text"}
+                        maxLength={q.field_type === "url" ? 1000 : 300}
+                        placeholder={q.field_type === "url" ? "https://…" : undefined}
+                        className={q.field_type === "date" ? "max-w-56" : undefined}
+                        value={(value as string) ?? ""}
+                        onChange={(e) => setAnswer(e.target.value)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+          </CardContent>
+        </Card>
+      )}
 
+      {/* Approval is its own section (owner, Dec 29). */}
+      <Card className="overflow-visible">
         <CardHeader>
           <CardTitle>Approval</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Every request is approved by the Marketing Lead. Tick below if your BU head also needs to approve it; the
-            Marketing Lead can change this.
+            Every request is approved by the Marketing Lead. Add your BU head too, or tick &ldquo;BU approval not
+            needed&rdquo;; the Marketing Lead can change this.
           </p>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={v.needs_bu_approval} onCheckedChange={(c) => set("needs_bu_approval", c === true)} />
-            Needs BU approval
-          </label>
+          {/* BU head first; a tick when it isn't needed (owner, Dec 29). */}
           {v.needs_bu_approval && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div data-field="bu_head_name" className={box("bu_head_name")}>
@@ -494,9 +501,39 @@ export function ContentRequestForm({
               </div>
             </div>
           )}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={!v.needs_bu_approval} onCheckedChange={(c) => set("needs_bu_approval", c !== true)} />
+            BU approval not needed
+          </label>
           <div data-field="reviewers" className={box("reviewers")}>
             <Label>Other reviewers (optional)</Label>
             <p className="text-xs text-muted-foreground">People who also need to review the content.</p>
+            {/* Reviewers from your earlier requests, one click to add (owner, Dec 29). */}
+            {(() => {
+              const added = new Set(v.reviewers.map((r) => r.email.trim().toLowerCase()));
+              const left = pastReviewers.filter((p) => !added.has(p.email.toLowerCase()));
+              if (!left.length || v.reviewers.length >= 10) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Recent:</span>
+                  {left.map((p) => (
+                    <button
+                      key={p.email}
+                      type="button"
+                      title={p.email}
+                      onClick={() => {
+                        const rest = v.reviewers.filter((r) => r.name.trim() || r.email.trim());
+                        set("reviewers", [...rest, { name: p.name, email: p.email }]);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs hover:border-brand hover:bg-brand-soft hover:text-brand"
+                    >
+                      <PlusIcon className="size-3" />
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             {v.reviewers.map((r, i) => (
               <div key={i} className="flex gap-2">
                 <Input

@@ -162,6 +162,8 @@ export const PIPELINE_VIEWS = [
 ] as const;
 export type PipelineView = (typeof PIPELINE_VIEWS)[number]["key"];
 export const INACTIVE_CONTENT_STATUSES = ["cancelled", "returned"];
+// Requests still moving (owner, Dec 29): the In progress menu and page.
+export const MOVING_CONTENT_STATUSES = ["confirmed", "in_progress", "for_approval", "revisions", "approved"];
 
 export const CONTENT_STATUS_STYLES: Record<string, string> = {
   new_request: "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200",

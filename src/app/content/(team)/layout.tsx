@@ -4,7 +4,7 @@ import { Sidebar } from "@/components/shell/Sidebar";
 import { SIDEBAR_COOKIE } from "@/components/shell/sidebar-cookie";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { INACTIVE_CONTENT_STATUSES, PIPELINE_VIEWS } from "@/lib/content";
+import { INACTIVE_CONTENT_STATUSES } from "@/lib/content";
 import { contentMenu } from "../menu";
 
 // Content Hub's Marketing pages (owner, Dec 28): Creative Hub's left menu.
@@ -18,8 +18,7 @@ export default async function ContentTeamLayout({ children }: { children: React.
     .select("status")
     .not("status", "in", `(${INACTIVE_CONTENT_STATUSES.join(",")})`)
     .limit(10000);
-  const counts: Record<string, number> = Object.fromEntries(PIPELINE_VIEWS.map((v) => [v.key, 0]));
-  counts.all = data?.length ?? 0;
+  const counts: Record<string, number> = { all: data?.length ?? 0 };
   for (const r of data ?? []) counts[r.status] = (counts[r.status] ?? 0) + 1;
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-muted/30">

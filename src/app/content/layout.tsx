@@ -28,7 +28,16 @@ export default async function ContentLayout({ children }: { children: React.Reac
             label: "Content Pipeline",
             team: true,
             // The other Marketing pages highlight it too.
-            also: ["/content/in-progress", "/content/feedback", "/content/settings"],
+            also: [
+              "/content/in-progress",
+              "/content/completed",
+              "/content/deals",
+              "/content/abm",
+              "/content/archive",
+              "/content/inactive",
+              "/content/feedback",
+              "/content/settings",
+            ],
           },
         ]
       : []),

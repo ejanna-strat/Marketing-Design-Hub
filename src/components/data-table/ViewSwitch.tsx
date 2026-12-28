@@ -14,10 +14,11 @@ const VIEWS = {
   // My Requests also has Inactive (owner, Oct 21).
   requester: [OPEN, ON_HOLD, COMPLETED, { value: "inactive", label: "Inactive" }, ALL],
 };
+export type ViewList = keyof typeof VIEWS;
 
 // Open (default) / On Hold / All for the pipeline tabs (owner, Oct 20; On
 // Hold added Oct 21); Deal Requests and My Requests also have Completed.
-export function ViewSwitch({ list = "pipeline" }: { list?: keyof typeof VIEWS }) {
+export function ViewSwitch({ list = "pipeline" }: { list?: ViewList }) {
   const views = VIEWS[list];
   const { get, setParams } = useUrlParams();
   const current = get("view") || "open";

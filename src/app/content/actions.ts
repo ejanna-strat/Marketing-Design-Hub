@@ -579,25 +579,25 @@ const failed = (error: { code?: string; message: string } | null, fallback: stri
 };
 
 // Accept: the due date (on or before the requester's date) → Confirmed.
-export async function acceptContentRequest(id: string, dueDate: string): Promise<Result> {
+// Accept (owner, Dec 29): no date to pick; the due date is the requester's
+// date. The writer can change it in the Pipeline card, or use Dates not
+// feasible to propose a later one.
+export async function acceptContentRequest(id: string): Promise<Result> {
   let user;
   try {
     user = await handler();
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
-  if (!z.uuid().safeParse(id).success || !DATE.test(dueDate))
-    return { ok: false, error: "Please choose the due date." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
   const supabase = await createClient();
   const { data: r } = await supabase.from("content_requests").select("status, needed_by").eq("id", id).maybeSingle();
   if (!r || r.status !== "new_request") return { ok: false, error: "Only new requests can be accepted." };
-  if (dueDate > r.needed_by)
-    return { ok: false, error: "That's later than the requester's date. Use Propose new deadline instead." };
   const { error } = await supabase
     .from("content_requests")
     .update({
       status: "confirmed",
-      due_date: dueDate,
+      due_date: r.needed_by,
       confirmed_at: new Date().toISOString(),
       confirmed_by: user.id,
       proposed_due: null,

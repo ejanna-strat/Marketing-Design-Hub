@@ -17,6 +17,7 @@ export function HubMenuGroup({
   href,
   param,
   count,
+  plainCount = false,
   items,
 }: {
   title: string;
@@ -24,6 +25,8 @@ export function HubMenuGroup({
   href: string;
   param: string;
   count?: number;
+  // A plain "(n)" instead of the red attention count (owner, Dec 29: In progress).
+  plainCount?: boolean;
   items: HubMenuChild[];
 }) {
   const pathname = usePathname();
@@ -46,7 +49,10 @@ export function HubMenuGroup({
         >
           {icon}
           <span className="flex-1 group-data-[collapsed=true]/side:sr-only">{title}</span>
-          {!!count && (
+          {plainCount && count !== undefined && (
+            <span className="text-xs group-data-[collapsed=true]/side:sr-only">({count})</span>
+          )}
+          {!plainCount && !!count && (
             <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsed=true]/side:sr-only">
               {count}
             </span>

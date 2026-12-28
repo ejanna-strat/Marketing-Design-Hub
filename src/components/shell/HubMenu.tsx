@@ -10,7 +10,7 @@ export type HubMenuItem = {
   exact?: boolean;
   count?: number;
   // A dropdown of views (owner, Dec 29): children open href?param=value.
-  group?: { param: string; items: HubMenuChild[] };
+  group?: { param: string; items: HubMenuChild[]; plainCount?: boolean };
 };
 
 // Collapsed menu (icons only): labels hide, icons centre. Same look as
@@ -34,6 +34,7 @@ export function HubMenu({ items }: { items: HubMenuItem[] }) {
             href={item.href}
             param={item.group.param}
             count={item.count}
+            plainCount={item.group.plainCount}
             items={item.group.items}
           />
         ) : item.href ? (
