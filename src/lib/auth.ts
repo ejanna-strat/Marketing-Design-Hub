@@ -24,6 +24,10 @@ export type CurrentUser = {
   isMarketingLead: boolean;
   // Designer or Lead Designer: can be assigned requests.
   isDesigner: boolean;
+  // Content Hub (owner, Dec 28): the writer (with a Marketing tag), and Sales,
+  // who see and add Account-Based Marketing records.
+  isContentWriter: boolean;
+  isSales: boolean;
   // Reviewers: Super Admin or Lead Designer. Accept & assign, Return and
   // remove designers (Admins no longer, owner Oct 22).
   isManager: boolean;
@@ -84,6 +88,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isLeadDesigner,
     isMarketingLead,
     isDesigner,
+    isContentWriter: roles.includes("content_writer"),
+    isSales: roles.includes("sales"),
     isManager: isSuperAdmin || isLeadDesigner,
     canManageMembers: isAdmin || isLeadDesigner,
     canPostAnnouncements: can("announcements"),
