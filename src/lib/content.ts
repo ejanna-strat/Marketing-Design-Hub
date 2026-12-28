@@ -28,12 +28,14 @@ export type ContentItem = {
   writer: string | null;
   approvers: string | null;
   source: string;
+  // Archived, not deleted (owner, Dec 29); hidden from everyone outside Marketing.
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export const ITEM_COLUMNS =
-  "id, title, stage, services, asset_type, industry, published_on, published_year, page_link, final_link, editable_link, campaign, client, partner, format, award_name, event_name, notes, publicly_available, hidden, writer, approvers, source, created_at, updated_at";
+  "id, title, stage, services, asset_type, industry, published_on, published_year, page_link, final_link, editable_link, campaign, client, partner, format, award_name, event_name, notes, publicly_available, hidden, writer, approvers, source, archived_at, created_at, updated_at";
 
 // The note on hidden items (owner, Dec 28).
 export const HIDDEN_NOTE = "Not publicly available, but can be shared externally.";
@@ -81,13 +83,16 @@ export const ABM_CHANNELS = [
 export type AbmChannel = (typeof ABM_CHANNELS)[number]["value"];
 export const abmChannelLabel = (v: string) => ABM_CHANNELS.find((c) => c.value === v)?.label ?? v;
 
-export type Stakeholder = { name: string; role: string };
+// Roles only for now (owner, Dec 29: names held back over data privacy);
+// older records may still carry a name, which isn't shown.
+export type Stakeholder = { role: string; name?: string };
 export type AbmRecord = {
   id: string;
   item_id: string;
   account: string;
   stakeholders: Stakeholder[];
-  channel: AbmChannel;
+  // Several places on the same date (owner, Dec 29).
+  channels: AbmChannel[];
   used_on: string | null;
   sent_by: string | null;
   notes: string | null;
@@ -107,15 +112,15 @@ export const FORM_LISTS = [
   { key: "channel", label: "Channel/s where the content will be released", hint: "Tick all that apply, with Other." },
   { key: "draft_format", label: "Expected format of the draft", hint: "One choice, with Other." },
 ] as const;
-export type FormListKey = (typeof FORM_LISTS)[number]["key"];
+export type FormListKey = (typeof FORM_LISTS)[number]["key"] | "abm_account";
 
 // Statuses from the business plan; the workflow that moves them comes later.
 export const CONTENT_STATUS_LABELS: Record<string, string> = {
   new_request: "New request",
-  confirmed: "Confirmed",
+  confirmed: "Accepted",
   in_progress: "In progress",
   for_approval: "For approval",
-  revisions: "Revisions",
+  revisions: "For revisions",
   approved: "Approved",
   completed: "Completed",
   on_hold: "Hold",
@@ -144,6 +149,20 @@ export const OPEN_CONTENT_STATUSES = [
   "revisions",
   "approved",
 ];
+// Content Pipeline views (owner, Dec 29): the left menu's dropdown and the
+// page's tabs. "All" = everything but Cancelled / Returned (Inactive Requests).
+export const PIPELINE_VIEWS = [
+  { key: "new_request", label: "New request" },
+  { key: "confirmed", label: "Accepted" },
+  { key: "in_progress", label: "In progress" },
+  { key: "for_approval", label: "For approval" },
+  { key: "revisions", label: "For revisions" },
+  { key: "approved", label: "Approved" },
+  { key: "all", label: "All" },
+] as const;
+export type PipelineView = (typeof PIPELINE_VIEWS)[number]["key"];
+export const INACTIVE_CONTENT_STATUSES = ["cancelled", "returned"];
+
 export const CONTENT_STATUS_STYLES: Record<string, string> = {
   new_request: "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200",
   confirmed: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200",
@@ -248,6 +267,8 @@ export type ContentRequest = {
   deal_size: number | null;
   is_abm: boolean | null;
   abm_answers: Record<string, string | string[]>;
+  // The content writer's own content (owner, Dec 29): no "Requested by".
+  marketing_initiated: boolean;
 };
 
 // Account-Based Marketing questions (owner, Dec 29), edited in Hub settings.
@@ -271,7 +292,7 @@ export const QUESTION_TYPES: Record<ContentQuestion["field_type"], string> = {
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers, marketing_initiated";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";

@@ -37,6 +37,7 @@ export function ContentRequestForm({
   assetTypes,
   edit,
   abm,
+  canInitiate = false,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
@@ -50,6 +51,8 @@ export function ContentRequestForm({
   // The Account-Based Marketing section (owner, Dec 29): shown when Hub
   // settings has it on (or the request already has ABM details).
   abm: { show: boolean; questions: ContentQuestion[] };
+  // Content writers can file their own content as Marketing initiated (owner, Dec 29).
+  canInitiate?: boolean;
 }) {
   const empty: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
@@ -81,6 +84,7 @@ export function ContentRequestForm({
     deal_size: "",
     is_abm: "",
     abm_answers: {},
+    marketing_initiated: false,
   };
   const [initial] = useState(() => JSON.stringify(empty));
   const [v, setV] = useState(empty);
@@ -194,6 +198,22 @@ export function ContentRequestForm({
               ))}
             </select>
           </div>
+          {canInitiate && (
+            <label className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3 sm:col-span-2">
+              <Checkbox
+                className="mt-0.5"
+                checked={v.marketing_initiated}
+                onCheckedChange={(c) => set("marketing_initiated", c === true)}
+              />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">Marketing initiated</span>
+                <span className="block text-xs text-muted-foreground">
+                  Tick this for content Marketing is creating on its own, with no one requesting it. The request then
+                  shows as Marketing initiated instead of &ldquo;Requested by&rdquo;.
+                </span>
+              </span>
+            </label>
+          )}
         </CardContent>
       </Card>
 

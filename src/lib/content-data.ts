@@ -13,11 +13,11 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const toItem = (r: Record<string, unknown>) => r as unknown as ContentItem;
 
-export async function loadItems(supabase: Supabase, stage: ContentStage): Promise<ContentItem[]> {
-  const { data, error } = await supabase
-    .from("content_items")
-    .select(ITEM_COLUMNS)
-    .eq("stage", stage)
+// stage "archived" (owner, Dec 29): every archived item; the other stages leave them out.
+export async function loadItems(supabase: Supabase, stage: ContentStage | "archived"): Promise<ContentItem[]> {
+  let q = supabase.from("content_items").select(ITEM_COLUMNS);
+  q = stage === "archived" ? q.not("archived_at", "is", null) : q.eq("stage", stage).is("archived_at", null);
+  const { data, error } = await q
     .order("published_on", { ascending: false, nullsFirst: false })
     .order("title")
     .limit(5000);
@@ -33,7 +33,7 @@ export async function loadItem(supabase: Supabase, id: string): Promise<ContentI
 export async function loadAbm(supabase: Supabase, itemId: string): Promise<AbmRecord[]> {
   const { data, error } = await supabase
     .from("content_abm_records")
-    .select("id, item_id, account, stakeholders, channel, used_on, sent_by, notes, created_by, created_at")
+    .select("id, item_id, account, stakeholders, channels, used_on, sent_by, notes, created_by, created_at")
     .eq("item_id", itemId)
     .order("used_on", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false });
@@ -41,7 +41,7 @@ export async function loadAbm(supabase: Supabase, itemId: string): Promise<AbmRe
   return (data ?? []).map((r) => ({
     ...r,
     stakeholders: (Array.isArray(r.stakeholders) ? r.stakeholders : []) as Stakeholder[],
-    channel: r.channel as AbmRecord["channel"],
+    channels: r.channels as AbmRecord["channels"],
   }));
 }
 
@@ -65,7 +65,14 @@ export async function loadLists(supabase: Supabase): Promise<ContentLists> {
     supabase.from("social_fields").select("key, options").in("key", ["service", "industry", "campaign"]),
     supabase.from("content_asset_types").select("name").eq("active", true).order("sort_order").order("name"),
     supabase.from("content_items").select("campaign, client, partner, format, event_name, award_name").limit(5000),
-    supabase.from("content_abm_records").select("account").limit(5000),
+    // The Account list (owner, Dec 29): edited in Hub settings → Account-Based Marketing.
+    supabase
+      .from("content_form_options")
+      .select("value")
+      .eq("list_key", "abm_account")
+      .eq("active", true)
+      .order("sort_order")
+      .order("value"),
   ]);
   const opts = (key: string) => {
     const v = fields?.find((f) => f.key === key)?.options;
@@ -89,10 +96,7 @@ export async function loadLists(supabase: Supabase): Promise<ContentLists> {
     formats: distinct(rows.map((r) => r.format)),
     events: distinct(rows.map((r) => r.event_name)),
     awards: distinct(rows.map((r) => r.award_name)),
-    accounts: distinct(
-      (accounts ?? []).map((a) => a.account),
-      rows.map((r) => r.client).filter((c): c is string => !!c),
-    ),
+    accounts: (accounts ?? []).map((a) => a.value),
   };
 }
 

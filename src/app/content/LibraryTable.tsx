@@ -29,7 +29,8 @@ export function LibraryTable({
 }: {
   items: ContentItem[];
   lists: ContentLists;
-  stage: "completed" | "in_progress";
+  // "archived" (owner, Dec 29): Content Pipeline → Archive; no Add button.
+  stage: "completed" | "in_progress" | "archived";
   canEdit: boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -78,14 +79,18 @@ export function LibraryTable({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{stage === "completed" ? "Library" : "In progress"}</h1>
+          <h1 className="text-xl font-semibold">
+            {stage === "completed" ? "Library" : stage === "archived" ? "Archive" : "In progress"}
+          </h1>
           <p className="text-sm text-muted-foreground">
             {stage === "completed"
               ? "Completed marketing content. Search, filter and copy links."
-              : "Content still being written or reviewed. Marketing only for now."}
+              : stage === "archived"
+                ? "Archived content, seen only by Marketing. Open one to restore it."
+                : "Content still being written or reviewed. Marketing only for now."}
           </p>
         </div>
-        {canEdit && (
+        {canEdit && stage !== "archived" && (
           <Button onClick={() => setAdding(true)}>
             <PlusIcon />
             Add content
@@ -223,7 +228,9 @@ export function LibraryTable({
         </div>
       )}
 
-      {adding && <ItemDialog item={null} stage={stage} lists={lists} onClose={() => setAdding(false)} />}
+      {adding && stage !== "archived" && (
+        <ItemDialog item={null} stage={stage} lists={lists} onClose={() => setAdding(false)} />
+      )}
     </div>
   );
 }
