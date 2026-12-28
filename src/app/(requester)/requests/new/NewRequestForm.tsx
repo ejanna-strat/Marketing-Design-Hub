@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { type Control, Controller, type Resolver, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { SpamNotice } from "@/components/SpamNotice";
 import { type Approver, ApproverNameInput } from "@/components/form/ApproverNameInput";
 import { DynamicQuestion } from "@/components/form/DynamicQuestion";
 import { ReadyChecklist } from "@/components/form/ReadyChecklist";
@@ -316,6 +317,8 @@ export function NewRequestForm({
               </div>
             </div>
           )}
+          {/* So the emails aren't missed (owner, Dec 28). */}
+          {!edit && <SpamNotice />}
 
           {/* On phones and tablets the checklist sits here, folded. */}
           <ReadyChecklist className="lg:hidden" />

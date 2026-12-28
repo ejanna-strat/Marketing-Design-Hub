@@ -221,6 +221,30 @@ export async function saveAssetType(input: { id?: string; name: string; active?:
   return { ok: true };
 }
 
+// Drag to reorder, or Sort A–Z (owner, Dec 28): saves the list's new order.
+async function reorder(table: "content_asset_types" | "content_form_options", ids: string[]): Promise<Result> {
+  await requireStaff();
+  if (!z.array(z.uuid()).max(200).safeParse(ids).success) return { ok: false, error: "We couldn't save the order." };
+  const supabase = await createClient();
+  const results = await Promise.all(
+    ids.map((id, i) =>
+      supabase
+        .from(table)
+        .update({ sort_order: (i + 1) * 10 })
+        .eq("id", id),
+    ),
+  );
+  if (results.some((r) => r.error)) return { ok: false, error: "We couldn't save the order. Please try again." };
+  refresh();
+  return { ok: true };
+}
+export async function reorderAssetTypes(ids: string[]): Promise<Result> {
+  return reorder("content_asset_types", ids);
+}
+export async function reorderFormOptions(ids: string[]): Promise<Result> {
+  return reorder("content_form_options", ids);
+}
+
 // Whether requesters outside Marketing can pick an asset type (owner, Dec 28).
 export async function setAssetTypeVisible(id: string, visible: boolean): Promise<Result> {
   await requireStaff();
@@ -433,7 +457,7 @@ export async function submitContentRequest(
     return { ok: false, error: "We couldn't submit your request. Please try again." };
   }
   refresh();
-  redirect(`/content/requests/${data.request_code}?filed=1`);
+  redirect(`/content/requests/submitted?code=${encodeURIComponent(data.request_code)}`);
 }
 
 // Hub settings → Request form: the choice lists (owner, Dec 28) ---------------

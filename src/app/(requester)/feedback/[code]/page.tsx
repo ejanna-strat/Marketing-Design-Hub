@@ -17,7 +17,9 @@ export default async function FeedbackFormPage({ params }: { params: Promise<{ c
   const supabase = await createClient();
   const { data: request } = await supabase
     .from("requests")
-    .select("request_code, title, status, date_completed, request_type:request_types(name), feedback(process_rating, output_rating, comments, submitted_at)")
+    .select(
+      "request_code, title, status, date_completed, request_type:request_types(name), feedback(process_rating, output_rating, comments, submitted_at)",
+    )
     .eq("request_code", code.toUpperCase())
     .eq("requester_id", user.id)
     .maybeSingle();
@@ -25,7 +27,10 @@ export default async function FeedbackFormPage({ params }: { params: Promise<{ c
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Link href="/feedback" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        href="/feedback"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeftIcon className="size-4" />
         Share Feedback
       </Link>
@@ -36,8 +41,8 @@ export default async function FeedbackFormPage({ params }: { params: Promise<{ c
 
       {!request ? (
         <Message>
-          We couldn&apos;t find <span className="font-mono">{code.toUpperCase()}</span> among your requests. Please check the
-          Request ID.
+          We couldn&apos;t find <span className="font-mono">{code.toUpperCase()}</span> among your requests. Please
+          check the Request ID.
         </Message>
       ) : (
         <>

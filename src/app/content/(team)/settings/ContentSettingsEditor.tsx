@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { ContentSettings } from "@/lib/content-data";
 import { TEMPLATE_COLUMNS, TEMPLATE_GUIDE } from "@/lib/content-import";
+import { DragList } from "./DragList";
 import { cn } from "@/lib/utils";
 import {
   deleteAssetType,
@@ -16,6 +17,7 @@ import {
   type ImportSummary,
   saveAssetType,
   saveContentSettings,
+  reorderAssetTypes,
   setAssetTypeVisible,
 } from "@/app/content/actions";
 
@@ -81,14 +83,17 @@ export function ContentSettingsEditor({
           <CardTitle>Asset types</CardTitle>
           <CardDescription>
             The choices for Asset type. Renaming one updates the items that use it; a type in use is hidden instead of
-            deleted. Untick &ldquo;Requesters can pick it&rdquo; to keep a type Marketing-only on the request form (e.g.
-            Ad Hoc). Revision rounds per asset type are in the Revision rounds tab.
+            deleted. Drag the grip to reorder. Untick &ldquo;Requesters can pick it&rdquo; to keep a type Marketing-only
+            on the request form (e.g. Ad Hoc). Revision rounds per asset type are in the Revision rounds tab.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <ul className="divide-y rounded-lg border">
-            {types.map((t) => (
-              <li key={t.id} className={cn("flex flex-wrap items-center gap-3 px-3 py-2", !t.active && "opacity-60")}>
+          <DragList
+            items={types}
+            save={reorderAssetTypes}
+            disabled={pending}
+            row={(t) => (
+              <div className={cn("flex flex-1 flex-wrap items-center gap-3", !t.active && "opacity-60")}>
                 <Input
                   defaultValue={t.name}
                   maxLength={60}
@@ -133,9 +138,9 @@ export function ContentSettingsEditor({
                     Remove
                   </Button>
                 )}
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <Input
               value={newType}

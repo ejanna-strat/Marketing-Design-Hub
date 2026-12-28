@@ -4,6 +4,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
+import { SpamNotice } from "@/components/SpamNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -144,6 +145,7 @@ export function ContentRequestForm({
           Draft for review: the fields follow the current Google Form so they can be checked. Social media captions
           aren&apos;t requested here; they go through the Marketing Planner.
         </p>
+        <SpamNotice />
       </div>
 
       <Card className="overflow-visible">
