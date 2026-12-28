@@ -16,7 +16,11 @@ import { createClient } from "@/lib/supabase/server";
 // the request and its answers in one transaction via submit_request().
 // `socialPostId`: filed from a Social Media Planner post (owner, Dec 16); the
 // new request is linked to that post and the team returns to the planner.
-export async function submitRequest(values: unknown, socialPostId?: string): Promise<{ error: string }> {
+export async function submitRequest(
+  values: unknown,
+  socialPostId?: string,
+  contentRequestId?: string,
+): Promise<{ error: string }> {
   const user = await requireUser();
   const supabase = await createClient();
 
@@ -89,6 +93,18 @@ export async function submitRequest(values: unknown, socialPostId?: string): Pro
       .maybeSingle();
     if (linkError) console.error("linking the planner post failed", linkError);
     if (post) redirect(`/planner?date=${post.publish_date ?? ""}&filed=${encodeURIComponent(request_code)}`);
+  }
+  // The design for a Content Hub request (owner, Dec 29): link it and go back.
+  if (contentRequestId && user.isStaff && z.uuid().safeParse(contentRequestId).success) {
+    const { data: cr, error: linkError } = await supabase
+      .from("content_requests")
+      .update({ design_request_id: id, design_template_link: null, template_status: null })
+      .eq("id", contentRequestId)
+      .is("design_request_id", null)
+      .select("request_code")
+      .maybeSingle();
+    if (linkError) console.error("linking the content request failed", linkError);
+    if (cr?.request_code) redirect(`/content/pipeline/${cr.request_code}`);
   }
   redirect(`/requests/submitted?code=${encodeURIComponent(request_code)}`);
 }

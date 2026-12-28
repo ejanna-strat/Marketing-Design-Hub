@@ -4,7 +4,9 @@ import Link from "next/link";
 import { SpamNotice } from "@/components/SpamNotice";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
-import { CONTENT_STATUS_LABELS, REQUEST_COLUMNS } from "@/lib/content";
+import { LinkRow } from "@/components/data-table/LinkRow";
+import { CONTENT_STATUS_LABELS, CONTENT_STATUS_STYLES, REQUEST_COLUMNS, requestKind } from "@/lib/content";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 
 // Content requests list (owner, Dec 28): "My requests" (everyone, their own)
@@ -60,7 +62,7 @@ export async function RequestsList({ mine }: { mine: boolean }) {
               </tr>
             )}
             {(requests ?? []).map((r) => (
-              <tr key={r.id} className="border-b last:border-0">
+              <LinkRow key={r.id} href={`/content/requests/${r.request_code}`}>
                 <td className="px-3 py-2">
                   <Link
                     href={`/content/requests/${r.request_code}`}
@@ -72,15 +74,22 @@ export async function RequestsList({ mine }: { mine: boolean }) {
                 <td className="px-3 py-2 whitespace-nowrap">{format(parseISO(r.created_at), "MMM d, yyyy")}</td>
                 <td className="px-3 py-2">
                   {r.title && <span className="block font-medium">{r.title}</span>}
-                  <span className={r.title ? "text-xs text-muted-foreground" : undefined}>
-                    {r.request_type.replace(/^Other: /, "")}
-                  </span>
+                  <span className={r.title ? "text-xs text-muted-foreground" : undefined}>{requestKind(r)}</span>
                 </td>
                 <td className="px-3 py-2">{r.requester_name}</td>
                 <td className="px-3 py-2">{team(r.team_id)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{format(parseISO(r.needed_by), "MMM d, yyyy")}</td>
-                <td className="px-3 py-2">{CONTENT_STATUS_LABELS[r.status] ?? r.status}</td>
-              </tr>
+                <td className="px-3 py-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+                      CONTENT_STATUS_STYLES[r.status],
+                    )}
+                  >
+                    {CONTENT_STATUS_LABELS[r.status] ?? r.status}
+                  </span>
+                </td>
+              </LinkRow>
             ))}
           </tbody>
         </table>

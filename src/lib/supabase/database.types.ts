@@ -11,6 +11,44 @@ export type Database = {
   };
   public: {
     Tables: {
+      content_request_log: {
+        Row: {
+          id: string;
+          request_id: string;
+          actor_id: string | null;
+          action: string;
+          from_value: string | null;
+          to_value: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          request_id: string;
+          actor_id?: string | null;
+          action: string;
+          from_value?: string | null;
+          to_value?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          request_id?: string;
+          actor_id?: string | null;
+          action?: string;
+          from_value?: string | null;
+          to_value?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "content_request_log_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       content_feedback: {
         Row: {
           id: string;
@@ -191,6 +229,7 @@ export type Database = {
           created_at: string;
           updated_by: string | null;
           updated_at: string;
+          request_id: string | null;
         };
         Insert: {
           id?: string;
@@ -221,6 +260,7 @@ export type Database = {
           created_at?: string;
           updated_by?: string | null;
           updated_at?: string;
+          request_id?: string | null;
         };
         Update: {
           id?: string;
@@ -251,6 +291,7 @@ export type Database = {
           created_at?: string;
           updated_by?: string | null;
           updated_at?: string;
+          request_id?: string | null;
         };
         Relationships: [];
       };
@@ -278,7 +319,7 @@ export type Database = {
           requester_email: string;
           team_id: string | null;
           campaigns: string[];
-          request_type: string;
+          request_type: string | null;
           objectives: string;
           audience: string;
           channels: string[];
@@ -304,6 +345,25 @@ export type Database = {
           industry: string | null;
           services: string[];
           asset_type: string | null;
+          due_date: string | null;
+          confirmed_at: string | null;
+          confirmed_by: string | null;
+          return_reason: string | null;
+          cancel_reason: string | null;
+          proposed_due: string | null;
+          proposed_note: string | null;
+          proposed_at: string | null;
+          date_started: string | null;
+          date_completed: string | null;
+          editable_link: string | null;
+          final_link: string | null;
+          published: boolean;
+          website_link: string | null;
+          youtube_link: string | null;
+          design_request_id: string | null;
+          design_template_link: string | null;
+          template_status: string | null;
+          library_item_id: string | null;
         };
         Insert: {
           id?: string;
@@ -313,7 +373,7 @@ export type Database = {
           requester_email: string;
           team_id?: string | null;
           campaigns?: string[];
-          request_type: string;
+          request_type?: string | null;
           objectives: string;
           audience: string;
           channels: string[];
@@ -339,6 +399,25 @@ export type Database = {
           industry?: string | null;
           services?: string[];
           asset_type?: string | null;
+          due_date?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
+          return_reason?: string | null;
+          cancel_reason?: string | null;
+          proposed_due?: string | null;
+          proposed_note?: string | null;
+          proposed_at?: string | null;
+          date_started?: string | null;
+          date_completed?: string | null;
+          editable_link?: string | null;
+          final_link?: string | null;
+          published?: boolean;
+          website_link?: string | null;
+          youtube_link?: string | null;
+          design_request_id?: string | null;
+          design_template_link?: string | null;
+          template_status?: string | null;
+          library_item_id?: string | null;
         };
         Update: {
           id?: string;
@@ -348,7 +427,7 @@ export type Database = {
           requester_email?: string;
           team_id?: string | null;
           campaigns?: string[];
-          request_type?: string;
+          request_type?: string | null;
           objectives?: string;
           audience?: string;
           channels?: string[];
@@ -374,8 +453,35 @@ export type Database = {
           industry?: string | null;
           services?: string[];
           asset_type?: string | null;
+          due_date?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
+          return_reason?: string | null;
+          cancel_reason?: string | null;
+          proposed_due?: string | null;
+          proposed_note?: string | null;
+          proposed_at?: string | null;
+          date_started?: string | null;
+          date_completed?: string | null;
+          editable_link?: string | null;
+          final_link?: string | null;
+          published?: boolean;
+          website_link?: string | null;
+          youtube_link?: string | null;
+          design_request_id?: string | null;
+          design_template_link?: string | null;
+          template_status?: string | null;
+          library_item_id?: string | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "content_requests_design_request_id_fkey";
+            columns: ["design_request_id"];
+            isOneToOne: true;
+            referencedRelation: "requests";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       content_settings: {
         Row: {

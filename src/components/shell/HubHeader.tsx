@@ -12,7 +12,7 @@ import { teamActiveClass, teamDot, teamLinkClass } from "./team-tab";
 import { UserMenu } from "./UserMenu";
 
 const linkClass =
-  "rounded-lg px-3 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+  "rounded-lg px-3 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50";
 const activeClass = "bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand";
 const phoneLink =
   "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground";

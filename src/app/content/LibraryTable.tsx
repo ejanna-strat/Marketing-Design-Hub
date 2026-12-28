@@ -151,10 +151,10 @@ export function LibraryTable({
       </div>
 
       <div className="overflow-x-auto rounded-xl border">
-        <table className="zebra w-full min-w-[1000px] text-sm">
+        <table className="zebra w-full min-w-[1100px] text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left text-muted-foreground">
-              <th className="px-3 py-2 font-medium">Title</th>
+              <th className="w-[28%] min-w-80 px-3 py-2 font-medium">Title</th>
               <th className="px-3 py-2 font-medium">Service</th>
               <th className="px-3 py-2 font-medium">Asset type</th>
               <th className="px-3 py-2 font-medium">Industry</th>
@@ -174,7 +174,7 @@ export function LibraryTable({
             )}
             {shown.slice(0, shownCount).map((i) => (
               <tr key={i.id} className="border-b align-top last:border-0">
-                <td className="max-w-80 px-3 py-2">
+                <td className="px-3 py-2">
                   <Link href={`/content/items/${i.id}`} className="font-medium hover:text-brand hover:underline">
                     {i.title}
                   </Link>

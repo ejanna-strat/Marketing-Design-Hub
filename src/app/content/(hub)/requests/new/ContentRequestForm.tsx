@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { UnsavedChangesGuard } from "@/components/form/UnsavedChangesGuard";
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { isOtherAnswer, NA, OTHER } from "@/lib/content";
 import { cn } from "@/lib/utils";
-import { type ContentRequestInput, submitContentRequest } from "@/app/content/actions";
+import { type ContentRequestInput, submitContentRequest, updateContentRequest } from "@/app/content/actions";
 
 // A planner list (Campaign, Sub-campaign, Industry, Service) with its settings.
 export type PlannerList = {
@@ -34,23 +35,25 @@ export function ContentRequestForm({
   lists,
   planner,
   assetTypes,
+  edit,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
   today: string;
-  lists: { requestTypes: string[]; channels: string[]; draftFormats: string[] };
+  lists: { channels: string[]; draftFormats: string[] };
   planner: { campaign: PlannerList; subCampaign: PlannerList; industry: PlannerList; service: PlannerList };
   // Asset types this person may pick, with their revision rounds (null = no limit).
   assetTypes: { name: string; rounds: number | null }[];
+  // Editing a saved request (owner, Dec 29): its code, values and where to go back.
+  edit?: { code: string; values: ContentRequestInput; back: string };
 }) {
-  const empty: ContentRequestInput = {
+  const empty: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
     team_id: user.teamId ?? "",
     title: "",
     campaign: "",
     sub_campaign: "",
     campaign_notes: "",
-    request_type: "",
     asset_type: "",
     objectives: "",
     audience: "",
@@ -92,7 +95,7 @@ export function ContentRequestForm({
     e.preventDefault();
     startTransition(async () => {
       setSubmitted(true);
-      const result = await submitContentRequest(v);
+      const result = edit ? await updateContentRequest(edit.code, v) : await submitContentRequest(v);
       // Success redirects to the request page.
       if (result && !result.ok) {
         setSubmitted(false);
@@ -135,7 +138,7 @@ export function ContentRequestForm({
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2">
-        <h1 className="text-xl font-semibold">Marketing Content Request</h1>
+        <h1 className="text-xl font-semibold">{edit ? `Edit ${edit.code}` : "Marketing Content Request"}</h1>
         <p className="text-sm text-muted-foreground">
           Tell the content writer what you need. The person who submits the request is the main point of contact for it.
           Fields marked <span className="text-destructive">*</span> are required; type N/A where something doesn&apos;t
@@ -236,16 +239,6 @@ export function ContentRequestForm({
               maxLength={1000}
               value={v.campaign_notes}
               onChange={(e) => set("campaign_notes", e.target.value)}
-            />
-          </div>
-          <div data-field="request_type" className={box("request_type")}>
-            <Label>
-              What&apos;s your request? <span className="text-destructive">*</span>
-            </Label>
-            <Choices
-              options={lists.requestTypes}
-              value={v.request_type ? [v.request_type] : []}
-              onChange={(x) => set("request_type", x[0] ?? "")}
             />
           </div>
           <div data-field="asset_type" className={cn(box("asset_type"), "max-w-md")}>
@@ -445,9 +438,14 @@ export function ContentRequestForm({
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {edit && (
+          <Button asChild type="button" size="lg" variant="outline">
+            <Link href={edit.back}>Cancel</Link>
+          </Button>
+        )}
         <Button type="submit" size="lg" disabled={pending}>
-          Submit request
+          {edit ? "Save changes" : "Submit request"}
         </Button>
       </div>
       <UnsavedChangesGuard active={dirty} description="Your request hasn't been submitted yet." />

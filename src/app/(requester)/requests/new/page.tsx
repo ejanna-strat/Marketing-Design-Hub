@@ -19,9 +19,9 @@ import { NewRequestForm } from "./NewRequestForm";
 export default async function NewRequestPage({
   searchParams,
 }: {
-  searchParams: Promise<{ post?: string; copy?: string }>;
+  searchParams: Promise<{ post?: string; copy?: string; content?: string }>;
 }) {
-  const { post: postId, copy: copyCode } = await searchParams;
+  const { post: postId, copy: copyCode, content: contentCode } = await searchParams;
   const user = await requireUser();
   const supabase = await createClient();
 
@@ -98,6 +98,31 @@ export default async function NewRequestPage({
     socialPost = { id: post.id, title: post.title, date: post.publish_date };
   }
 
+  // ?content=MCR-…: the design for a Content Hub request (owner, Dec 29).
+  let contentRequest: { id: string; code: string; title: string } | undefined;
+  if (user.isStaff && contentCode && /^MCR-\d{2}-\d{4}$/.test(contentCode)) {
+    const { data: cr } = await supabase
+      .from("content_requests")
+      .select("id, request_code, title, objectives, due_date, needed_by, design_request_id")
+      .eq("request_code", contentCode)
+      .maybeSingle();
+    if (cr && !cr.design_request_id && cr.request_code) {
+      const today = todayInManila();
+      const due = cr.due_date ?? cr.needed_by;
+      prefill = {
+        ...prefill,
+        title: cr.title ?? cr.request_code,
+        project_overview:
+          `Design for content request ${cr.request_code}${cr.title ? ` "${cr.title}"` : ""}. ${cr.objectives}`.slice(
+            0,
+            5000,
+          ),
+        ...(due && due >= today ? { date_needed: due } : {}),
+      };
+      contentRequest = { id: cr.id, code: cr.request_code, title: cr.title ?? "" };
+    }
+  }
+
   return (
     <NewRequestForm
       user={{ name: user.fullName, email: user.email, teamId: user.teamId }}
@@ -112,6 +137,7 @@ export default async function NewRequestPage({
       fixed={fixed}
       prefill={prefill}
       socialPost={socialPost}
+      contentRequest={contentRequest}
       copyOf={copyOf}
     />
   );
