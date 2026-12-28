@@ -16,7 +16,7 @@ export default async function ContentRequestPage({
   searchParams: Promise<{ filed?: string }>;
 }) {
   const [{ code }, sp] = await Promise.all([params, searchParams]);
-  if (!/^CR-\d{2}-\d{4}$/.test(code)) notFound();
+  if (!/^MCR-\d{2}-\d{4}$/.test(code)) notFound();
   await requireUser();
   const supabase = await createClient();
   const { data: r } = await supabase
