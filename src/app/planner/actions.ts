@@ -77,6 +77,8 @@ const postInput = z.object({
   design_links: z.array(z.string()),
   template_status: z.enum(["not_started", "for_review", "ready"]).nullable(),
   fields: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+  // A new entry made from a Content Hub request's Social Promotion (owner, Dec 29).
+  content_request_id: z.uuid().nullable().optional(),
 });
 export type PostInput = z.infer<typeof postInput>;
 
@@ -258,7 +260,7 @@ export async function savePost(input: PostInput): Promise<Result> {
     ? await supabase.from("social_posts").update(row).eq("id", p.id).select("id").single()
     : await supabase
         .from("social_posts")
-        .insert({ ...row, position: Date.now() })
+        .insert({ ...row, position: Date.now(), content_request_id: p.content_request_id ?? null })
         .select("id")
         .single();
   if (error) {

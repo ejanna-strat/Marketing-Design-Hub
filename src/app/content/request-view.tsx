@@ -3,11 +3,14 @@ import { LinkifiedText } from "@/components/LinkifiedText";
 import {
   CONTENT_STATUS_LABELS,
   type ContentFeedback,
+  type ContentQuestion,
   type ContentRequest,
   LOG_LABELS,
   REQUEST_COLUMNS,
   type Reviewer,
 } from "@/lib/content";
+import { loadAbmQuestions } from "@/lib/content-data";
+import { outputLinks } from "@/lib/links";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -21,12 +24,23 @@ export type LogEntry = {
   actor: string | null;
 };
 
+// The linked Creative Hub design request (owner, Dec 29): its designers and output links too.
+export type DesignInfo = {
+  request_code: string;
+  status: string;
+  title: string;
+  designers: string[];
+  links: { url: string; label: string }[];
+};
+
 export type RequestView = {
   req: ContentRequest;
   team: string | null;
-  design: { request_code: string; status: string; title: string } | null;
+  design: DesignInfo | null;
   log: LogEntry[];
   feedback: ContentFeedback[];
+  // ABM question labels, hidden ones included, for the answers saved.
+  abmQuestions: ContentQuestion[];
 };
 
 // Everything a content request page shows (owner, Dec 29).
@@ -38,12 +52,18 @@ export async function loadRequestView(supabase: Supabase, code: string): Promise
     .maybeSingle();
   if (!data) return null;
   const req = { ...data, reviewers: (data.reviewers ?? []) as Reviewer[] } as unknown as ContentRequest;
-  const [{ data: team }, { data: design }, { data: log }, { data: feedback }] = await Promise.all([
+  const [{ data: team }, { data: design }, { data: log }, { data: feedback }, abmQuestions] = await Promise.all([
     req.team_id
       ? supabase.from("teams").select("name").eq("id", req.team_id).maybeSingle()
       : Promise.resolve({ data: null }),
     req.design_request_id
-      ? supabase.from("requests").select("request_code, status, title").eq("id", req.design_request_id).maybeSingle()
+      ? supabase
+          .from("requests")
+          .select(
+            "request_code, status, title, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name))",
+          )
+          .eq("id", req.design_request_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     supabase
       .from("content_request_log")
@@ -56,13 +76,27 @@ export async function loadRequestView(supabase: Supabase, code: string): Promise
           .select("id, user_id, content_rating, design_rating, process_rating, comments, created_at")
           .eq("item_id", req.library_item_id)
       : Promise.resolve({ data: [] }),
+    req.is_abm ? loadAbmQuestions(supabase, true) : Promise.resolve([] as ContentQuestion[]),
   ]);
   return {
     req,
     team: team?.name ?? null,
-    design: design ?? null,
+    design: design
+      ? {
+          request_code: design.request_code,
+          status: design.status,
+          title: design.title,
+          designers: (design.request_designers ?? []).flatMap((d) =>
+            d.designer?.display_name
+              ? [`${d.designer.display_name}${d.response === "accepted" ? "" : " (not accepted yet)"}`]
+              : [],
+          ),
+          links: outputLinks(design).map((l) => ({ url: l.url, label: l.label })),
+        }
+      : null,
     log: (log ?? []).map((l) => ({ ...l, actor: l.actor?.full_name ?? null })),
     feedback: (feedback ?? []) as ContentFeedback[],
+    abmQuestions,
   };
 }
 
@@ -101,6 +135,11 @@ export function RequestSections({ view }: { view: RequestView }) {
         <Row label="Request Title">{r.title ?? "—"}</Row>
         {r.campaign && <Row label="Campaign">{[r.campaign, r.sub_campaign].filter(Boolean).join(" › ")}</Row>}
         {r.campaign_notes && <Row label="Campaign remarks">{r.campaign_notes}</Row>}
+        {r.is_deal !== null && (
+          <Row label="Associated with a deal">
+            {r.is_deal ? `Yes: ${r.deal_name} (₱${(r.deal_size ?? 0).toLocaleString("en-PH")})` : "No"}
+          </Row>
+        )}
       </Section>
       <Section title="Request specification">
         <Row label="Asset type">{r.asset_type ?? r.request_type ?? "—"}</Row>
@@ -125,6 +164,20 @@ export function RequestSections({ view }: { view: RequestView }) {
           <LinkifiedText text={r.notes} />
         </Row>
       </Section>
+      {r.is_abm && (
+        <Section title="Account-Based Marketing">
+          {view.abmQuestions
+            .filter((q) => r.abm_answers[q.id] !== undefined)
+            .map((q) => {
+              const a = r.abm_answers[q.id];
+              return (
+                <Row key={q.id} label={q.label}>
+                  {Array.isArray(a) ? a.join(", ") : q.field_type === "date" && a ? day(a) : a}
+                </Row>
+              );
+            })}
+        </Section>
+      )}
       <Section title="Approval">
         <Row label="Marketing Lead">Always reviews the content</Row>
         <Row label="BU approval">{r.needs_bu_approval ? `${r.bu_head_name} (${r.bu_head_email})` : "Not needed"}</Row>
@@ -153,15 +206,15 @@ export function ActivityLog({ log }: { log: LogEntry[] }) {
     return l.to_value ?? "";
   };
   return (
-    <section className="rounded-xl border bg-background">
-      <h2 className="border-b px-4 py-3 text-base font-semibold">Activity log</h2>
+    <section className="rounded-xl border bg-background xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
+      <h2 className="sticky top-0 border-b bg-background px-4 py-3 text-base font-semibold">Activity log</h2>
       {log.length === 0 ? (
         <p className="px-4 py-4 text-sm text-muted-foreground">Nothing yet.</p>
       ) : (
         <ol className="divide-y px-4">
           {log.map((l) => (
             <li key={l.id} className="flex flex-wrap gap-x-3 py-2.5 text-sm">
-              <span className="w-36 shrink-0 text-muted-foreground">
+              <span className="w-full text-xs text-muted-foreground">
                 {format(parseISO(l.created_at), "MMM d, yyyy h:mm a")}
               </span>
               <span className="min-w-0 flex-1">

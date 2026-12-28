@@ -243,6 +243,7 @@ export function PostDialog({
   onClose,
   copyOf = null,
   onDuplicate,
+  contentRequestId,
 }: {
   post: PlannerPost | null;
   date: string | null;
@@ -256,6 +257,8 @@ export function PostDialog({
   // behind the duplicate icon in the post details.
   copyOf?: PlannerPost | null;
   onDuplicate?: (post: PlannerPost) => void;
+  // Content Hub Social Promotion (owner, Dec 29): a new entry links to this request.
+  contentRequestId?: string;
 }) {
   const router = useRouter();
   const uid = useId();
@@ -361,6 +364,7 @@ export function PostDialog({
     design_links: template ? designLinks : [],
     template_status: template ? templateStatus : null,
     fields: values,
+    ...(post ? {} : { content_request_id: contentRequestId ?? null }),
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
   const [initial, setInitial] = useState(() => JSON.stringify(input()));
