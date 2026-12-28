@@ -221,6 +221,17 @@ export async function saveAssetType(input: { id?: string; name: string; active?:
   return { ok: true };
 }
 
+// Whether requesters outside Marketing can pick an asset type (owner, Dec 28).
+export async function setAssetTypeVisible(id: string, visible: boolean): Promise<Result> {
+  await requireStaff();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_asset_types").update({ requester_visible: visible }).eq("id", id);
+  if (error) return { ok: false, error: "We couldn't save the change. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
 // Hidden rather than deleted when items use it, so their answer stays readable.
 export async function deleteAssetType(id: string): Promise<Result> {
   await requireStaff();
@@ -304,6 +315,7 @@ const requestInput = z.object({
   sub_campaign: text(160),
   campaign_notes: text(1000),
   request_type: text(160),
+  asset_type: text(60),
   objectives: text(5000),
   audience: text(2000),
   industry: text(160),
@@ -338,6 +350,10 @@ export async function submitContentRequest(
   const fields = await loadFields(supabase);
   const subField = fields.find((f) => f.key === "sub_campaign");
   const subOptions = subField ? optionsFor(subField, d.campaign) : [];
+  // Asset types this person may pick (owner, Dec 28: some are Marketing-only).
+  let typesQuery = supabase.from("content_asset_types").select("name").eq("active", true);
+  if (!user.isStaff) typesQuery = typesQuery.eq("requester_visible", true);
+  const { data: allowedTypes } = await typesQuery;
   const blank = (v: string) => !v.trim() || (isOtherAnswer(v) && !v.slice(7).trim());
   const need: [string, boolean, string][] = [
     ["requester_name", !d.requester_name.trim(), "Please enter your name."],
@@ -353,6 +369,7 @@ export async function submitContentRequest(
       "Please choose the sub-campaign for this campaign.",
     ],
     ["request_type", blank(d.request_type), "Please choose what your request is."],
+    ["asset_type", !(allowedTypes ?? []).some((t) => t.name === d.asset_type), "Please choose the asset type."],
     ["objectives", blank(d.objectives), "Please describe the purpose and objective."],
     ["audience", blank(d.audience), "Please describe the target audience."],
     ["industry", blank(d.industry), "Please choose the industry."],
@@ -390,6 +407,7 @@ export async function submitContentRequest(
       sub_campaign: d.sub_campaign.trim() || null,
       campaign_notes: d.campaign_notes.trim() || null,
       request_type: d.request_type.trim(),
+      asset_type: d.asset_type,
       objectives: d.objectives.trim(),
       audience: d.audience.trim(),
       industry: d.industry.trim(),

@@ -11,11 +11,12 @@ const TABS = [
   { key: "general", label: "General" },
   { key: "form", label: "Request form" },
   { key: "rounds", label: "Revision rounds" },
+  { key: "faqs", label: "FAQs" },
 ] as const;
 
 // Content Hub settings (owner, Dec 28), in tabs like the planner's:
-// General (visibility, asset types, CSV import, FAQs), Request form (choice
-// lists) and Revision rounds (per asset type).
+// General (visibility, asset types, CSV batch upload), Request form (choice
+// lists), Revision rounds (per asset type) and FAQs.
 export default async function ContentSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const current = TABS.find((t) => t.key === tab)?.key ?? "general";
@@ -23,7 +24,11 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
   const supabase = await createClient();
   const [settings, { data: types }, { count }, { data: faqs }, options] = await Promise.all([
     loadSettings(supabase),
-    supabase.from("content_asset_types").select("id, name, active, revision_limit").order("sort_order").order("name"),
+    supabase
+      .from("content_asset_types")
+      .select("id, name, active, revision_limit, requester_visible")
+      .order("sort_order")
+      .order("name"),
     supabase.from("content_items").select("id", { count: "exact", head: true }),
     supabase.from("faqs").select("id, question, answer, visible").eq("hub", "content").order("position"),
     loadFormOptions(supabase, true),
@@ -52,26 +57,22 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
         <FormOptionsEditor options={options} />
       ) : current === "rounds" ? (
         <RevisionRoundsEditor types={types ?? []} />
+      ) : current === "faqs" ? (
+        <section className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            The Frequently Asked Questions at the bottom of the Content Hub home page. Hidden questions stay here but
+            don&apos;t show there.
+          </p>
+          {user.canEditFaqs ? (
+            <FaqsManager faqs={faqs ?? []} hub="content" />
+          ) : (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+              You don&apos;t have access to edit FAQs. A Super Admin can give it in Settings → Access.
+            </p>
+          )}
+        </section>
       ) : (
-        <>
-          <ContentSettingsEditor settings={settings} types={types ?? []} itemCount={count ?? 0} />
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-lg font-semibold">Content Hub FAQs</h2>
-              <p className="text-sm text-muted-foreground">
-                The Frequently Asked Questions at the bottom of the Content Hub home page. Hidden questions stay here
-                but don&apos;t show there.
-              </p>
-            </div>
-            {user.canEditFaqs ? (
-              <FaqsManager faqs={faqs ?? []} hub="content" />
-            ) : (
-              <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
-                You don&apos;t have access to edit FAQs. A Super Admin can give it in Settings → Access.
-              </p>
-            )}
-          </section>
-        </>
+        <ContentSettingsEditor settings={settings} types={types ?? []} itemCount={count ?? 0} />
       )}
     </div>
   );

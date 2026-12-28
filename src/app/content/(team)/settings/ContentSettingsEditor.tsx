@@ -1,13 +1,14 @@
 "use client";
 
-import { PlusIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import { useState, useTransition } from "react";
+import { DownloadIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { Fragment, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { ContentSettings } from "@/lib/content-data";
+import { TEMPLATE_COLUMNS, TEMPLATE_GUIDE } from "@/lib/content-import";
 import { cn } from "@/lib/utils";
 import {
   deleteAssetType,
@@ -15,6 +16,7 @@ import {
   type ImportSummary,
   saveAssetType,
   saveContentSettings,
+  setAssetTypeVisible,
 } from "@/app/content/actions";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -25,7 +27,7 @@ export function ContentSettingsEditor({
   itemCount,
 }: {
   settings: ContentSettings;
-  types: { id: string; name: string; active: boolean }[];
+  types: { id: string; name: string; active: boolean; requester_visible: boolean }[];
   itemCount: number;
 }) {
   const [pending, startTransition] = useTransition();
@@ -79,7 +81,8 @@ export function ContentSettingsEditor({
           <CardTitle>Asset types</CardTitle>
           <CardDescription>
             The choices for Asset type. Renaming one updates the items that use it; a type in use is hidden instead of
-            deleted. Revision rounds per asset type are in the Revision rounds tab.
+            deleted. Untick &ldquo;Requesters can pick it&rdquo; to keep a type Marketing-only on the request form (e.g.
+            Ad Hoc). Revision rounds per asset type are in the Revision rounds tab.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -96,6 +99,19 @@ export function ContentSettingsEditor({
                     if (name && name !== t.name) run(() => saveAssetType({ id: t.id, name }), undefined, "Saved");
                   }}
                 />
+                {t.active && (
+                  <label
+                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                    title="Off: only Marketing can pick it on the request form"
+                  >
+                    <Checkbox
+                      checked={t.requester_visible}
+                      disabled={pending}
+                      onCheckedChange={(c) => run(() => setAssetTypeVisible(t.id, c === true), undefined, "Saved")}
+                    />
+                    Requesters can pick it
+                  </label>
+                )}
                 {!t.active && (
                   <Button
                     variant="ghost"
@@ -176,14 +192,34 @@ function ImportCard({ itemCount }: { itemCount: number }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Import from the content sheet</CardTitle>
+        <CardTitle>Batch upload (CSV)</CardTitle>
         <CardDescription>
-          Upload the content sheet saved as CSV (File → Download → Comma-separated values). The hub checks it first and
-          shows what it found; nothing is added until you click Import. The library has {itemCount}{" "}
-          {itemCount === 1 ? "item" : "items"} now.
+          Add many items at once. Download the template, fill in one row per item, save it as CSV, then upload it here.
+          The hub checks the file first and shows what it found; nothing is added until you click Import. Items already
+          in the library (same title and link) are skipped. The old content sheet&apos;s format works too. The library
+          has {itemCount} {itemCount === 1 ? "item" : "items"} now.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <a href="/content/settings/template" download>
+              <DownloadIcon />
+              Download the template
+            </a>
+          </Button>
+        </div>
+        <details className="rounded-lg border px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">What goes in each column</summary>
+          <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[10rem_1fr]">
+            {TEMPLATE_COLUMNS.map((c) => (
+              <Fragment key={c}>
+                <dt className="font-medium">{c}</dt>
+                <dd className="text-muted-foreground">{TEMPLATE_GUIDE[c]}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </details>
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
           <UploadIcon className="size-4" />
           {fileName || "Choose a CSV file"}
