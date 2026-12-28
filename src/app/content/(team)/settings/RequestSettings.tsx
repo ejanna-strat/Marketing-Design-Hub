@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { FORM_LISTS, type FormListKey } from "@/lib/content";
 import type { FormOption } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
-import { hideFormOption, saveFormOption, setRevisionLimit } from "@/app/content/actions";
+import { hideFormOption, reorderFormOptions, saveFormOption, setRevisionLimit } from "@/app/content/actions";
+import { DragList } from "./DragList";
 
 type Result = { ok: true } | { ok: false; error: string };
 function useRun() {
@@ -35,8 +36,8 @@ export function FormOptionsEditor({ options }: { options: FormOption[] }) {
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
         Changes show on the request form straight away. Campaign, Sub-campaign, Industry and Service use the Marketing
-        Planner&apos;s lists, edited in Planner → Settings → Entry form. A choice already used on requests is hidden,
-        not deleted, so those requests still read correctly.
+        Planner&apos;s lists, edited in Planner → Settings → Entry form. Drag the grip to reorder a list, or sort it
+        A–Z. A choice already used on requests is hidden, not deleted, so those requests still read correctly.
       </p>
       {FORM_LISTS.map((l) => (
         <ListCard
@@ -71,9 +72,12 @@ function ListCard({
         <CardDescription>{hint}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <ul className="divide-y rounded-lg border">
-          {options.map((o) => (
-            <li key={o.id} className={cn("flex items-center gap-3 px-3 py-2", !o.active && "opacity-60")}>
+        <DragList
+          items={options.map((o) => ({ ...o, name: o.value }))}
+          save={reorderFormOptions}
+          disabled={pending}
+          row={(o) => (
+            <div className={cn("flex flex-1 items-center gap-3", !o.active && "opacity-60")}>
               <Input
                 defaultValue={o.value}
                 maxLength={160}
@@ -93,9 +97,9 @@ function ListCard({
                 {o.active ? <EyeOffIcon /> : <EyeIcon />}
                 {o.active ? "Hide" : "Show"}
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        />
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={value}

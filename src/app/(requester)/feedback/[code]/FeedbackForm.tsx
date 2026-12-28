@@ -52,7 +52,13 @@ export function FeedbackForm({ code }: { code: string }) {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">{C.process.question}</p>
-          <StarRating name={C.process.heading} value={process} onChange={setProcess} levels={C.process.levels} invalid={tried && !process} />
+          <StarRating
+            name={C.process.heading}
+            value={process}
+            onChange={setProcess}
+            levels={C.process.levels}
+            invalid={tried && !process}
+          />
           {tried && !process && <p className="text-sm text-destructive">Please choose a rating.</p>}
         </CardContent>
       </Card>
@@ -64,7 +70,13 @@ export function FeedbackForm({ code }: { code: string }) {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">{C.output.question}</p>
-          <StarRating name={C.output.heading} value={output} onChange={setOutput} levels={C.output.levels} invalid={tried && !output} />
+          <StarRating
+            name={C.output.heading}
+            value={output}
+            onChange={setOutput}
+            levels={C.output.levels}
+            invalid={tried && !output}
+          />
           {tried && !output && <p className="text-sm text-destructive">Please choose a rating.</p>}
         </CardContent>
       </Card>
@@ -78,7 +90,13 @@ export function FeedbackForm({ code }: { code: string }) {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">{C.comments.question}</p>
-          <Textarea id="comments" rows={4} value={comments} onChange={(e) => setComments(e.target.value)} maxLength={5000} />
+          <Textarea
+            id="comments"
+            rows={4}
+            value={comments}
+            onChange={(e) => setComments(e.target.value)}
+            maxLength={5000}
+          />
         </CardContent>
       </Card>
       <div className="flex justify-end">

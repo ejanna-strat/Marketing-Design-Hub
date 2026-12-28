@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { SpamNotice } from "@/components/SpamNotice";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { CONTENT_STATUS_LABELS, REQUEST_COLUMNS } from "@/lib/content";
@@ -36,6 +37,7 @@ export async function RequestsList({ mine }: { mine: boolean }) {
           </Link>
         </Button>
       </div>
+      {mine && <SpamNotice />}
       <div className="overflow-x-auto rounded-xl border">
         <table className="zebra w-full min-w-[860px] text-sm">
           <thead>

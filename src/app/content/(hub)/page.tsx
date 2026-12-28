@@ -1,6 +1,7 @@
 import { ChevronDownIcon, FilePlus2Icon, LibraryIcon, ListChecksIcon, MessageSquareHeartIcon } from "lucide-react";
 import Link from "next/link";
 import { FaqAnswer } from "@/components/FaqAnswer";
+import { SpamNotice } from "@/components/SpamNotice";
 import { Badge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -99,6 +100,8 @@ export default async function ContentHomePage() {
           );
         })}
       </div>
+
+      <SpamNotice />
 
       <section aria-labelledby="faq-heading" className="space-y-4">
         <h2 id="faq-heading" className="text-center text-xl font-bold">
