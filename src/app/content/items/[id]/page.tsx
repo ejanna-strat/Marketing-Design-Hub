@@ -28,7 +28,7 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
       <dd className="min-w-0 text-sm break-words">{body ?? "—"}</dd>
     </div>
   );
-  const back = item.stage === "completed" ? "/content" : "/content/in-progress";
+  const back = item.stage === "completed" ? "/content/library" : "/content/in-progress";
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

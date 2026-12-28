@@ -23,20 +23,37 @@ export default async function ContentLayout({ children }: { children: React.Reac
         >
           <span className="mr-3 font-brand text-lg font-bold text-brand">Content Hub</span>
           <NavLink href="/content" exact className={tab} activeClassName={active}>
+            Home
+          </NavLink>
+          <NavLink href="/content/library" className={tab} activeClassName={active}>
             Library
           </NavLink>
-          <NavLink href="/content/in-progress" className={tab} activeClassName={active}>
-            In progress
+          {user.isStaff && (
+            <NavLink href="/content/in-progress" className={tab} activeClassName={active}>
+              In progress
+            </NavLink>
+          )}
+          <NavLink href="/content/my-requests" className={tab} activeClassName={active}>
+            My requests
           </NavLink>
-          <NavLink href="/content/requests" className={tab} activeClassName={active} except={["/content/requests/new"]}>
-            Requests
-          </NavLink>
+          {user.isStaff && (
+            <NavLink
+              href="/content/requests"
+              className={tab}
+              activeClassName={active}
+              except={["/content/requests/new"]}
+            >
+              All requests
+            </NavLink>
+          )}
           <NavLink href="/content/requests/new" className={tab} activeClassName={active}>
             New request
           </NavLink>
-          <NavLink href="/content/settings" className={tab} activeClassName={active}>
-            Hub settings
-          </NavLink>
+          {user.isStaff && (
+            <NavLink href="/content/settings" className={tab} activeClassName={active}>
+              Hub settings
+            </NavLink>
+          )}
           <span className="ml-auto rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
             Under construction · Marketing only
           </span>

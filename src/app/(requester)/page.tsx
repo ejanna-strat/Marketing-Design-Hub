@@ -52,6 +52,7 @@ export default async function HomePage() {
     .from("faqs")
     .select("id, question, answer")
     .eq("visible", true)
+    .eq("hub", "creative")
     .order("position");
   const firstName = user.fullName.split(" ")[0];
 
@@ -82,7 +83,9 @@ export default async function HomePage() {
               <span className="space-y-1">
                 <span className="flex items-center gap-2 font-semibold">
                   {title}
-                  {external && <ExternalLinkIcon className="size-4 text-muted-foreground" aria-label="(opens in a new tab)" />}
+                  {external && (
+                    <ExternalLinkIcon className="size-4 text-muted-foreground" aria-label="(opens in a new tab)" />
+                  )}
                   {!href && <Badge variant="secondary">Coming soon</Badge>}
                 </span>
                 <span className="block text-sm text-muted-foreground">{description}</span>
@@ -90,7 +93,10 @@ export default async function HomePage() {
             </>
           );
           const base = "flex items-start gap-4 rounded-xl border bg-background p-5 text-left";
-          const active = cn(base, "transition-colors hover:border-brand hover:bg-brand-soft/40 focus-visible:ring-3 focus-visible:ring-ring/50 outline-none");
+          const active = cn(
+            base,
+            "transition-colors hover:border-brand hover:bg-brand-soft/40 focus-visible:ring-3 focus-visible:ring-ring/50 outline-none",
+          );
           if (href && external) {
             return (
               <a key={title} href={href} target="_blank" rel="noreferrer" className={active}>
