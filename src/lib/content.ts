@@ -243,10 +243,35 @@ export type ContentRequest = {
   design_template_link: string | null;
   template_status: string | null;
   library_item_id: string | null;
+  is_deal: boolean | null;
+  deal_name: string | null;
+  deal_size: number | null;
+  is_abm: boolean | null;
+  abm_answers: Record<string, string | string[]>;
+};
+
+// Account-Based Marketing questions (owner, Dec 29), edited in Hub settings.
+export type ContentQuestion = {
+  id: string;
+  label: string;
+  help_text: string | null;
+  field_type: "short_text" | "long_text" | "single_select" | "multi_select" | "date" | "url";
+  options: string[];
+  allow_other: boolean;
+  required: boolean;
+  active: boolean;
+};
+export const QUESTION_TYPES: Record<ContentQuestion["field_type"], string> = {
+  short_text: "Short answer",
+  long_text: "Paragraph",
+  single_select: "Dropdown (choose one)",
+  multi_select: "Choices (tick all that apply)",
+  date: "Date",
+  url: "Link",
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";

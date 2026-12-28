@@ -11,6 +11,48 @@ export type Database = {
   };
   public: {
     Tables: {
+      content_form_questions: {
+        Row: {
+          id: string;
+          section: string;
+          label: string;
+          help_text: string | null;
+          field_type: string;
+          options: Json;
+          allow_other: boolean;
+          required: boolean;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          section?: string;
+          label: string;
+          help_text?: string | null;
+          field_type: string;
+          options?: Json;
+          allow_other?: boolean;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          section?: string;
+          label?: string;
+          help_text?: string | null;
+          field_type?: string;
+          options?: Json;
+          allow_other?: boolean;
+          required?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       content_request_log: {
         Row: {
           id: string;
@@ -364,6 +406,11 @@ export type Database = {
           design_template_link: string | null;
           template_status: string | null;
           library_item_id: string | null;
+          is_deal: boolean | null;
+          deal_name: string | null;
+          deal_size: number | null;
+          is_abm: boolean | null;
+          abm_answers: Json;
         };
         Insert: {
           id?: string;
@@ -418,6 +465,11 @@ export type Database = {
           design_template_link?: string | null;
           template_status?: string | null;
           library_item_id?: string | null;
+          is_deal?: boolean | null;
+          deal_name?: string | null;
+          deal_size?: number | null;
+          is_abm?: boolean | null;
+          abm_answers?: Json;
         };
         Update: {
           id?: string;
@@ -472,6 +524,11 @@ export type Database = {
           design_template_link?: string | null;
           template_status?: string | null;
           library_item_id?: string | null;
+          is_deal?: boolean | null;
+          deal_name?: string | null;
+          deal_size?: number | null;
+          is_abm?: boolean | null;
+          abm_answers?: Json;
         };
         Relationships: [
           {
@@ -490,6 +547,7 @@ export type Database = {
           show_hidden_to_all: boolean;
           updated_at: string;
           updated_by: string | null;
+          show_abm_section: boolean;
         };
         Insert: {
           id?: number;
@@ -497,6 +555,7 @@ export type Database = {
           show_hidden_to_all?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          show_abm_section?: boolean;
         };
         Update: {
           id?: number;
@@ -504,6 +563,7 @@ export type Database = {
           show_hidden_to_all?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          show_abm_section?: boolean;
         };
         Relationships: [];
       };
@@ -1750,6 +1810,7 @@ export type Database = {
           updated_by: string | null;
           created_at: string;
           updated_at: string;
+          content_request_id: string | null;
         };
         Insert: {
           id?: string;
@@ -1772,6 +1833,7 @@ export type Database = {
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          content_request_id?: string | null;
         };
         Update: {
           id?: string;
@@ -1794,6 +1856,7 @@ export type Database = {
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          content_request_id?: string | null;
         };
         Relationships: [
           {

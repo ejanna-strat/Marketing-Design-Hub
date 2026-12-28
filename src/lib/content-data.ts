@@ -4,6 +4,7 @@ import {
   type ContentItem,
   type ContentStage,
   type FormListKey,
+  type ContentQuestion,
   ITEM_COLUMNS,
   type Stakeholder,
 } from "@/lib/content";
@@ -95,15 +96,19 @@ export async function loadLists(supabase: Supabase): Promise<ContentLists> {
   };
 }
 
-export type ContentSettings = { revision_limit: number | null; show_hidden_to_all: boolean };
+export type ContentSettings = { revision_limit: number | null; show_hidden_to_all: boolean; show_abm_section: boolean };
 
 export async function loadSettings(supabase: Supabase): Promise<ContentSettings> {
   const { data } = await supabase
     .from("content_settings")
-    .select("revision_limit, show_hidden_to_all")
+    .select("revision_limit, show_hidden_to_all, show_abm_section")
     .eq("id", 1)
     .maybeSingle();
-  return { revision_limit: data?.revision_limit ?? null, show_hidden_to_all: data?.show_hidden_to_all ?? false };
+  return {
+    revision_limit: data?.revision_limit ?? null,
+    show_hidden_to_all: data?.show_hidden_to_all ?? false,
+    show_abm_section: data?.show_abm_section ?? true,
+  };
 }
 
 // The request form's choice lists (Hub settings → Request form).
@@ -120,3 +125,20 @@ export async function loadFormOptions(supabase: Supabase, all = false): Promise<
 }
 export const optionValues = (options: FormOption[], key: FormListKey) =>
   options.filter((o) => o.list_key === key && o.active).map((o) => o.value);
+
+// The ABM questions, in order (owner, Dec 29). `all` includes hidden ones.
+export async function loadAbmQuestions(supabase: Supabase, all = false): Promise<ContentQuestion[]> {
+  let q = supabase
+    .from("content_form_questions")
+    .select("id, label, help_text, field_type, options, allow_other, required, active")
+    .eq("section", "abm")
+    .order("sort_order")
+    .order("created_at");
+  if (!all) q = q.eq("active", true);
+  const { data } = await q;
+  return (data ?? []).map((x) => ({
+    ...x,
+    field_type: x.field_type as ContentQuestion["field_type"],
+    options: Array.isArray(x.options) ? (x.options as string[]) : [],
+  }));
+}
