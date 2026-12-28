@@ -11,6 +11,291 @@ export type Database = {
   };
   public: {
     Tables: {
+      content_abm_records: {
+        Row: {
+          id: string;
+          item_id: string;
+          account: string;
+          stakeholders: Json;
+          channel: string;
+          used_on: string | null;
+          sent_by: string | null;
+          notes: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          item_id: string;
+          account: string;
+          stakeholders?: Json;
+          channel: string;
+          used_on?: string | null;
+          sent_by?: string | null;
+          notes?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          item_id?: string;
+          account?: string;
+          stakeholders?: Json;
+          channel?: string;
+          used_on?: string | null;
+          sent_by?: string | null;
+          notes?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      content_asset_types: {
+        Row: {
+          id: string;
+          name: string;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      content_items: {
+        Row: {
+          id: string;
+          title: string;
+          stage: string;
+          services: string[];
+          asset_type: string | null;
+          industry: string | null;
+          published_on: string | null;
+          published_year: number | null;
+          page_link: string | null;
+          final_link: string | null;
+          editable_link: string | null;
+          campaign: string | null;
+          client: string | null;
+          partner: string | null;
+          format: string | null;
+          award_name: string | null;
+          event_name: string | null;
+          notes: string | null;
+          publicly_available: boolean;
+          hidden: boolean;
+          writer: string | null;
+          approvers: string | null;
+          source: string;
+          import_key: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          stage?: string;
+          services?: string[];
+          asset_type?: string | null;
+          industry?: string | null;
+          published_on?: string | null;
+          published_year?: number | null;
+          page_link?: string | null;
+          final_link?: string | null;
+          editable_link?: string | null;
+          campaign?: string | null;
+          client?: string | null;
+          partner?: string | null;
+          format?: string | null;
+          award_name?: string | null;
+          event_name?: string | null;
+          notes?: string | null;
+          publicly_available?: boolean;
+          hidden?: boolean;
+          writer?: string | null;
+          approvers?: string | null;
+          source?: string;
+          import_key?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          stage?: string;
+          services?: string[];
+          asset_type?: string | null;
+          industry?: string | null;
+          published_on?: string | null;
+          published_year?: number | null;
+          page_link?: string | null;
+          final_link?: string | null;
+          editable_link?: string | null;
+          campaign?: string | null;
+          client?: string | null;
+          partner?: string | null;
+          format?: string | null;
+          award_name?: string | null;
+          event_name?: string | null;
+          notes?: string | null;
+          publicly_available?: boolean;
+          hidden?: boolean;
+          writer?: string | null;
+          approvers?: string | null;
+          source?: string;
+          import_key?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      content_request_counters: {
+        Row: {
+          year: number;
+          last_number: number;
+        };
+        Insert: {
+          year: number;
+          last_number?: number;
+        };
+        Update: {
+          year?: number;
+          last_number?: number;
+        };
+        Relationships: [];
+      };
+      content_requests: {
+        Row: {
+          id: string;
+          request_code: string | null;
+          requester_id: string;
+          requester_name: string;
+          requester_email: string;
+          team_id: string | null;
+          campaigns: string[];
+          request_type: string;
+          objectives: string;
+          audience: string;
+          channels: string[];
+          draft_format: string;
+          word_count: string;
+          draft_link: string;
+          template_link: string;
+          content_references: string;
+          mandatories: string;
+          notes: string;
+          needed_by: string;
+          needs_bu_approval: boolean;
+          bu_head_name: string | null;
+          bu_head_email: string | null;
+          reviewers: Json;
+          status: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          request_code?: string | null;
+          requester_id?: string;
+          requester_name: string;
+          requester_email: string;
+          team_id?: string | null;
+          campaigns: string[];
+          request_type: string;
+          objectives: string;
+          audience: string;
+          channels: string[];
+          draft_format: string;
+          word_count: string;
+          draft_link: string;
+          template_link: string;
+          content_references: string;
+          mandatories: string;
+          notes: string;
+          needed_by: string;
+          needs_bu_approval?: boolean;
+          bu_head_name?: string | null;
+          bu_head_email?: string | null;
+          reviewers?: Json;
+          status?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          request_code?: string | null;
+          requester_id?: string;
+          requester_name?: string;
+          requester_email?: string;
+          team_id?: string | null;
+          campaigns?: string[];
+          request_type?: string;
+          objectives?: string;
+          audience?: string;
+          channels?: string[];
+          draft_format?: string;
+          word_count?: string;
+          draft_link?: string;
+          template_link?: string;
+          content_references?: string;
+          mandatories?: string;
+          notes?: string;
+          needed_by?: string;
+          needs_bu_approval?: boolean;
+          bu_head_name?: string | null;
+          bu_head_email?: string | null;
+          reviewers?: Json;
+          status?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      content_settings: {
+        Row: {
+          id: number;
+          revision_limit: number | null;
+          show_hidden_to_all: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: number;
+          revision_limit?: number | null;
+          show_hidden_to_all?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: number;
+          revision_limit?: number | null;
+          show_hidden_to_all?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       activity_log: {
         Row: {
           action: string;
@@ -979,8 +1264,7 @@ export type Database = {
           sort_order?: number;
           created_at?: string;
         };
-        Relationships: [
-        ];
+        Relationships: [];
       };
       social_internal_event_types: {
         Row: {
@@ -1207,8 +1491,7 @@ export type Database = {
           active?: boolean;
           created_at?: string;
         };
-        Relationships: [
-        ];
+        Relationships: [];
       };
       social_month_themes: {
         Row: {
@@ -1229,8 +1512,7 @@ export type Database = {
           updated_by?: string | null;
           updated_at?: string;
         };
-        Relationships: [
-        ];
+        Relationships: [];
       };
       social_posts: {
         Row: {
@@ -1552,7 +1834,15 @@ export type Database = {
       sync_user_roles: { Args: { uid: string }; Returns: undefined };
     };
     Enums: {
-      app_role: "super_admin" | "admin" | "marketing_lead" | "lead_designer" | "designer" | "requester";
+      app_role:
+        | "super_admin"
+        | "admin"
+        | "marketing_lead"
+        | "lead_designer"
+        | "designer"
+        | "content_writer"
+        | "sales"
+        | "requester";
       field_type: "short_text" | "long_text" | "url" | "single_select" | "multi_select" | "date" | "email" | "number";
       revision_status: "open" | "in_progress" | "resolved";
       social_post_status: "idea" | "placeholder" | "planned" | "scheduled" | "published" | "cancelled";
@@ -1586,7 +1876,16 @@ export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"]
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "requester"],
+      app_role: [
+        "super_admin",
+        "admin",
+        "marketing_lead",
+        "lead_designer",
+        "designer",
+        "content_writer",
+        "sales",
+        "requester",
+      ],
       field_type: ["short_text", "long_text", "url", "single_select", "multi_select", "date", "email", "number"],
       revision_status: ["open", "in_progress", "resolved"],
       social_post_status: ["idea", "placeholder", "planned", "scheduled", "published", "cancelled"],

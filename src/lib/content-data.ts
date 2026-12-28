@@ -1,0 +1,100 @@
+import type { createClient } from "@/lib/supabase/server";
+import { type AbmRecord, type ContentItem, type ContentStage, ITEM_COLUMNS, type Stakeholder } from "@/lib/content";
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+const toItem = (r: Record<string, unknown>) => r as unknown as ContentItem;
+
+export async function loadItems(supabase: Supabase, stage: ContentStage): Promise<ContentItem[]> {
+  const { data, error } = await supabase
+    .from("content_items")
+    .select(ITEM_COLUMNS)
+    .eq("stage", stage)
+    .order("published_on", { ascending: false, nullsFirst: false })
+    .order("title")
+    .limit(5000);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toItem);
+}
+
+export async function loadItem(supabase: Supabase, id: string): Promise<ContentItem | null> {
+  const { data } = await supabase.from("content_items").select(ITEM_COLUMNS).eq("id", id).maybeSingle();
+  return data ? toItem(data) : null;
+}
+
+export async function loadAbm(supabase: Supabase, itemId: string): Promise<AbmRecord[]> {
+  const { data, error } = await supabase
+    .from("content_abm_records")
+    .select("id, item_id, account, stakeholders, channel, used_on, sent_by, notes, created_by, created_at")
+    .eq("item_id", itemId)
+    .order("used_on", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    ...r,
+    stakeholders: (Array.isArray(r.stakeholders) ? r.stakeholders : []) as Stakeholder[],
+    channel: r.channel as AbmRecord["channel"],
+  }));
+}
+
+export type ContentLists = {
+  services: string[];
+  industries: string[];
+  assetTypes: string[];
+  // Suggestions: the planner's Campaign list plus values already used.
+  campaigns: string[];
+  clients: string[];
+  partners: string[];
+  formats: string[];
+  events: string[];
+  awards: string[];
+  accounts: string[];
+};
+
+// Service and Industry are the planner's lists (owner, Dec 28: one list each).
+export async function loadLists(supabase: Supabase): Promise<ContentLists> {
+  const [{ data: fields }, { data: types }, { data: used }, { data: accounts }] = await Promise.all([
+    supabase.from("social_fields").select("key, options").in("key", ["service", "industry", "campaign"]),
+    supabase.from("content_asset_types").select("name").eq("active", true).order("sort_order").order("name"),
+    supabase.from("content_items").select("campaign, client, partner, format, event_name, award_name").limit(5000),
+    supabase.from("content_abm_records").select("account").limit(5000),
+  ]);
+  const opts = (key: string) => {
+    const v = fields?.find((f) => f.key === key)?.options;
+    return Array.isArray(v) ? (v as string[]) : [];
+  };
+  const distinct = (values: (string | null | undefined)[], start: string[] = []) =>
+    [...new Set([...start, ...values.filter((v): v is string => !!v && !!v.trim())])].sort((a, b) =>
+      a.localeCompare(b),
+    );
+  const rows = used ?? [];
+  return {
+    services: opts("service"),
+    industries: opts("industry"),
+    assetTypes: (types ?? []).map((t) => t.name),
+    campaigns: distinct(
+      rows.map((r) => r.campaign),
+      opts("campaign"),
+    ),
+    clients: distinct(rows.map((r) => r.client)),
+    partners: distinct(rows.map((r) => r.partner)),
+    formats: distinct(rows.map((r) => r.format)),
+    events: distinct(rows.map((r) => r.event_name)),
+    awards: distinct(rows.map((r) => r.award_name)),
+    accounts: distinct(
+      (accounts ?? []).map((a) => a.account),
+      rows.map((r) => r.client).filter((c): c is string => !!c),
+    ),
+  };
+}
+
+export type ContentSettings = { revision_limit: number | null; show_hidden_to_all: boolean };
+
+export async function loadSettings(supabase: Supabase): Promise<ContentSettings> {
+  const { data } = await supabase
+    .from("content_settings")
+    .select("revision_limit, show_hidden_to_all")
+    .eq("id", 1)
+    .maybeSingle();
+  return { revision_limit: data?.revision_limit ?? null, show_hidden_to_all: data?.show_hidden_to_all ?? false };
+}

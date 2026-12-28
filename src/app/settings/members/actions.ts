@@ -15,8 +15,13 @@ const memberSchema = z.object({
     .regex(/^[^@\s]+@stratpoint\.com$/, "Please enter a @stratpoint.com email address."),
   fullName: z.string().trim().min(1, "Please enter the member's name.").max(200),
   roles: z
-    .array(z.enum(["super_admin", "admin", "marketing_lead", "lead_designer", "designer"]))
-    .min(1, "Please choose at least one tag."),
+    .array(z.enum(["super_admin", "admin", "marketing_lead", "lead_designer", "designer", "content_writer", "sales"]))
+    .min(1, "Please choose at least one tag.")
+    // Content Writer adds Content Hub rights to a Marketing member (owner, Dec 28).
+    .refine(
+      (r) => !r.includes("content_writer") || r.some((x) => x !== "content_writer" && x !== "sales"),
+      "Content Writer goes together with a Marketing tag (for example Admin).",
+    ),
   designerName: z.string().trim().max(60),
   copyLeadEmails: z.boolean(),
   copyRequesterEmails: z.boolean(),
