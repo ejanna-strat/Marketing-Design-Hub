@@ -9,7 +9,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { ContentSettings } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
-import { deleteAssetType, importLibrary, type ImportSummary, saveAssetType, saveContentSettings } from "../actions";
+import {
+  deleteAssetType,
+  importLibrary,
+  type ImportSummary,
+  saveAssetType,
+  saveContentSettings,
+} from "@/app/content/actions";
 
 type Result = { ok: true } | { ok: false; error: string };
 

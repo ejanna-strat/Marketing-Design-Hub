@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { isOtherAnswer, NA, OTHER } from "@/lib/content";
 import { cn } from "@/lib/utils";
-import { type ContentRequestInput, submitContentRequest } from "../../actions";
+import { type ContentRequestInput, submitContentRequest } from "@/app/content/actions";
 
 // A planner list (Campaign, Sub-campaign, Industry, Service) with its settings.
 export type PlannerList = {

@@ -12,6 +12,7 @@ export function NavLink({
   activeClassName,
   title,
   except: skip = [],
+  also = [],
   children,
 }: {
   href: string;
@@ -22,11 +23,13 @@ export function NavLink({
   title?: string;
   // Paths under href that belong to another link (not highlighted here).
   except?: string[];
+  // Other paths that highlight this link too (e.g. a hub's Marketing pages).
+  also?: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
-  const active = (exact ? pathname === href : under(href)) && !skip.some(under);
+  const active = ((exact ? pathname === href : under(href)) || also.some(under)) && !skip.some(under);
   return (
     <Link
       href={href}

@@ -6,7 +6,7 @@ import { requireStaff } from "@/lib/auth";
 import { type ContentFeedback, HIDDEN_NOTE } from "@/lib/content";
 import { loadAbm, loadItem, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
-import { LinkCell } from "../../LibraryTable";
+import { LinkCell } from "@/app/content/LibraryTable";
 import { AbmSection } from "./AbmSection";
 import { FeedbackSection } from "./FeedbackSection";
 import { ItemActions } from "./ItemActions";

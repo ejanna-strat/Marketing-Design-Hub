@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { FORM_LISTS, type FormListKey } from "@/lib/content";
 import type { FormOption } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
-import { hideFormOption, saveFormOption, setRevisionLimit } from "../actions";
+import { hideFormOption, saveFormOption, setRevisionLimit } from "@/app/content/actions";
 
 type Result = { ok: true } | { ok: false; error: string };
 function useRun() {

@@ -17,7 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CONTENT_FEEDBACK, type ContentFeedback } from "@/lib/content";
-import { saveContentFeedback } from "../../actions";
+import { saveContentFeedback } from "@/app/content/actions";
 
 const avg = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 

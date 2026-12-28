@@ -73,9 +73,7 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
               )}
             >
               <div className="flex items-center justify-between pb-2 pl-3">
-                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                  Menu
-                </p>
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Menu</p>
                 <button
                   type="button"
                   aria-label="Close menu"
@@ -100,10 +98,7 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
 export function MenuButtonPlaceholder() {
   return (
     <div className="md:hidden">
-      <span
-        aria-hidden
-        className="-ml-1 flex size-9 items-center justify-center rounded-lg text-muted-foreground"
-      >
+      <span aria-hidden className="-ml-1 flex size-9 items-center justify-center rounded-lg text-muted-foreground">
         <MenuIcon className="size-5" />
       </span>
     </div>

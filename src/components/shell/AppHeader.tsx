@@ -9,6 +9,8 @@ import { MenuButtonPlaceholder, MobileMenu } from "./MobileMenu";
 import { NavLink } from "./NavLink";
 import { RushNavLink } from "./RushNavLink";
 import { StaffMenu } from "./StaffMenu";
+import { TeamLegend } from "./TeamLegend";
+import { teamActiveClass, teamDot, teamLinkClass } from "./team-tab";
 import { UserMenu } from "./UserMenu";
 
 const linkClass =
@@ -82,26 +84,29 @@ export function AppHeader({ user }: { user: CurrentUser }) {
           {user.isStaff && (
             <NavLink
               href="/admin"
-              className={linkClass}
-              activeClassName={activeClass}
+              className={teamLinkClass}
+              activeClassName={teamActiveClass}
               except={user.isMarketingLead ? ["/admin/rush-approvals"] : []}
             >
+              <span className={teamDot} aria-hidden />
               Design Pipeline
             </NavLink>
           )}
           {user.isMarketingLead && (
             <Suspense
               fallback={
-                <NavLink href="/admin/rush-approvals" className={linkClass} activeClassName={activeClass}>
+                <NavLink href="/admin/rush-approvals" className={teamLinkClass} activeClassName={teamActiveClass}>
+                  <span className={teamDot} aria-hidden />
                   Rush Approvals
                 </NavLink>
               }
             >
-              <RushNavLink className={linkClass} activeClassName={activeClass} />
+              <RushNavLink className={teamLinkClass} activeClassName={teamActiveClass} dot={teamDot} />
             </Suspense>
           )}
         </nav>
         <span className="flex-1 md:hidden" />
+        {user.isStaff && <TeamLegend />}
         <UserMenu
           name={user.fullName}
           email={user.email}

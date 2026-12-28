@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ABM_CHANNELS, abmChannelLabel, type AbmRecord } from "@/lib/content";
-import { type AbmInput, deleteAbm, saveAbm } from "../../actions";
+import { type AbmInput, deleteAbm, saveAbm } from "@/app/content/actions";
 
 // Account-Based Marketing (owner, Dec 28): each record is one use of this
 // content for one account, with one or more stakeholders. Grouped by account.
