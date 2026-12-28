@@ -12,12 +12,15 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import type { HubMenuItem } from "@/components/shell/HubMenu";
-import { PIPELINE_VIEWS } from "@/lib/content";
+import { CONTENT_STATUS_LABELS, MOVING_CONTENT_STATUSES } from "@/lib/content";
 
-// Content Hub's Marketing team menu (owner, Dec 28), in Creative Hub's order.
-// Content Pipeline has a dropdown of its views with counts; the red count is
-// New requests only (owner, Dec 29). Dashboard and Analytics come later.
+// Content Hub's Marketing team menu (owner, Dec 28; order and dropdowns Dec 29),
+// in Creative Hub's order. Content Pipeline: All / New Requests, red count =
+// New requests. In progress: the statuses still moving, with counts.
+// Dashboard and Analytics come later.
 export function contentMenu(counts: Record<string, number>): HubMenuItem[] {
+  const moving = MOVING_CONTENT_STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const loaded = counts.all !== undefined;
   return [
     { title: "Dashboard", icon: LayoutDashboardIcon },
     {
@@ -27,15 +30,32 @@ export function contentMenu(counts: Record<string, number>): HubMenuItem[] {
       count: counts.new_request ?? 0,
       group: {
         param: "status",
-        items: PIPELINE_VIEWS.map((v) => ({ label: v.label, value: v.key, count: counts[v.key] })),
+        items: [
+          { label: "All", value: "all", count: counts.all },
+          { label: "New Requests", value: "new_request", count: loaded ? (counts.new_request ?? 0) : undefined },
+        ],
+      },
+    },
+    {
+      title: "In progress",
+      icon: FilePenLineIcon,
+      href: "/content/in-progress",
+      count: loaded ? moving : undefined,
+      group: {
+        param: "status",
+        plainCount: true,
+        items: MOVING_CONTENT_STATUSES.map((s) => ({
+          label: CONTENT_STATUS_LABELS[s],
+          value: s,
+          count: loaded ? (counts[s] ?? 0) : undefined,
+        })),
       },
     },
     { title: "Completed Requests", icon: CircleCheckBigIcon, href: "/content/completed" },
     { title: "Deal Requests", icon: BriefcaseBusinessIcon, href: "/content/deals" },
     { title: "ABM Requests", icon: TargetIcon, href: "/content/abm" },
-    { title: "Inactive Requests", icon: XCircleIcon, href: "/content/inactive" },
-    { title: "In progress", icon: FilePenLineIcon, href: "/content/in-progress" },
     { title: "Archive", icon: ArchiveIcon, href: "/content/archive" },
+    { title: "Inactive Requests", icon: XCircleIcon, href: "/content/inactive" },
     { title: "Feedback", icon: MessageSquareHeartIcon, href: "/content/feedback" },
     { title: "Analytics", icon: BarChart3Icon },
     { title: "Hub settings", icon: SettingsIcon, href: "/content/settings" },

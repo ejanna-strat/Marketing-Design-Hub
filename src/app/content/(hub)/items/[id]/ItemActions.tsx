@@ -33,7 +33,7 @@ export function ItemActions({ item, lists }: { item: ContentItem; lists: Content
       }
       setConfirming(false);
       toast.success(archive ? "Archived" : "Restored");
-      if (archive) router.push(item.stage === "completed" ? "/content/library" : "/content/in-progress");
+      if (archive) router.push(item.stage === "completed" ? "/content/library" : "/content/in-progress/library");
     });
   return (
     <div className="flex shrink-0 gap-2">

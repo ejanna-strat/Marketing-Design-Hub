@@ -61,11 +61,11 @@ function useRun() {
 }
 
 // The writer's turn on a new request (owner, Dec 29, like Creative Hub):
-// Accept (set the due date), Propose new deadline (the requester accepts or
+// Accept (due date = the requester's date, owner Dec 29), Propose new deadline (the requester accepts or
 // cancels) or Return (with a reason).
 export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: boolean }) {
   const { pending, run } = useRun();
-  const [dialog, setDialog] = useState<"accept" | "propose" | "return" | null>(null);
+  const [dialog, setDialog] = useState<"propose" | "return" | null>(null);
   const [date, setDate] = useState(req.needed_by);
   const [text, setText] = useState("");
   if (req.status === "returned")
@@ -81,7 +81,7 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
     return <ActionBanner tone="amber" icon={XCircleIcon} title="Canceled" hint={req.cancel_reason ?? undefined} />;
   if (req.status !== "new_request") return null;
   const open = (d: typeof dialog) => {
-    setDate(d === "propose" ? "" : req.needed_by);
+    setDate("");
     setText("");
     setDialog(d);
   };
@@ -95,13 +95,17 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
           req.proposed_due
             ? `Proposed ${day(req.proposed_due)}${req.proposed_note ? ` (${req.proposed_note})` : ""}. They can accept it or cancel the request.`
             : canHandle
-              ? "Accept it and set the due date, propose a later deadline, or return it to the requester with a reason."
+              ? `Accept it (due ${day(req.needed_by)}, the requester's date), propose a later deadline, or return it with a reason.`
               : "The content writer accepts or returns new requests."
         }
       >
         {canHandle && (
           <>
-            <Button size="lg" onClick={() => open("accept")}>
+            <Button
+              size="lg"
+              disabled={pending}
+              onClick={() => run(() => acceptContentRequest(req.id), `Accepted, due ${day(req.needed_by)}`)}
+            >
               <CheckIcon />
               Accept
             </Button>
@@ -119,35 +123,26 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              {dialog === "accept"
-                ? "Accept the request"
-                : dialog === "propose"
-                  ? "Propose a new deadline"
-                  : "Return the request"}
-            </DialogTitle>
+            <DialogTitle>{dialog === "propose" ? "Propose a new deadline" : "Return the request"}</DialogTitle>
             <DialogDescription>
-              {dialog === "accept"
-                ? `Set the due date, on or before the requester's date (${day(req.needed_by)}).`
-                : dialog === "propose"
-                  ? `A date later than the requester's (${day(req.needed_by)}). They accept it or cancel the request.`
-                  : "The requester sees the reason and can file a new request."}
+              {dialog === "propose"
+                ? `A date later than the requester's (${day(req.needed_by)}). They accept it or cancel the request.`
+                : "The requester sees the reason and can file a new request."}
             </DialogDescription>
           </DialogHeader>
-          {dialog !== "return" && (
+          {dialog === "propose" && (
             <div className="space-y-1.5">
-              <Label htmlFor="flow-date">{dialog === "accept" ? "Due date" : "New deadline"}</Label>
+              <Label htmlFor="flow-date">New deadline</Label>
               <Input
                 id="flow-date"
                 type="date"
                 value={date}
-                min={dialog === "propose" ? req.needed_by : undefined}
-                max={dialog === "accept" ? req.needed_by : undefined}
+                min={req.needed_by}
                 onChange={(e) => setDate(e.target.value)}
               />
             </div>
           )}
-          {dialog !== "accept" && (
+          {dialog && (
             <div className="space-y-1.5">
               <Label htmlFor="flow-text">{dialog === "return" ? "Reason" : "Note for the requester (optional)"}</Label>
               <Textarea
@@ -169,17 +164,13 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
               onClick={() =>
                 run(
                   () =>
-                    dialog === "accept"
-                      ? acceptContentRequest(req.id, date)
-                      : dialog === "propose"
-                        ? proposeContentDue(req.id, date, text)
-                        : returnContentRequest(req.id, text),
-                  dialog === "accept" ? "Accepted" : dialog === "propose" ? "New deadline sent" : "Returned",
+                    dialog === "propose" ? proposeContentDue(req.id, date, text) : returnContentRequest(req.id, text),
+                  dialog === "propose" ? "New deadline sent" : "Returned",
                   () => setDialog(null),
                 )
               }
             >
-              {dialog === "accept" ? "Accept" : dialog === "propose" ? "Send to the requester" : "Return"}
+              {dialog === "propose" ? "Send to the requester" : "Return"}
             </Button>
           </DialogFooter>
         </DialogContent>
