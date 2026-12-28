@@ -165,7 +165,10 @@ export function RequestSections({ view, editHref }: { view: RequestView; editHre
           )
         }
       >
-        <Row label="Requested by">{`${r.requester_name} (${r.requester_email})`}</Row>
+        {/* Marketing initiated content has no requester (owner, Dec 29). */}
+        <Row label={r.marketing_initiated ? "Filed by (Marketing initiated)" : "Requested by"}>
+          {`${r.requester_name} (${r.requester_email})`}
+        </Row>
         <Row label="Business Unit">{view.team}</Row>
         <Row label="Requested on">{day(r.created_at)}</Row>
         <Row label="Needed by">{day(r.needed_by)}</Row>

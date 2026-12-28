@@ -59,7 +59,7 @@ export function ContentBox({
           <>
             {row(
               "Content request",
-              <span className="inline-flex flex-wrap items-center gap-2">
+              <span className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/content/pipeline/${content.code}`}
                   className="font-mono font-medium text-brand hover:underline"
@@ -72,7 +72,8 @@ export function ContentBox({
                 >
                   {CONTENT_STATUS_LABELS[content.status] ?? content.status}
                 </span>
-                <span className="text-muted-foreground">{content.title}</span>
+                {/* The title on its own line, like the Design box (owner, Dec 29). */}
+                <span className="basis-full text-muted-foreground">{content.title}</span>
               </span>,
             )}
             {row("Due date", content.due ? format(parseISO(content.due), "MMM d, yyyy") : "—")}

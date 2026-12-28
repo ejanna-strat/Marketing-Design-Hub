@@ -137,7 +137,8 @@ function FeedbackDialog({
   const C = CONTENT_FEEDBACK;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      {/* No focus on the first star when it opens: focus previews 1 star (owner, Dec 29). */}
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Share feedback</DialogTitle>
           <DialogDescription>

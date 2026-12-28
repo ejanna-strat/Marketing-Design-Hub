@@ -175,7 +175,8 @@ export type Database = {
           item_id: string;
           account: string;
           stakeholders: Json;
-          channel: string;
+          channel: string | null;
+          channels: string[];
           used_on: string | null;
           sent_by: string | null;
           notes: string | null;
@@ -188,7 +189,8 @@ export type Database = {
           item_id: string;
           account: string;
           stakeholders?: Json;
-          channel: string;
+          channel?: string | null;
+          channels?: string[];
           used_on?: string | null;
           sent_by?: string | null;
           notes?: string | null;
@@ -201,7 +203,8 @@ export type Database = {
           item_id?: string;
           account?: string;
           stakeholders?: Json;
-          channel?: string;
+          channel?: string | null;
+          channels?: string[];
           used_on?: string | null;
           sent_by?: string | null;
           notes?: string | null;
@@ -243,6 +246,8 @@ export type Database = {
       };
       content_items: {
         Row: {
+          archived_at: string | null;
+          archived_by: string | null;
           id: string;
           title: string;
           stage: string;
@@ -274,6 +279,8 @@ export type Database = {
           request_id: string | null;
         };
         Insert: {
+          archived_at?: string | null;
+          archived_by?: string | null;
           id?: string;
           title: string;
           stage?: string;
@@ -305,6 +312,8 @@ export type Database = {
           request_id?: string | null;
         };
         Update: {
+          archived_at?: string | null;
+          archived_by?: string | null;
           id?: string;
           title?: string;
           stage?: string;
@@ -354,6 +363,7 @@ export type Database = {
       };
       content_requests: {
         Row: {
+          marketing_initiated: boolean;
           id: string;
           request_code: string | null;
           requester_id: string;
@@ -413,6 +423,7 @@ export type Database = {
           abm_answers: Json;
         };
         Insert: {
+          marketing_initiated?: boolean;
           id?: string;
           request_code?: string | null;
           requester_id?: string;
@@ -472,6 +483,7 @@ export type Database = {
           abm_answers?: Json;
         };
         Update: {
+          marketing_initiated?: boolean;
           id?: string;
           request_code?: string | null;
           requester_id?: string;

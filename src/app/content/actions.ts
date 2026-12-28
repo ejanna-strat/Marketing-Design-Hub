@@ -106,12 +106,21 @@ export async function saveItem(input: ItemInput): Promise<Result & { id?: string
   return { ok: true, id: data.id };
 }
 
-export async function deleteItem(id: string): Promise<Result> {
-  await requireStaff();
+// Archive instead of delete (owner, Dec 29): nothing is lost; archived items
+// leave the Library and In progress and are hidden from non-Marketing.
+export async function archiveItem(id: string, archive: boolean): Promise<Result> {
+  const user = await requireStaff();
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
   const supabase = await createClient();
-  const { error } = await supabase.from("content_items").delete().eq("id", id);
-  if (error) return { ok: false, error: "We couldn't delete it. Please try again." };
+  const { error } = await supabase
+    .from("content_items")
+    .update(
+      archive
+        ? { archived_at: new Date().toISOString(), archived_by: user.id }
+        : { archived_at: null, archived_by: null },
+    )
+    .eq("id", id);
+  if (error) return { ok: false, error: "We couldn't change it. Please try again." };
   refresh();
   return { ok: true };
 }
@@ -122,8 +131,8 @@ const abmInput = z.object({
   id: z.uuid().optional(),
   item_id: z.uuid(),
   account: text(160),
-  stakeholders: z.array(z.object({ name: text(120), role: text(120) })).max(30),
-  channel: z.enum(ABM_CHANNELS.map((c) => c.value) as [string, ...string[]]),
+  stakeholders: z.array(z.object({ role: text(120) })).max(30),
+  channels: z.array(z.enum(ABM_CHANNELS.map((c) => c.value) as [string, ...string[]])).max(6),
   used_on: z.string(),
   sent_by: text(120),
   notes: text(2000),
@@ -137,16 +146,17 @@ export async function saveAbm(input: AbmInput): Promise<Result> {
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
   const d = parsed.data;
   if (!d.account.trim()) return { ok: false, error: "Please enter the account (the company)." };
-  const stakeholders = d.stakeholders
-    .map((s) => ({ name: s.name.trim(), role: s.role.trim() }))
-    .filter((s) => s.name || s.role);
-  if (stakeholders.some((s) => !s.name)) return { ok: false, error: "Each stakeholder needs a name." };
+  // Roles only (owner, Dec 29: no names for now).
+  const stakeholders = d.stakeholders.map((s) => ({ role: s.role.trim() })).filter((s) => s.role);
+  const channels = [...new Set(d.channels)];
+  if (!channels.length) return { ok: false, error: "Please tick where it was used." };
   if (d.used_on && !/^\d{4}-\d{2}-\d{2}$/.test(d.used_on)) return { ok: false, error: "Please enter a valid date." };
   const row = {
     item_id: d.item_id,
     account: d.account.trim(),
     stakeholders,
-    channel: d.channel,
+    channels,
+    channel: channels[0],
     used_on: d.used_on || null,
     sent_by: d.sent_by.trim() || null,
     notes: d.notes.trim() || null,
@@ -371,6 +381,8 @@ const requestInput = z.object({
   deal_size: text(20),
   is_abm: z.enum(["", "yes", "no"]),
   abm_answers: z.record(z.string(), z.union([text(5000), z.array(text(300)).max(30)])),
+  // The content writer's own content (owner, Dec 29): no "Requested by".
+  marketing_initiated: z.boolean(),
 });
 export type ContentRequestInput = z.infer<typeof requestInput>;
 type FormResult = { ok: false; error: string; field?: string };
@@ -381,7 +393,7 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // first missing or invalid field.
 async function checkRequest(
   input: ContentRequestInput,
-  user: { isStaff: boolean },
+  user: { isStaff: boolean; isSuperAdmin: boolean; isContentWriter: boolean },
   supabase: Awaited<ReturnType<typeof createClient>>,
   // The ABM question is asked when the section is on, or the request already has ABM details.
   askAbm: boolean,
@@ -489,6 +501,8 @@ async function checkRequest(
       deal_name: d.is_deal === "yes" ? d.deal_name.trim() : null,
       deal_size: d.is_deal === "yes" ? Number(d.deal_size.replace(/,/g, "")) : null,
       ...(askAbm ? { is_abm: d.is_abm === "yes", abm_answers: d.is_abm === "yes" ? answers : {} } : {}),
+      // Only content writers (and Super Admins) tick Marketing initiated.
+      ...(canHandleContent(user) ? { marketing_initiated: d.marketing_initiated } : {}),
     },
   };
 }
@@ -847,7 +861,8 @@ export async function saveFormOption(input: {
   await requireStaff();
   const value = input.value.trim();
   if (!value || value.length > 160) return { ok: false, error: "Please enter the choice (up to 160 characters)." };
-  if (!["request_type", "channel", "draft_format"].includes(input.list_key)) return { ok: false, error: "Not found." };
+  if (!["request_type", "channel", "draft_format", "abm_account"].includes(input.list_key))
+    return { ok: false, error: "Not found." };
   if (input.id && !z.uuid().safeParse(input.id).success) return { ok: false, error: "Not found." };
   const supabase = await createClient();
   const { error } = input.id

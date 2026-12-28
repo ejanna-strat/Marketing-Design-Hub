@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { AbmSettings } from "./AbmSettings";
 import { ContentSettingsEditor } from "./ContentSettingsEditor";
-import { FormOptionsEditor, RevisionRoundsEditor } from "./RequestSettings";
+import { FormOptionsEditor, RevisionRoundsEditor, ListCard } from "./RequestSettings";
 
 const TABS = [
   { key: "general", label: "General" },
@@ -60,7 +60,16 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
       ) : current === "rounds" ? (
         <RevisionRoundsEditor types={types ?? []} />
       ) : current === "abm" ? (
-        <AbmSettings shown={settings.show_abm_section} questions={await loadAbmQuestions(supabase, true)} />
+        <div className="space-y-6">
+          <AbmSettings shown={settings.show_abm_section} questions={await loadAbmQuestions(supabase, true)} />
+          {/* The Account dropdown on ABM records (owner, Dec 29). */}
+          <ListCard
+            listKey="abm_account"
+            title="Accounts"
+            hint="The Account dropdown on each library item's ABM records."
+            options={options.filter((o) => o.list_key === "abm_account")}
+          />
+        </div>
       ) : current === "faqs" ? (
         <section className="space-y-3">
           <p className="text-sm text-muted-foreground">

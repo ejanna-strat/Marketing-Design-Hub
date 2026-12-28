@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,7 +42,7 @@ export function AbmSection({
   const groups = new Map<string, AbmRecord[]>();
   for (const r of records) groups.set(r.account, [...(groups.get(r.account) ?? []), r]);
   const people = (list: AbmRecord[]) =>
-    new Set(list.flatMap((r) => r.stakeholders.map((s) => s.name.toLowerCase()))).size;
+    new Set(list.flatMap((r) => r.stakeholders.map((s) => s.role.toLowerCase()).filter(Boolean))).size;
 
   return (
     <section className="space-y-3 rounded-xl border p-4">
@@ -70,7 +71,7 @@ export function AbmSection({
             <span className="font-medium">{account}</span>
             <span className="text-xs text-muted-foreground">
               {list.length} {list.length === 1 ? "use" : "uses"} · {people(list)}{" "}
-              {people(list) === 1 ? "stakeholder" : "stakeholders"}
+              {people(list) === 1 ? "stakeholder role" : "stakeholder roles"}
             </span>
           </div>
           <ul className="divide-y">
@@ -81,18 +82,16 @@ export function AbmSection({
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                       <span>{r.used_on ? format(parseISO(r.used_on), "MMM d, yyyy") : "Date not set"}</span>
-                      <span>{abmChannelLabel(r.channel)}</span>
+                      <span>{r.channels.map(abmChannelLabel).join(", ")}</span>
                       {r.sent_by && <span>Sent by {r.sent_by}</span>}
                     </p>
-                    {r.stakeholders.length > 0 && (
+                    {r.stakeholders.some((s) => s.role) && (
                       <p>
-                        {r.stakeholders.map((s, i) => (
-                          <span key={i}>
-                            {i > 0 && ", "}
-                            <span className="font-medium">{s.name}</span>
-                            {s.role && <span className="text-muted-foreground"> ({s.role})</span>}
-                          </span>
-                        ))}
+                        <span className="text-muted-foreground">Stakeholder roles: </span>
+                        {r.stakeholders
+                          .map((s) => s.role)
+                          .filter(Boolean)
+                          .join(", ")}
                       </p>
                     )}
                     {r.notes && <p className="whitespace-pre-line text-muted-foreground">{r.notes}</p>}
@@ -162,8 +161,10 @@ function AbmDialog({
     id: record?.id,
     item_id: itemId,
     account: record?.account ?? "",
-    stakeholders: record?.stakeholders.length ? record.stakeholders : [{ name: "", role: "" }],
-    channel: record?.channel ?? "email",
+    stakeholders: record?.stakeholders.some((s) => s.role)
+      ? record.stakeholders.filter((s) => s.role).map((s) => ({ role: s.role }))
+      : [{ role: "" }],
+    channels: record?.channels ?? [],
     used_on: record?.used_on ?? "",
     sent_by: record?.sent_by ?? "",
     notes: record?.notes ?? "",
@@ -172,8 +173,10 @@ function AbmDialog({
   const [v, setV] = useState<AbmInput>(start);
   const dirty = JSON.stringify(v) !== initial;
   const { tryClose, guard } = useLeaveGuard({ dirty, onClose, onSave: () => formRef.current?.requestSubmit() });
-  const setPerson = (i: number, key: "name" | "role", value: string) =>
-    setV((x) => ({ ...x, stakeholders: x.stakeholders.map((s, j) => (j === i ? { ...s, [key]: value } : s)) }));
+  const setRole = (i: number, role: string) =>
+    setV((x) => ({ ...x, stakeholders: x.stakeholders.map((s, j) => (j === i ? { role } : s)) }));
+  // The Account list comes from Hub settings; a record's older account stays pickable.
+  const accountChoices = v.account && !accounts.includes(v.account) ? [v.account, ...accounts] : accounts;
 
   return (
     <Dialog open onOpenChange={(o) => !o && tryClose()}>
@@ -200,37 +203,32 @@ function AbmDialog({
         >
           <div className="space-y-1.5">
             <Label htmlFor="abm-account">Account</Label>
-            <Input
+            <select
               id="abm-account"
-              list="abm-accounts"
-              value={v.account}
-              maxLength={160}
               autoFocus
+              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+              value={v.account}
               onChange={(e) => setV({ ...v, account: e.target.value })}
-              placeholder="The company"
-            />
-            <datalist id="abm-accounts">
-              {accounts.map((a) => (
-                <option key={a} value={a} />
+            >
+              <option value="" disabled>
+                {accounts.length ? "Choose the account" : "No accounts yet (Hub settings → Account-Based Marketing)"}
+              </option>
+              {accountChoices.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Stakeholder(s)</legend>
+            <legend className="text-sm font-medium">Stakeholder role(s)</legend>
             {v.stakeholders.map((s, i) => (
               <div key={i} className="flex gap-2">
                 <Input
-                  value={s.name}
-                  maxLength={120}
-                  onChange={(e) => setPerson(i, "name", e.target.value)}
-                  placeholder="Name"
-                  aria-label={`Stakeholder ${i + 1} name`}
-                />
-                <Input
                   value={s.role}
                   maxLength={120}
-                  onChange={(e) => setPerson(i, "role", e.target.value)}
-                  placeholder="Role"
+                  onChange={(e) => setRole(i, e.target.value)}
+                  placeholder="Role, e.g. CTO"
                   aria-label={`Stakeholder ${i + 1} role`}
                 />
                 {v.stakeholders.length > 1 && (
@@ -250,28 +248,34 @@ function AbmDialog({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setV({ ...v, stakeholders: [...v.stakeholders, { name: "", role: "" }] })}
+              onClick={() => setV({ ...v, stakeholders: [...v.stakeholders, { role: "" }] })}
             >
               <PlusIcon />
-              Add stakeholder
+              Add role
             </Button>
           </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="abm-channel">Where it was used</Label>
-              <select
-                id="abm-channel"
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-                value={v.channel}
-                onChange={(e) => setV({ ...v, channel: e.target.value })}
-              >
-                {ABM_CHANNELS.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+          {/* Several places on the same date (owner, Dec 29). */}
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Where it was used</legend>
+            <p className="text-xs text-muted-foreground">Tick all that apply on the same date.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ABM_CHANNELS.map((c) => (
+                <label key={c.value} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={v.channels.includes(c.value)}
+                    onCheckedChange={(on) =>
+                      setV({
+                        ...v,
+                        channels: on ? [...v.channels, c.value] : v.channels.filter((x) => x !== c.value),
+                      })
+                    }
+                  />
+                  {c.label}
+                </label>
+              ))}
             </div>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="abm-date">Date sent or used</Label>
               <Input
@@ -307,7 +311,7 @@ function AbmDialog({
             <Button type="button" variant="outline" onClick={tryClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending || !dirty || !v.account.trim()}>
+            <Button type="submit" disabled={pending || !dirty || !v.account.trim() || !v.channels.length}>
               Save
             </Button>
           </DialogFooter>

@@ -48,8 +48,15 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
 
   const subtitle = (
     <>
-      {r.asset_type ?? r.request_type ?? "Content"} · Requested by {r.requester_name}
-      {view.team ? ` (${view.team})` : ""}
+      {r.asset_type ?? r.request_type ?? "Content"} ·{" "}
+      {r.marketing_initiated ? (
+        "Marketing initiated"
+      ) : (
+        <>
+          Requested by {r.requester_name}
+          {view.team ? ` (${view.team})` : ""}
+        </>
+      )}
     </>
   );
 
