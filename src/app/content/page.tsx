@@ -26,8 +26,10 @@ const actions: { href?: string; title: string; description: string; icon: typeof
     icon: ListChecksIcon,
   },
   {
+    href: "/content/library",
     title: "Share Feedback",
-    description: "Rate the content, the process and the design of a completed request.",
+    description:
+      "Open completed content in the Library and rate its content, design and (for your requests) the process.",
     icon: MessageSquareHeartIcon,
   },
 ];

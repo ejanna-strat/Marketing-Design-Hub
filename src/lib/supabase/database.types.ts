@@ -11,6 +11,69 @@ export type Database = {
   };
   public: {
     Tables: {
+      content_feedback: {
+        Row: {
+          id: string;
+          item_id: string;
+          user_id: string;
+          content_rating: number;
+          design_rating: number | null;
+          process_rating: number | null;
+          comments: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          item_id: string;
+          user_id?: string;
+          content_rating: number;
+          design_rating?: number | null;
+          process_rating?: number | null;
+          comments?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          item_id?: string;
+          user_id?: string;
+          content_rating?: number;
+          design_rating?: number | null;
+          process_rating?: number | null;
+          comments?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      content_form_options: {
+        Row: {
+          id: string;
+          list_key: string;
+          value: string;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          list_key: string;
+          value: string;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          list_key?: string;
+          value?: string;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       content_abm_records: {
         Row: {
           id: string;
@@ -60,6 +123,7 @@ export type Database = {
           sort_order: number;
           active: boolean;
           created_at: string;
+          revision_limit: number | null;
         };
         Insert: {
           id?: string;
@@ -67,6 +131,7 @@ export type Database = {
           sort_order?: number;
           active?: boolean;
           created_at?: string;
+          revision_limit?: number | null;
         };
         Update: {
           id?: string;
@@ -74,6 +139,7 @@ export type Database = {
           sort_order?: number;
           active?: boolean;
           created_at?: string;
+          revision_limit?: number | null;
         };
         Relationships: [];
       };
@@ -213,6 +279,12 @@ export type Database = {
           status: string;
           created_at: string;
           updated_at: string;
+          title: string | null;
+          campaign: string | null;
+          sub_campaign: string | null;
+          campaign_notes: string | null;
+          industry: string | null;
+          services: string[];
         };
         Insert: {
           id?: string;
@@ -221,7 +293,7 @@ export type Database = {
           requester_name: string;
           requester_email: string;
           team_id?: string | null;
-          campaigns: string[];
+          campaigns?: string[];
           request_type: string;
           objectives: string;
           audience: string;
@@ -241,6 +313,12 @@ export type Database = {
           status?: string;
           created_at?: string;
           updated_at?: string;
+          title?: string | null;
+          campaign?: string | null;
+          sub_campaign?: string | null;
+          campaign_notes?: string | null;
+          industry?: string | null;
+          services?: string[];
         };
         Update: {
           id?: string;
@@ -269,6 +347,12 @@ export type Database = {
           status?: string;
           created_at?: string;
           updated_at?: string;
+          title?: string | null;
+          campaign?: string | null;
+          sub_campaign?: string | null;
+          campaign_notes?: string | null;
+          industry?: string | null;
+          services?: string[];
         };
         Relationships: [];
       };

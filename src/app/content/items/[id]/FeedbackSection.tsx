@@ -1,0 +1,217 @@
+"use client";
+
+import { MessageSquareHeartIcon } from "lucide-react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { StarRating, StarsDisplay } from "@/components/feedback/Stars";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { CONTENT_FEEDBACK, type ContentFeedback } from "@/lib/content";
+import { saveContentFeedback } from "../../actions";
+
+const avg = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+
+// Feedback on a library item (owner, Dec 28): anyone who can see a completed
+// item rates Content and Design / Layout (or Not applicable), with comments.
+// Process is asked only on content the person requested (with the request
+// workflow). Marketing sees the averages and everyone's comments.
+export function FeedbackSection({
+  itemId,
+  completed,
+  mine,
+  all,
+  isStaff,
+}: {
+  itemId: string;
+  completed: boolean;
+  mine: ContentFeedback | null;
+  all: ContentFeedback[];
+  isStaff: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const content = avg(all.map((f) => f.content_rating));
+  const design = avg(all.flatMap((f) => (f.design_rating ? [f.design_rating] : [])));
+  const process = avg(all.flatMap((f) => (f.process_rating ? [f.process_rating] : [])));
+  const comments = all.filter((f) => f.comments);
+
+  return (
+    <section className="space-y-3 rounded-xl border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Feedback</h2>
+          <p className="text-sm text-muted-foreground">
+            {completed
+              ? mine
+                ? "Thank you for your feedback. You can change it any time."
+                : "How did this content work for you? Rate the content and its design."
+              : "Feedback opens once the content is completed."}
+          </p>
+        </div>
+        {completed && (
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            <MessageSquareHeartIcon />
+            {mine ? "Edit my feedback" : "Share feedback"}
+          </Button>
+        )}
+      </div>
+      {isStaff && all.length > 0 && (
+        <div className="space-y-3 rounded-lg bg-muted/40 p-3 text-sm">
+          <p className="font-medium">
+            {all.length} {all.length === 1 ? "rating" : "ratings"}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(
+              [
+                ["Content", content],
+                ["Design / Layout", design],
+                ["Process", process],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <p className="text-xs text-muted-foreground">{label}</p>
+                {value === null ? (
+                  <p className="text-muted-foreground">—</p>
+                ) : (
+                  <p className="flex items-center gap-1.5">
+                    <StarsDisplay value={value} />
+                    <span className="tabular-nums">{value.toFixed(1)}</span>
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+          {comments.length > 0 && (
+            <ul className="space-y-1.5 border-t pt-2">
+              {comments.map((f) => (
+                <li key={f.id} className="whitespace-pre-line text-muted-foreground">
+                  &ldquo;{f.comments}&rdquo;
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {open && <FeedbackDialog itemId={itemId} mine={mine} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+function FeedbackDialog({
+  itemId,
+  mine,
+  onClose,
+}: {
+  itemId: string;
+  mine: ContentFeedback | null;
+  onClose: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [content, setContent] = useState(mine?.content_rating ?? 0);
+  const [design, setDesign] = useState(mine?.design_rating ?? 0);
+  const [noDesign, setNoDesign] = useState(mine ? mine.design_rating === null : false);
+  const [comments, setComments] = useState(mine?.comments ?? "");
+  const [tried, setTried] = useState(false);
+  const C = CONTENT_FEEDBACK;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Share feedback</DialogTitle>
+          <DialogDescription>
+            We&apos;d love to know how we did. Your feedback helps us improve the content and the outputs we deliver.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-5">
+          <div className="space-y-1.5">
+            <Label>{C.content.heading}</Label>
+            <p className="text-sm text-muted-foreground">{C.content.question}</p>
+            <StarRating
+              name={C.content.heading}
+              value={content}
+              onChange={setContent}
+              levels={C.content.levels}
+              invalid={tried && !content}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>{C.design.heading}</Label>
+            <p className="text-sm text-muted-foreground">{C.design.question}</p>
+            {!noDesign && (
+              <StarRating
+                name={C.design.heading}
+                value={design}
+                onChange={setDesign}
+                levels={C.design.levels}
+                invalid={tried && !design}
+              />
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={noDesign} onCheckedChange={(c) => setNoDesign(c === true)} />
+              Not applicable (no design or layout)
+            </label>
+          </div>
+          <div className="space-y-1.5 rounded-lg border border-dashed p-3">
+            <Label className="text-muted-foreground">{C.process.heading}</Label>
+            <p className="text-sm text-muted-foreground">
+              Asked only on content you requested through the Content Hub, once you receive it.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="feedback-comments">{C.comments.heading}</Label>
+            <p className="text-sm text-muted-foreground">{C.comments.question}</p>
+            <Textarea
+              id="feedback-comments"
+              rows={4}
+              maxLength={2000}
+              value={comments}
+              onChange={(e) => setComments(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setTried(true);
+              if (!content || (!noDesign && !design)) {
+                toast.error(
+                  !content ? "Please rate the content." : "Please rate the design and layout, or tick Not applicable.",
+                );
+                return;
+              }
+              startTransition(async () => {
+                const result = await saveContentFeedback({
+                  item_id: itemId,
+                  content,
+                  design: noDesign ? null : design,
+                  comments,
+                });
+                if (!result.ok) {
+                  toast.error(result.error);
+                  return;
+                }
+                toast.success("Thank you for your feedback!");
+                onClose();
+              });
+            }}
+          >
+            Submit feedback
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

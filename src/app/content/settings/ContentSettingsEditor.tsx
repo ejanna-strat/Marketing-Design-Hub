@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { ContentSettings } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
 import { deleteAssetType, importLibrary, type ImportSummary, saveAssetType, saveContentSettings } from "../actions";
@@ -38,42 +37,12 @@ export function ContentSettingsEditor({
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-xl font-semibold">Hub settings</h1>
-
       <Card>
         <CardHeader>
-          <CardTitle>Requests and visibility</CardTitle>
+          <CardTitle>Visibility</CardTitle>
           <CardDescription>Changes save straight away.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="revision-limit">Revision rounds per request</Label>
-            <select
-              id="revision-limit"
-              className="h-9 w-56 rounded-md border bg-transparent px-3 text-sm"
-              value={settings.revision_limit ?? ""}
-              disabled={pending}
-              onChange={(e) =>
-                run(
-                  () =>
-                    saveContentSettings({
-                      revision_limit: e.target.value ? Number(e.target.value) : null,
-                      show_hidden_to_all: settings.show_hidden_to_all,
-                    }),
-                  undefined,
-                  "Saved",
-                )
-              }
-            >
-              <option value="">No limit</option>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? "round" : "rounds"}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">Used once the request workflow is built.</p>
-          </div>
           <label className="flex items-start gap-2 text-sm">
             <Checkbox
               className="mt-0.5"
@@ -104,7 +73,7 @@ export function ContentSettingsEditor({
           <CardTitle>Asset types</CardTitle>
           <CardDescription>
             The choices for Asset type. Renaming one updates the items that use it; a type in use is hidden instead of
-            deleted.
+            deleted. Revision rounds per asset type are in the Revision rounds tab.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">

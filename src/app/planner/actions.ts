@@ -184,7 +184,10 @@ export async function savePost(input: PostInput): Promise<Result> {
     if (v === undefined || isNA(v)) continue;
     const allowed = optionsFor(field, values[field.depends_on!]);
     const list = Array.isArray(v) ? v : [v];
-    if (list.some((x) => !x.startsWith(OTHER_PREFIX) && !allowed.includes(x))) {
+    const parentValue = values[field.depends_on!];
+    const noParent = !parentValue || (Array.isArray(parentValue) && !parentValue.length);
+    // "Other" needs the parent answered too (owner, Dec 28).
+    if (list.some((x) => (x.startsWith(OTHER_PREFIX) ? noParent && !!x : !allowed.includes(x)))) {
       const parent = fields.find((f) => f.key === field.depends_on)?.label ?? "the field it depends on";
       return {
         ok: false,

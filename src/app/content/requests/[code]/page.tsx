@@ -52,7 +52,12 @@ export default async function ContentRequestPage({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-mono text-2xl font-semibold">{r.request_code}</h1>
+        <h1 className="text-2xl font-semibold">
+          <span className="font-mono">{r.request_code}</span>
+          {r.title && (
+            <span className="block text-lg font-medium text-muted-foreground sm:inline sm:pl-3">{r.title}</span>
+          )}
+        </h1>
         <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium">
           {CONTENT_STATUS_LABELS[r.status] ?? r.status}
         </span>
@@ -63,10 +68,16 @@ export default async function ContentRequestPage({
           {row("Business Unit", team?.name ?? "—")}
           {row("Requested on", format(parseISO(r.created_at), "MMM d, yyyy"))}
           {row("Needed by", format(parseISO(r.needed_by), "MMM d, yyyy"))}
-          {row("Campaign alignment", r.campaigns.join(", "))}
+          {r.title && row("Request Title", r.title)}
+          {r.campaign && row("Campaign", [r.campaign, r.sub_campaign].filter(Boolean).join(" › "))}
+          {r.campaign_notes && row("Campaign remarks", r.campaign_notes)}
+          {r.campaigns.length > 0 && row("Campaign alignment", r.campaigns.join(", "))}
           {row("Request", r.request_type)}
-          {row("Objectives", r.objectives)}
-          {row("Audience", r.audience)}
+          {row("Purpose and objective", r.objectives)}
+          {row("Target audience", r.audience)}
+          {r.industry && row("Industry", r.industry === "N/A" ? "Not applicable" : r.industry)}
+          {r.services.length > 0 &&
+            row("Service", r.services.map((x) => (x === "N/A" ? "Not applicable" : x)).join(", "))}
           {row("Channel/s", r.channels.join(", "))}
           {row("Format of the draft", r.draft_format)}
           {row("Word or character count", r.word_count)}
