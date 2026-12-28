@@ -9,7 +9,11 @@ export default async function FaqsPage() {
   if (!user.canEditFaqs) redirect(user.canOpenSettings ? "/settings" : "/admin/pipeline");
   const supabase = await createClient();
 
-  const { data: faqs, error } = await supabase.from("faqs").select("id, question, answer, visible").order("position");
+  const { data: faqs, error } = await supabase
+    .from("faqs")
+    .select("id, question, answer, visible")
+    .eq("hub", "creative")
+    .order("position");
   if (error) throw new Error(error.message);
 
   return (

@@ -57,7 +57,7 @@ export function ItemActions({ item, lists }: { item: ContentItem; lists: Content
                     return;
                   }
                   toast.success("Deleted");
-                  router.push(item.stage === "completed" ? "/content" : "/content/in-progress");
+                  router.push(item.stage === "completed" ? "/content/library" : "/content/in-progress");
                 })
               }
             >

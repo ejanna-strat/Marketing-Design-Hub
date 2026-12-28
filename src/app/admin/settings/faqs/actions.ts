@@ -22,6 +22,8 @@ const faqSchema = z.object({
     .min(1, "Please enter the answer.")
     .max(5000, "Please keep the answer under 5,000 characters."),
   visible: z.boolean(),
+  // Which hub's home page (owner, Dec 28).
+  hub: z.enum(["creative", "content"]).default("creative"),
 });
 
 export type FaqInput = z.input<typeof faqSchema>;
@@ -34,6 +36,7 @@ function failed(error: { message: string }): Result {
 function refresh() {
   revalidatePath("/admin/settings/faqs");
   revalidatePath("/");
+  revalidatePath("/content", "layout");
 }
 
 // Adds an FAQ at the bottom of the list, or saves changes to one.
@@ -47,7 +50,7 @@ export async function saveFaq(input: FaqInput): Promise<Result> {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Please check the form.",
     };
-  const { id, question, answer, visible } = parsed.data;
+  const { id, question, answer, visible, hub } = parsed.data;
 
   const supabase = await createClient();
   if (id) {
@@ -65,6 +68,7 @@ export async function saveFaq(input: FaqInput): Promise<Result> {
     const { data: last } = await supabase
       .from("faqs")
       .select("position")
+      .eq("hub", hub)
       .order("position", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -72,6 +76,7 @@ export async function saveFaq(input: FaqInput): Promise<Result> {
       question,
       answer,
       visible,
+      hub,
       position: (last?.position ?? 0) + 1,
     });
     if (error) return failed(error);

@@ -487,6 +487,7 @@ export type Database = {
         Row: {
           answer: string;
           id: string;
+          hub: string;
           position: number;
           question: string;
           updated_at: string;
@@ -495,6 +496,7 @@ export type Database = {
         Insert: {
           answer: string;
           id?: string;
+          hub?: string;
           position: number;
           question: string;
           updated_at?: string;
@@ -503,6 +505,7 @@ export type Database = {
         Update: {
           answer?: string;
           id?: string;
+          hub?: string;
           position?: number;
           question?: string;
           updated_at?: string;

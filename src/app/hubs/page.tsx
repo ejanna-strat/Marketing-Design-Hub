@@ -83,32 +83,6 @@ export default async function HubsPage() {
             </span>
           </Link>
 
-          {/* Marketing Planner (was Social Media Planner; renamed by the owner Dec 17): Marketing team only. */}
-          {user.isStaff && (
-            <Link
-              href="/planner"
-              className="group flex flex-col gap-3 rounded-xl border bg-background p-6 shadow-sm transition hover:border-brand hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <span className="flex size-11 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                <CalendarDaysIcon className="size-6" aria-hidden />
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="font-brand text-xl font-bold text-brand">Marketing Planner</span>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
-                  Team only
-                </span>
-              </span>
-              <span className="flex-1 text-sm text-muted-foreground">
-                Plan the team&apos;s social media posts, announcements and emails, events and holidays by month or week,
-                keep ideas in one place and follow each entry&apos;s design request.
-              </span>
-              <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
-                Open the planner
-                <ArrowRightIcon className="size-4 transition group-hover:translate-x-0.5" aria-hidden />
-              </span>
-            </Link>
-          )}
-
           {/* Content Hub (owner, Dec 28): under construction. Everyone sees the
               card with the tag; only the Marketing team can open it for now. */}
           {(() => {
@@ -153,6 +127,32 @@ export default async function HubsPage() {
               </div>
             );
           })()}
+          {/* Marketing Planner (was Social Media Planner; renamed by the owner Dec 17): Marketing team only,
+              after the hubs everyone sees (owner, Dec 28). */}
+          {user.isStaff && (
+            <Link
+              href="/planner"
+              className="group flex flex-col gap-3 rounded-xl border bg-background p-6 shadow-sm transition hover:border-brand hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <span className="flex size-11 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                <CalendarDaysIcon className="size-6" aria-hidden />
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="font-brand text-xl font-bold text-brand">Marketing Planner</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
+                  Team only
+                </span>
+              </span>
+              <span className="flex-1 text-sm text-muted-foreground">
+                Plan the team&apos;s social media posts, announcements and emails, events and holidays by month or week,
+                keep ideas in one place and follow each entry&apos;s design request.
+              </span>
+              <span className="inline-flex items-center gap-1 text-sm font-medium text-brand">
+                Open the planner
+                <ArrowRightIcon className="size-4 transition group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </Link>
+          )}
         </div>
       </main>
     </div>
