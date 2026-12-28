@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { StarRating, StarsDisplay } from "@/components/feedback/Stars";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -51,10 +52,10 @@ export function FeedbackSection({
   const overall = given.length ? given.reduce((a, b) => a + b, 0) / given.length : null;
 
   return (
-    <section className="space-y-3 rounded-xl border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Feedback</h2>
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <CardTitle>Feedback</CardTitle>
           <p className="text-sm text-muted-foreground">
             {completed
               ? mine
@@ -69,47 +70,49 @@ export function FeedbackSection({
             {mine ? "Edit my feedback" : "Share feedback"}
           </Button>
         )}
-      </div>
-      {isStaff && all.length > 0 && (
-        <div className="space-y-3 rounded-lg bg-muted/40 p-3 text-sm">
-          <p className="font-medium">
-            {all.length} {all.length === 1 ? "rating" : "ratings"}
-          </p>
-          <div className="grid gap-2 sm:grid-cols-4">
-            {(
-              [
-                ["Overall", overall],
-                ["Content", content],
-                ["Design / Layout", design],
-                ["Process", process],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <p className="text-xs text-muted-foreground">{label}</p>
-                {value === null ? (
-                  <p className="text-muted-foreground">—</p>
-                ) : (
-                  <p className="flex items-center gap-1.5">
-                    <StarsDisplay value={value} />
-                    <span className="tabular-nums">{value.toFixed(1)}</span>
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-          {comments.length > 0 && (
-            <ul className="space-y-1.5 border-t pt-2">
-              {comments.map((f) => (
-                <li key={f.id} className="whitespace-pre-line text-muted-foreground">
-                  &ldquo;{f.comments}&rdquo;
-                </li>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {isStaff && all.length > 0 && (
+          <div className="space-y-3 rounded-lg bg-muted/40 p-3 text-sm">
+            <p className="font-medium">
+              {all.length} {all.length === 1 ? "rating" : "ratings"}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-4">
+              {(
+                [
+                  ["Overall", overall],
+                  ["Content", content],
+                  ["Design / Layout", design],
+                  ["Process", process],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                  {value === null ? (
+                    <p className="text-muted-foreground">—</p>
+                  ) : (
+                    <p className="flex items-center gap-1.5">
+                      <StarsDisplay value={value} />
+                      <span className="tabular-nums">{value.toFixed(1)}</span>
+                    </p>
+                  )}
+                </div>
               ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {open && <FeedbackDialog itemId={itemId} mine={mine} askProcess={askProcess} onClose={() => setOpen(false)} />}
-    </section>
+            </div>
+            {comments.length > 0 && (
+              <ul className="space-y-1.5 border-t pt-2">
+                {comments.map((f) => (
+                  <li key={f.id} className="whitespace-pre-line text-muted-foreground">
+                    &ldquo;{f.comments}&rdquo;
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {open && <FeedbackDialog itemId={itemId} mine={mine} askProcess={askProcess} onClose={() => setOpen(false)} />}
+      </CardContent>
+    </Card>
   );
 }
 

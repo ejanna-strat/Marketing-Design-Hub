@@ -1,7 +1,7 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { CalendarClockIcon, CheckIcon, LibraryIcon, PaletteIcon, Undo2Icon } from "lucide-react";
+import { CalendarClockIcon, CheckIcon, LibraryIcon, PaletteIcon, Undo2Icon, XCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -30,12 +30,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CONTENT_STATUS_LABELS,
+  CONTENT_STATUS_STYLES,
   type ContentRequest,
   PICKABLE_CONTENT_STATUSES,
   TEMPLATE_STATUS_LABELS,
 } from "@/lib/content";
 import type { DesignInfo } from "@/app/content/request-view";
+import { ActionBanner, Field } from "@/components/request-page";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/StatusBadge";
+import { cn } from "@/lib/utils";
 
 type Result = { ok: true } | { ok: false; error: string };
 const day = (v: string | null) => (v ? format(parseISO(v), "MMM d, yyyy") : "—");
@@ -65,16 +69,15 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
   const [text, setText] = useState("");
   if (req.status === "returned")
     return (
-      <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-        <strong>Returned.</strong> {req.return_reason}
-      </p>
+      <ActionBanner
+        tone="red"
+        icon={Undo2Icon}
+        title="Returned to the requester"
+        hint={req.return_reason ?? undefined}
+      />
     );
   if (req.status === "cancelled")
-    return (
-      <p className="rounded-xl border bg-muted/50 p-3 text-sm">
-        <strong>Canceled.</strong> {req.cancel_reason}
-      </p>
-    );
+    return <ActionBanner tone="amber" icon={XCircleIcon} title="Canceled" hint={req.cancel_reason ?? undefined} />;
   if (req.status !== "new_request") return null;
   const open = (d: typeof dialog) => {
     setDate(d === "propose" ? "" : req.needed_by);
@@ -82,36 +85,36 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
     setDialog(d);
   };
   return (
-    <div className="space-y-3 rounded-xl border border-brand/30 bg-brand-soft/60 p-4">
-      {req.proposed_due ? (
-        <p className="text-sm">
-          <strong>Waiting for the requester</strong> to accept the new deadline of{" "}
-          <strong>{day(req.proposed_due)}</strong>
-          {req.proposed_note ? ` (${req.proposed_note})` : ""}. They can accept it or cancel the request.
-        </p>
-      ) : (
-        <p className="text-sm">
-          <strong>New request.</strong> Accept it and set the due date, propose a later deadline, or return it.
-        </p>
-      )}
-      {canHandle ? (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => open("accept")}>
-            <CheckIcon />
-            Accept
-          </Button>
-          <Button variant="outline" onClick={() => open("propose")}>
-            <CalendarClockIcon />
-            {req.proposed_due ? "Propose another deadline" : "Propose new deadline"}
-          </Button>
-          <Button variant="outline" className="text-destructive" onClick={() => open("return")}>
-            <Undo2Icon />
-            Return
-          </Button>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">The content writer accepts or returns new requests.</p>
-      )}
+    <>
+      <ActionBanner
+        title={
+          req.proposed_due ? "Waiting for the requester to accept the new deadline" : "New request waiting for review"
+        }
+        hint={
+          req.proposed_due
+            ? `Proposed ${day(req.proposed_due)}${req.proposed_note ? ` (${req.proposed_note})` : ""}. They can accept it or cancel the request.`
+            : canHandle
+              ? "Accept it and set the due date, propose a later deadline, or return it to the requester with a reason."
+              : "The content writer accepts or returns new requests."
+        }
+      >
+        {canHandle && (
+          <>
+            <Button size="lg" onClick={() => open("accept")}>
+              <CheckIcon />
+              Accept
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => open("propose")}>
+              <CalendarClockIcon />
+              {req.proposed_due ? "Propose another deadline" : "Dates not feasible"}
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => open("return")}>
+              <Undo2Icon />
+              Return
+            </Button>
+          </>
+        )}
+      </ActionBanner>
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -180,11 +183,12 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 
-// Pipeline: status, dates, links and Published (owner, Dec 29).
+// Pipeline: status, dates, links and Published (owner, Dec 29), in Creative
+// Hub's Pipeline grid (small labels over the values, three per row).
 export function PipelineCard({ req }: { req: ContentRequest }) {
   const { pending, run } = useRun();
   const start = (): PipelineInput => ({
@@ -202,114 +206,137 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
   const [reason, setReason] = useState("");
   const closed = ["cancelled", "returned"].includes(req.status);
   const statusOptions = [...new Set([req.status, ...PICKABLE_CONTENT_STATUSES])];
-  const row = (label: string, body: React.ReactNode) => (
-    <div className="grid gap-1 py-2.5 sm:grid-cols-[13rem_1fr] sm:items-center sm:gap-3">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm">{body}</dd>
-    </div>
-  );
+  const completed = req.status === "completed";
   return (
-    <section className="rounded-xl border bg-background">
-      <h2 className="border-b px-4 py-3 text-base font-semibold">Pipeline</h2>
-      <dl className="divide-y px-4">
-        {row(
-          "Status",
-          <select
-            aria-label="Status"
-            className="h-9 w-full max-w-64 rounded-md border bg-transparent px-3 text-sm"
-            value={req.status}
-            disabled={pending || req.status === "new_request" || closed}
-            onChange={(e) => {
-              if (e.target.value === "cancelled") {
-                setReason("");
-                setCancelling(true);
-                return;
-              }
-              run(() => setContentStatus(req.id, e.target.value), "Status changed");
-            }}
-          >
-            {statusOptions.map((s) => (
-              <option key={s} value={s} disabled={s === "new_request" || s === "returned"}>
-                {CONTENT_STATUS_LABELS[s] ?? s}
-              </option>
-            ))}
-          </select>,
-        )}
-        {row(
-          "Due date",
-          <Input
-            type="date"
-            className="max-w-48"
-            value={v.due_date}
-            disabled={closed}
-            onChange={(e) => setV({ ...v, due_date: e.target.value })}
-          />,
-        )}
-        {row("Date started", req.date_started ? day(req.date_started) : "— (fills in when set to In progress)")}
-        {row("Date completed", req.date_completed ? day(req.date_completed) : "— (fills in when set to Completed)")}
-        {row(
-          "Editable file link",
-          <Input
-            value={v.editable_link}
-            placeholder="https://…"
-            disabled={closed}
-            onChange={(e) => setV({ ...v, editable_link: e.target.value })}
-          />,
-        )}
-        {row(
-          "Final output link",
-          <Input
-            value={v.final_link}
-            placeholder="https://… (needed to complete)"
-            disabled={closed}
-            onChange={(e) => setV({ ...v, final_link: e.target.value })}
-          />,
-        )}
-        {req.status === "completed" &&
-          row(
-            "Published",
-            <label className="flex items-center gap-2">
-              <Checkbox checked={v.published} onCheckedChange={(c) => setV({ ...v, published: c === true })} />
-              Released publicly
-            </label>,
-          )}
-        {req.status === "completed" &&
-          v.published &&
-          row(
-            "Website link",
-            <Input
-              value={v.website_link}
-              placeholder="https://…"
-              onChange={(e) => setV({ ...v, website_link: e.target.value })}
-            />,
-          )}
-        {req.status === "completed" &&
-          v.published &&
-          row(
-            "YouTube link",
-            <Input
-              value={v.youtube_link}
-              placeholder="https://… (if published on YouTube)"
-              onChange={(e) => setV({ ...v, youtube_link: e.target.value })}
-            />,
-          )}
-      </dl>
-      {!closed && (
-        <div className="flex justify-end border-t px-4 py-3">
-          <Button
-            disabled={pending || !dirty}
-            onClick={() =>
-              run(
-                () => saveContentPipeline(req.id, v),
-                "Saved",
-                () => setInitial(JSON.stringify(v)),
-              )
+    <Card>
+      <CardHeader>
+        <CardTitle>Pipeline</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field
+            label="Status"
+            value={
+              <select
+                aria-label="Status"
+                className={cn("h-8 rounded-full border-0 px-3 text-xs font-medium", CONTENT_STATUS_STYLES[req.status])}
+                value={req.status}
+                disabled={pending || req.status === "new_request" || closed}
+                onChange={(e) => {
+                  if (e.target.value === "cancelled") {
+                    setReason("");
+                    setCancelling(true);
+                    return;
+                  }
+                  run(() => setContentStatus(req.id, e.target.value), "Status changed");
+                }}
+              >
+                {statusOptions.map((st) => (
+                  <option key={st} value={st} disabled={st === "new_request" || st === "returned"}>
+                    {CONTENT_STATUS_LABELS[st] ?? st}
+                  </option>
+                ))}
+              </select>
             }
-          >
-            Save
-          </Button>
-        </div>
-      )}
+          />
+          <Field
+            label="Due date"
+            value={
+              <Input
+                type="date"
+                className="h-8 max-w-44"
+                value={v.due_date}
+                disabled={closed}
+                onChange={(e) => setV({ ...v, due_date: e.target.value })}
+              />
+            }
+          />
+          <Field label="Needed by (requester)" value={day(req.needed_by)} />
+          <Field label="Date started" value={req.date_started ? day(req.date_started) : null} />
+          <Field label="Date completed" value={req.date_completed ? day(req.date_completed) : null} />
+          <Field
+            label="Editable file link"
+            value={
+              <Input
+                className="h-8"
+                value={v.editable_link}
+                placeholder="https://…"
+                disabled={closed}
+                onChange={(e) => setV({ ...v, editable_link: e.target.value })}
+              />
+            }
+          />
+          <Field
+            label="Final output link"
+            value={
+              <Input
+                className="h-8"
+                value={v.final_link}
+                placeholder="https://… (needed to complete)"
+                disabled={closed}
+                onChange={(e) => setV({ ...v, final_link: e.target.value })}
+              />
+            }
+          />
+          {completed && (
+            <Field
+              label="Published"
+              value={
+                <label className="flex items-center gap-2">
+                  <Checkbox checked={v.published} onCheckedChange={(c) => setV({ ...v, published: c === true })} />
+                  Released publicly
+                </label>
+              }
+            />
+          )}
+          {completed && v.published && (
+            <Field
+              label="Website link"
+              value={
+                <Input
+                  className="h-8"
+                  value={v.website_link}
+                  placeholder="https://…"
+                  onChange={(e) => setV({ ...v, website_link: e.target.value })}
+                />
+              }
+            />
+          )}
+          {completed && v.published && (
+            <Field
+              label="YouTube link"
+              value={
+                <Input
+                  className="h-8"
+                  value={v.youtube_link}
+                  placeholder="https://… (if on YouTube)"
+                  onChange={(e) => setV({ ...v, youtube_link: e.target.value })}
+                />
+              }
+            />
+          )}
+        </dl>
+        {!closed && dirty && (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setV(JSON.parse(initial))}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                run(
+                  () => saveContentPipeline(req.id, v),
+                  "Saved",
+                  () => setInitial(JSON.stringify(v)),
+                )
+              }
+            >
+              Save changes
+            </Button>
+          </div>
+        )}
+      </CardContent>
       <Dialog open={cancelling} onOpenChange={setCancelling}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -343,7 +370,7 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </Card>
   );
 }
 
@@ -357,41 +384,49 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
   const [status, setStatus] = useState(req.template_status ?? "not_started");
   const closed = ["cancelled", "returned", "completed"].includes(req.status);
   return (
-    <section className="rounded-xl border bg-background">
-      <h2 className="border-b px-4 py-3 text-base font-semibold">Design</h2>
-      <div className="space-y-3 p-4 text-sm">
+    <Card>
+      <CardHeader>
+        <CardTitle>Design</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
         {design ? (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <PaletteIcon className="size-4 text-brand" />
-              <Link
-                href={`/admin/requests/${design.request_code}`}
-                className="font-mono font-medium text-brand hover:underline"
-              >
-                {design.request_code}
-              </Link>
-              <StatusBadge status={design.status} />
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{design.title}</span>
-            </div>
-            <dl className="grid gap-x-3 gap-y-1 sm:grid-cols-[8rem_1fr]">
-              <dt className="text-muted-foreground">Designer</dt>
-              <dd>{design.designers.length ? design.designers.join(", ") : "Not assigned yet"}</dd>
-              <dt className="text-muted-foreground">Link to output</dt>
-              <dd className="space-y-0.5">
-                {design.links.length
-                  ? design.links.map((l) => (
-                      <a
-                        key={l.url}
-                        href={l.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block truncate text-brand hover:underline"
-                      >
-                        {l.label}
-                      </a>
-                    ))
-                  : "—"}
-              </dd>
+          <div className="space-y-4">
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Field
+                label="Design request"
+                value={
+                  <Link
+                    href={`/admin/requests/${design.request_code}`}
+                    className="inline-flex items-center gap-1.5 font-mono font-medium text-brand hover:underline"
+                  >
+                    <PaletteIcon className="size-4" />
+                    {design.request_code}
+                  </Link>
+                }
+              />
+              <Field label="Status" value={<StatusBadge status={design.status} />} />
+              <Field label="Assigned designer" value={design.designers.length ? design.designers.join(", ") : null} />
+              <Field label="Title" value={design.title} wide />
+              <Field
+                label="Link to output"
+                value={
+                  design.links.length ? (
+                    <span className="space-y-0.5">
+                      {design.links.map((l) => (
+                        <a
+                          key={l.url}
+                          href={l.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate text-brand hover:underline"
+                        >
+                          {l.label}
+                        </a>
+                      ))}
+                    </span>
+                  ) : null
+                }
+              />
             </dl>
             {!closed && (
               <Button
@@ -400,7 +435,7 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
                 disabled={pending}
                 onClick={() => run(() => unlinkContentDesign(req.id), "Unlinked")}
               >
-                Unlink
+                Unlink the design request
               </Button>
             )}
           </div>
@@ -492,7 +527,7 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
             </Link>
           </p>
         )}
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }
