@@ -65,6 +65,18 @@ export type PostDesign = {
   links: { label: string; url: string }[];
 };
 
+// A Content Hub request linked to an entry (owner, Dec 29). `due` = the
+// writer's due date, else the requester's Needed by: the entry can't be
+// dated before it.
+export type PostContent = {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  due: string | null;
+  final_link: string | null;
+};
+
 // The request's designers as shown on a post: accepted first.
 export function designerNames(
   rows: { response: string; designer: { display_name: string } | null }[] | null | undefined,
@@ -94,6 +106,7 @@ export type PlannerPost = {
   created_at: string;
   design_request_id: string | null;
   design: PostDesign | null;
+  content: PostContent | null;
   // Made by the team from a template instead of a design request (Dec 16).
   design_template: boolean;
   design_links: string[];

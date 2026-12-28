@@ -9,7 +9,14 @@ import { PostDialog } from "@/app/planner/PostDialog";
 import { PlatformIcons } from "@/components/planner/PlatformIcon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { dateMatches, type PlannerField, type SocialDate, STATUS_LABELS, type PostStatus } from "@/lib/planner";
+import {
+  dateMatches,
+  type PlannerField,
+  type PostContent,
+  type SocialDate,
+  STATUS_LABELS,
+  type PostStatus,
+} from "@/lib/planner";
 
 export type PromoEntry = {
   id: string;
@@ -23,15 +30,15 @@ export type PromoEntry = {
 // Social Promotion (owner, Dec 29): the planner entries that promote this
 // content. "+ Entry" opens the planner's entry form and links the new entry.
 export function SocialPromotion({
-  requestId,
-  title,
+  content,
   entries,
   fields,
   dates,
   closed,
 }: {
-  requestId: string;
-  title: string;
+  // The request as the entry links to it; the entry can't be dated before
+  // content.due (owner, Dec 29), so the form starts on that day.
+  content: PostContent;
   entries: PromoEntry[];
   fields: PlannerField[];
   dates: SocialDate[];
@@ -79,13 +86,13 @@ export function SocialPromotion({
       {open && (
         <PostDialog
           post={null}
-          date={null}
+          date={content.due}
           time={null}
-          title={title}
+          title={content.title}
           fields={fields}
           suggestions={{}}
           blockedOn={blockedOn}
-          contentRequestId={requestId}
+          content={content}
           onClose={() => {
             setOpen(false);
             router.refresh();

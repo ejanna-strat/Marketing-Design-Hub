@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { FeedbackSection } from "@/app/content/(hub)/items/[id]/FeedbackSection";
 import { LinkCell } from "@/app/content/LibraryTable";
 import { loadRequestView, RequestSections } from "@/app/content/request-view";
+import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { Field, RequestHeader } from "@/components/request-page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,7 +75,8 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
         </CardContent>
       </Card>
       <RequestSections view={view} />
-      {r.status === "completed" && r.library_item_id && (
+      {/* Feedback like Creative Hub's (owner, Dec 29): opens once Completed. */}
+      {r.library_item_id ? (
         <FeedbackSection
           itemId={r.library_item_id}
           completed
@@ -83,6 +85,8 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
           isStaff={false}
           askProcess={r.requester_id === user.id}
         />
+      ) : (
+        <FeedbackCard feedback={null} status="pending" code={r.request_code} audience="requester" />
       )}
     </div>
   );

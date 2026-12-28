@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { FeedbackSection } from "@/app/content/(hub)/items/[id]/FeedbackSection";
 import { ActivityLog, loadRequestView, RequestSections } from "@/app/content/request-view";
+import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { RequestColumns, RequestHeader } from "@/components/request-page";
 import { requireStaff } from "@/lib/auth";
@@ -65,8 +66,14 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
         <PipelineCard req={r} />
         <DesignCard req={r} design={view.design} />
         <SocialPromotion
-          requestId={r.id}
-          title={r.title ?? r.request_code}
+          content={{
+            id: r.id,
+            code: r.request_code,
+            title: r.title ?? r.request_code,
+            status: r.status,
+            due: r.due_date ?? r.needed_by,
+            final_link: r.final_link,
+          }}
           entries={entries}
           fields={fields}
           dates={dates}
@@ -76,7 +83,8 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
           view={view}
           editHref={closed ? undefined : `/content/requests/${r.request_code}/edit?from=pipeline`}
         />
-        {r.library_item_id && (
+        {/* Feedback like Creative Hub's (owner, Dec 29): opens once Completed. */}
+        {r.library_item_id ? (
           <FeedbackSection
             itemId={r.library_item_id}
             completed
@@ -85,6 +93,8 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
             isStaff
             askProcess={r.requester_id === user.id}
           />
+        ) : (
+          <FeedbackCard feedback={null} status="pending" code={r.request_code} audience="staff" />
         )}
       </RequestColumns>
     </div>

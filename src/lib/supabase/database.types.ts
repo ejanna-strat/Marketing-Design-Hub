@@ -1860,6 +1860,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "social_posts_content_request_id_fkey";
+            columns: ["content_request_id"];
+            isOneToOne: false;
+            referencedRelation: "content_requests";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "social_posts_design_request_id_fkey";
             columns: ["design_request_id"];
             isOneToOne: false;

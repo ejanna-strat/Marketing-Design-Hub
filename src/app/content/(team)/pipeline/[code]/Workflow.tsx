@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -217,26 +218,37 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
           <Field
             label="Status"
             value={
-              <select
-                aria-label="Status"
-                className={cn("h-8 rounded-full border-0 px-3 text-xs font-medium", CONTENT_STATUS_STYLES[req.status])}
+              // Rectangular, arrow inside the colour (owner, Dec 29).
+              <Select
                 value={req.status}
                 disabled={pending || req.status === "new_request" || closed}
-                onChange={(e) => {
-                  if (e.target.value === "cancelled") {
+                onValueChange={(value) => {
+                  if (value === "cancelled") {
                     setReason("");
                     setCancelling(true);
                     return;
                   }
-                  run(() => setContentStatus(req.id, e.target.value), "Status changed");
+                  run(() => setContentStatus(req.id, value), "Status changed");
                 }}
               >
-                {statusOptions.map((st) => (
-                  <option key={st} value={st} disabled={st === "new_request" || st === "returned"}>
-                    {CONTENT_STATUS_LABELS[st] ?? st}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label="Status"
+                  size="sm"
+                  className={cn(
+                    "w-fit max-w-56 gap-2 rounded-md border-0 text-xs font-medium shadow-none [&_svg]:!text-current",
+                    CONTENT_STATUS_STYLES[req.status],
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map((st) => (
+                    <SelectItem key={st} value={st} disabled={st === "new_request" || st === "returned"}>
+                      {CONTENT_STATUS_LABELS[st] ?? st}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             }
           />
           <Field
@@ -254,30 +266,33 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
           <Field label="Needed by (requester)" value={day(req.needed_by)} />
           <Field label="Date started" value={req.date_started ? day(req.date_started) : null} />
           <Field label="Date completed" value={req.date_completed ? day(req.date_completed) : null} />
-          <Field
-            label="Editable file link"
-            value={
-              <Input
-                className="h-8"
-                value={v.editable_link}
-                placeholder="https://…"
-                disabled={closed}
-                onChange={(e) => setV({ ...v, editable_link: e.target.value })}
-              />
-            }
-          />
-          <Field
-            label="Final output link"
-            value={
-              <Input
-                className="h-8"
-                value={v.final_link}
-                placeholder="https://… (needed to complete)"
-                disabled={closed}
-                onChange={(e) => setV({ ...v, final_link: e.target.value })}
-              />
-            }
-          />
+          {/* The two links side by side (owner, Dec 29). */}
+          <div className="grid gap-x-6 gap-y-5 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
+            <Field
+              label="Editable file link"
+              value={
+                <Input
+                  className="h-8"
+                  value={v.editable_link}
+                  placeholder="https://…"
+                  disabled={closed}
+                  onChange={(e) => setV({ ...v, editable_link: e.target.value })}
+                />
+              }
+            />
+            <Field
+              label="Final output link"
+              value={
+                <Input
+                  className="h-8"
+                  value={v.final_link}
+                  placeholder="https://… (needed to complete)"
+                  disabled={closed}
+                  onChange={(e) => setV({ ...v, final_link: e.target.value })}
+                />
+              }
+            />
+          </div>
           {completed && (
             <Field
               label="Published"

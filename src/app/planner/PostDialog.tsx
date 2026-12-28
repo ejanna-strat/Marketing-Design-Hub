@@ -15,6 +15,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { ContentBox } from "./ContentBox";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -42,6 +43,7 @@ import {
   type FieldValue,
   type PlannerField,
   type PlannerPost,
+  type PostContent,
   type PostDesign,
   APPROVALS,
   type ApprovalKind,
@@ -243,7 +245,7 @@ export function PostDialog({
   onClose,
   copyOf = null,
   onDuplicate,
-  contentRequestId,
+  content: contentFor,
 }: {
   post: PlannerPost | null;
   date: string | null;
@@ -258,7 +260,7 @@ export function PostDialog({
   copyOf?: PlannerPost | null;
   onDuplicate?: (post: PlannerPost) => void;
   // Content Hub Social Promotion (owner, Dec 29): a new entry links to this request.
-  contentRequestId?: string;
+  content?: PostContent;
 }) {
   const router = useRouter();
   const uid = useId();
@@ -304,6 +306,9 @@ export function PostDialog({
   // linked or unlinked request is saved with the post (owner, Dec 16).
   const [designId, setDesignId] = useState(post?.design_request_id ?? null);
   const [design, setDesign] = useState<PostDesign | null>(post?.design ?? null);
+  // Content Hub link (owner, Dec 29): the entry can't be dated before its due date.
+  const [content, setContent] = useState<PostContent | null>(post?.content ?? contentFor ?? null);
+  const minDate = content?.due ?? undefined;
   const [template, setTemplate] = useState(post?.design_template ?? false);
   const [designLinks, setDesignLinks] = useState<string[]>(post?.design_links.length ? post.design_links : [""]);
   // Template designs: Not started (when Use template is clicked), For review, Ready (owner, Dec 16).
@@ -364,7 +369,7 @@ export function PostDialog({
     design_links: template ? designLinks : [],
     template_status: template ? templateStatus : null,
     fields: values,
-    ...(post ? {} : { content_request_id: contentRequestId ?? null }),
+    ...(post ? {} : { content_request_id: content?.id ?? null }),
   });
   // Ask before closing with unsaved changes (owner, Dec 16).
   const [initial, setInitial] = useState(() => JSON.stringify(input()));
@@ -394,6 +399,11 @@ export function PostDialog({
   // The same checks as the server, so the form can point at the first gap.
   function firstGap(): { field: string; message: string } | null {
     if (!title.trim()) return { field: "title", message: "Please give the entry a title." };
+    if (minDate && publishDate && publishDate < minDate && (!post || publishDate !== post.publish_date))
+      return {
+        field: "date",
+        message: `${content!.code} is due ${format(parseISO(minDate), "MMM d, yyyy")}, so the entry can be dated that day or later.`,
+      };
     for (const f of fields) {
       const needed = f.key === COLOR_FIELD || (f.required && !isIdea);
       if (needed && isEmptyValue(values[f.key])) return { field: f.key, message: `Please fill in ${f.label}.` };
@@ -597,6 +607,8 @@ export function PostDialog({
                 setTemplateStatus("not_started");
                 setEditMode(true);
               }}
+              content={content}
+              onContentChange={setContent}
               onCopySaved={(v, key = COPY_FIELD) => {
                 const nextV = { ...values };
                 if (v === null) delete nextV[key];
@@ -675,6 +687,7 @@ export function PostDialog({
                     id={`${uid}-date`}
                     type="date"
                     disabled={dateLocked}
+                    min={minDate}
                     value={publishDate}
                     onChange={(e) => setPublishDate(e.target.value)}
                   />
@@ -1150,6 +1163,8 @@ export function PostDialog({
                 )}
               </div>
 
+              <ContentBox postId={post?.id ?? null} content={content} onChange={setContent} />
+
               {/* Links to the live post, one per ticked platform except Google
                   Chat, after publishing (owner, Dec 17). */}
               {!isIdea && status === "published" && (
@@ -1363,6 +1378,8 @@ function PostView({
   onFileRequest,
   onUseTemplate,
   onCopySaved,
+  content,
+  onContentChange,
 }: {
   frozen: boolean;
   post: PlannerPost;
@@ -1384,6 +1401,8 @@ function PostView({
   onFileRequest: () => void;
   onUseTemplate: () => void;
   onCopySaved: (value: string | null, key?: string) => void;
+  content: PostContent | null;
+  onContentChange: (content: PostContent | null) => void;
 }) {
   const row = (label: string, body: React.ReactNode) => (
     <div className="grid min-w-0 gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3">
@@ -1662,6 +1681,8 @@ function PostView({
           )}
         </dl>
       </div>
+
+      <ContentBox postId={post.id} content={content} onChange={onContentChange} />
 
       {/* Post links (owner, Dec 17): once published, a box per ticked
           platform (not Google Chat), saved one at a time with the check. */}

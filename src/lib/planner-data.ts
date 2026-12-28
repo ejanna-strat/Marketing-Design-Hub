@@ -5,6 +5,7 @@ import {
   PLANNER_FIELD_COLUMNS,
   type PlannerField,
   type PlannerPost,
+  type PostContent,
   type DateCategory,
   designerNames,
   type PostStatus,
@@ -17,7 +18,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Posts with their linked design request (one per post, owner Dec 16).
 export const POST_COLUMNS =
-  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, platform_links, bu_approval_note, lead_approval_note, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name)))";
+  "id, title, status, publish_date, publish_time, fields, position, content_finalized, published_links, platform_links, bu_approval_note, lead_approval_note, created_at, design_request_id, design_template, design_links, template_status, request:requests!social_posts_design_request_id_fkey(request_code, title, status, link_to_output, link_to_output_2, link_to_output_3, link_label_1, link_label_2, link_label_3, request_designers(response, designer:designers(display_name))), content:content_requests!social_posts_content_request_id_fkey(id, request_code, title, status, due_date, needed_by, final_link)";
 
 type Row = {
   id: string;
@@ -49,10 +50,31 @@ type Row = {
     link_label_3: string | null;
     request_designers: { response: string; designer: { display_name: string } | null }[];
   } | null;
+  content: ContentRow | null;
 };
 
+export type ContentRow = {
+  id: string;
+  request_code: string | null;
+  title: string | null;
+  status: string;
+  due_date: string | null;
+  needed_by: string | null;
+  final_link: string | null;
+};
+export const CONTENT_LINK_COLUMNS = "id, request_code, title, status, due_date, needed_by, final_link";
+
+export const toPostContent = (c: ContentRow): PostContent => ({
+  id: c.id,
+  code: c.request_code ?? "",
+  title: c.title ?? c.request_code ?? "",
+  status: c.status,
+  due: c.due_date ?? c.needed_by,
+  final_link: c.final_link,
+});
+
 export function toPost(r: Row): PlannerPost {
-  const { request, ...rest } = r;
+  const { request, content, ...rest } = r;
   return {
     ...rest,
     fields: (r.fields ?? {}) as Record<string, FieldValue>,
@@ -67,6 +89,7 @@ export function toPost(r: Row): PlannerPost {
           links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
         }
       : null,
+    content: content ? toPostContent(content) : null,
   };
 }
 
