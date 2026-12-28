@@ -102,8 +102,8 @@ export type AbmRecord = {
 // channels and draft format live in content_form_options (Hub settings →
 // Request form). Social posts go through the planner, not here.
 
+// "What's your request?" was dropped (owner, Dec 29): Asset type replaces it.
 export const FORM_LISTS = [
-  { key: "request_type", label: "What's your request?", hint: "One choice, with Other." },
   { key: "channel", label: "Channel/s where the content will be released", hint: "Tick all that apply, with Other." },
   { key: "draft_format", label: "Expected format of the draft", hint: "One choice, with Other." },
 ] as const;
@@ -120,6 +120,7 @@ export const CONTENT_STATUS_LABELS: Record<string, string> = {
   completed: "Completed",
   on_hold: "Hold",
   cancelled: "Canceled",
+  returned: "Returned",
 };
 
 // The business plan's order, and which ones count as open work.
@@ -133,6 +134,7 @@ export const CONTENT_STATUS_ORDER = [
   "on_hold",
   "completed",
   "cancelled",
+  "returned",
 ] as const;
 export const OPEN_CONTENT_STATUSES = [
   "new_request",
@@ -152,6 +154,42 @@ export const CONTENT_STATUS_STYLES: Record<string, string> = {
   on_hold: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
   completed: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
   cancelled: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+  returned: "bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200",
+};
+
+// Statuses Marketing can pick in the status dropdown; Confirmed and Returned
+// come from Accept and Return (and the requester accepting new dates).
+export const PICKABLE_CONTENT_STATUSES = [
+  "confirmed",
+  "in_progress",
+  "for_approval",
+  "revisions",
+  "approved",
+  "on_hold",
+  "completed",
+  "cancelled",
+];
+export const TEMPLATE_STATUS_LABELS: Record<string, string> = {
+  not_started: "Not started",
+  for_review: "For review",
+  ready: "Ready",
+};
+
+// Activity log wording (content_request_log.action).
+export const LOG_LABELS: Record<string, string> = {
+  filed: "Filed the request",
+  status: "Changed the status",
+  due_date: "Set the due date",
+  proposed_due: "Proposed a new deadline",
+  needed_by: "Changed the needed-by date",
+  editable_link: "Changed the editable file link",
+  final_link: "Changed the final output link",
+  published: "Changed Published",
+  website_link: "Changed the website link",
+  youtube_link: "Changed the YouTube link",
+  design_request: "Linked a design request",
+  template: "Changed the design template",
+  edited: "Edited the request details",
 };
 
 export type Reviewer = { name: string; email: string };
@@ -171,7 +209,7 @@ export type ContentRequest = {
   requester_email: string;
   team_id: string | null;
   campaigns: string[];
-  request_type: string;
+  request_type: string | null;
   objectives: string;
   audience: string;
   channels: string[];
@@ -189,10 +227,26 @@ export type ContentRequest = {
   reviewers: Reviewer[];
   status: string;
   created_at: string;
+  due_date: string | null;
+  return_reason: string | null;
+  cancel_reason: string | null;
+  proposed_due: string | null;
+  proposed_note: string | null;
+  date_started: string | null;
+  date_completed: string | null;
+  editable_link: string | null;
+  final_link: string | null;
+  published: boolean;
+  website_link: string | null;
+  youtube_link: string | null;
+  design_request_id: string | null;
+  design_template_link: string | null;
+  template_status: string | null;
+  library_item_id: string | null;
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";
@@ -255,3 +309,12 @@ export type ContentFeedback = {
   comments: string | null;
   created_at: string;
 };
+
+// Who handles content requests (Accept, Return, propose dates): the content
+// writer, and Super Admins.
+export const canHandleContent = (u: { isContentWriter: boolean; isSuperAdmin: boolean }) =>
+  u.isContentWriter || u.isSuperAdmin;
+
+// What a request asks for, for lists: its asset type (or the old request type).
+export const requestKind = (r: { asset_type: string | null; request_type: string | null }) =>
+  (r.asset_type ?? r.request_type ?? "—").replace(/^Other: /, "");
