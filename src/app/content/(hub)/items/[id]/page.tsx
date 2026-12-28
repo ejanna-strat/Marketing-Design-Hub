@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { EyeOffIcon } from "lucide-react";
+import { ArchiveIcon, EyeOffIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { Field, RequestHeader } from "@/components/request-page";
@@ -64,6 +64,15 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
         actions={<ItemActions item={item} lists={lists} />}
       />
 
+      {item.archived_at && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <ArchiveIcon className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <strong>Archived {format(parseISO(item.archived_at), "MMM d, yyyy")}.</strong> Only Marketing can see it.
+            Restore it to bring it back to the {item.stage === "completed" ? "Library" : "In progress list"}.
+          </span>
+        </p>
+      )}
       {item.hidden && (
         <p className="flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
           <EyeOffIcon className="mt-0.5 size-4 shrink-0" />

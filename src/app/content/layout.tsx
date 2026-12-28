@@ -39,7 +39,7 @@ export default async function ContentLayout({ children }: { children: React.Reac
         user={user}
         hub={{ name: "Content Hub", href: "/content" }}
         links={links}
-        menu={user.isStaff ? <HubMenu items={contentMenu(count ?? 0)} /> : undefined}
+        menu={user.isStaff ? <HubMenu items={contentMenu({ new_request: count ?? 0 })} /> : undefined}
         tag={
           <span
             className="hidden shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-amber-800 xl:inline dark:bg-amber-900/50 dark:text-amber-200"

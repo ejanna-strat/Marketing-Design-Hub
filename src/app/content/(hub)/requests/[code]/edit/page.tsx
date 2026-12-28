@@ -66,6 +66,7 @@ export default async function EditContentRequestPage({
           deal_size: r.deal_size === null ? "" : String(r.deal_size),
           is_abm: r.is_abm === null ? "" : r.is_abm ? "yes" : "no",
           abm_answers: r.abm_answers ?? {},
+          marketing_initiated: r.marketing_initiated,
         },
       }}
     />

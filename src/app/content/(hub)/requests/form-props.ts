@@ -1,4 +1,5 @@
 import type { CurrentUser } from "@/lib/auth";
+import { canHandleContent } from "@/lib/content";
 import { loadAbmQuestions, loadFormOptions, loadSettings, optionValues } from "@/lib/content-data";
 import { todayInManila } from "@/lib/dates";
 import { loadFields } from "@/lib/planner-data";
@@ -30,6 +31,7 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
   };
   return {
     user: { name: user.fullName, email: user.email, teamId: user.teamId },
+    canInitiate: canHandleContent(user),
     teams: teams ?? [],
     today: todayInManila(),
     assetTypes: (assetTypes ?? []).map((t) => ({ name: t.name, rounds: t.revision_limit })),

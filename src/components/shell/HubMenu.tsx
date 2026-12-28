@@ -1,8 +1,17 @@
 import type { LucideIcon } from "lucide-react";
+import { type HubMenuChild, HubMenuGroup } from "./HubMenuGroup";
 import { MenuTip } from "./MenuTip";
 import { NavLink } from "./NavLink";
 
-export type HubMenuItem = { title: string; icon: LucideIcon; href?: string; exact?: boolean; count?: number };
+export type HubMenuItem = {
+  title: string;
+  icon: LucideIcon;
+  href?: string;
+  exact?: boolean;
+  count?: number;
+  // A dropdown of views (owner, Dec 29): children open href?param=value.
+  group?: { param: string; items: HubMenuChild[] };
+};
 
 // Collapsed menu (icons only): labels hide, icons centre. Same look as
 // Creative Hub's Marketing team menu (StaffMenu); items without a link show
@@ -17,7 +26,17 @@ export function HubMenu({ items }: { items: HubMenuItem[] }) {
   return (
     <>
       {items.map((item) =>
-        item.href ? (
+        item.href && item.group ? (
+          <HubMenuGroup
+            key={item.title}
+            title={item.title}
+            icon={<item.icon className="size-4 shrink-0" />}
+            href={item.href}
+            param={item.group.param}
+            count={item.count}
+            items={item.group.items}
+          />
+        ) : item.href ? (
           <NavLink
             key={item.title}
             href={item.href}
