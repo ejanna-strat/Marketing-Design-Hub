@@ -17,7 +17,7 @@ export default async function ContentRequestPage({
 }) {
   const [{ code }, sp] = await Promise.all([params, searchParams]);
   if (!/^MCR-\d{2}-\d{4}$/.test(code)) notFound();
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
   const { data: r } = await supabase
     .from("content_requests")
@@ -40,11 +40,11 @@ export default async function ContentRequestPage({
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <Link
-        href="/content/requests"
+        href={r.requester_id === user.id ? "/content/my-requests" : "/content/requests"}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeftIcon className="size-4" />
-        Back to requests
+        {r.requester_id === user.id ? "Back to My requests" : "Back to All requests"}
       </Link>
       {sp.filed && (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">

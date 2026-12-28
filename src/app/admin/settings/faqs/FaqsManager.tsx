@@ -32,7 +32,8 @@ export type Faq = {
 
 const EMPTY: Faq = { id: "", question: "", answer: "", visible: true };
 
-export function FaqsManager({ faqs }: { faqs: Faq[] }) {
+// hub: which home page the FAQs show on (owner, Dec 28).
+export function FaqsManager({ faqs, hub = "creative" }: { faqs: Faq[]; hub?: "creative" | "content" }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Faq | null>(null);
   const [deleting, setDeleting] = useState<Faq | null>(null);
@@ -211,6 +212,7 @@ export function FaqsManager({ faqs }: { faqs: Faq[] }) {
 
       {editing && (
         <FaqDialog
+          hub={hub}
           key={editing.id || "new"}
           faq={editing}
           onClose={() => setEditing(null)}
@@ -244,7 +246,17 @@ export function FaqsManager({ faqs }: { faqs: Faq[] }) {
   );
 }
 
-function FaqDialog({ faq, onClose, onSaved }: { faq: Faq; onClose: () => void; onSaved: () => void }) {
+function FaqDialog({
+  faq,
+  hub,
+  onClose,
+  onSaved,
+}: {
+  faq: Faq;
+  hub: "creative" | "content";
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const isNew = !faq.id;
   const [form, setForm] = useState(faq);
   const [error, setError] = useState<string>();
@@ -263,6 +275,7 @@ function FaqDialog({ faq, onClose, onSaved }: { faq: Faq; onClose: () => void; o
         question: form.question,
         answer: form.answer,
         visible: form.visible,
+        hub,
       });
       if (!result.ok) {
         setError(result.error);
