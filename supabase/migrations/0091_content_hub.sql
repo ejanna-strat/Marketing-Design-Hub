@@ -211,7 +211,7 @@ create table public.content_requests (
 );
 create index content_requests_requester_idx on public.content_requests (requester_id, created_at desc);
 
--- CR-YY-NNNN, numbered per year like Creative Hub's MDR codes.
+-- CR-YY-NNNN (MCR- since 0093), numbered per year like Creative Hub's MDR codes.
 create or replace function public.content_requests_code()
 returns trigger
 language plpgsql security definer set search_path = ''
