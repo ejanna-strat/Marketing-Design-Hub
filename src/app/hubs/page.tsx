@@ -140,7 +140,7 @@ export default async function HubsPage() {
               <span className="flex items-center gap-2">
                 <span className="font-brand text-xl font-bold text-brand">Marketing Planner</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
-                  Team only
+                  Marketing only
                 </span>
               </span>
               <span className="flex-1 text-sm text-muted-foreground">

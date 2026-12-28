@@ -122,6 +122,38 @@ export const CONTENT_STATUS_LABELS: Record<string, string> = {
   cancelled: "Canceled",
 };
 
+// The business plan's order, and which ones count as open work.
+export const CONTENT_STATUS_ORDER = [
+  "new_request",
+  "confirmed",
+  "in_progress",
+  "for_approval",
+  "revisions",
+  "approved",
+  "on_hold",
+  "completed",
+  "cancelled",
+] as const;
+export const OPEN_CONTENT_STATUSES = [
+  "new_request",
+  "confirmed",
+  "in_progress",
+  "for_approval",
+  "revisions",
+  "approved",
+];
+export const CONTENT_STATUS_STYLES: Record<string, string> = {
+  new_request: "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200",
+  confirmed: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200",
+  in_progress: "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200",
+  for_approval: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
+  revisions: "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200",
+  approved: "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200",
+  on_hold: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+  completed: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
+  cancelled: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+};
+
 export type Reviewer = { name: string; email: string };
 
 export type ContentRequest = {

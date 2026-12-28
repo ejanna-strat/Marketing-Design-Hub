@@ -21,7 +21,9 @@ export function PipelineMenu({ items }: { items: { value: string; label: string;
       <div
         className={cn(
           "flex items-center rounded-lg text-sm",
-          onPage ? "bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          onPage
+            ? "bg-brand-soft font-medium text-brand"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )}
       >
         <Link
