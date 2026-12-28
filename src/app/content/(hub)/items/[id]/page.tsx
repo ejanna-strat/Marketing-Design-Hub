@@ -1,8 +1,11 @@
 import { format, parseISO } from "date-fns";
-import { ArrowLeftIcon, EyeOffIcon } from "lucide-react";
-import Link from "next/link";
+import { EyeOffIcon } from "lucide-react";
 import { notFound } from "next/navigation";
+import { BackToList } from "@/components/data-table/ListMemory";
+import { Field, RequestHeader } from "@/components/request-page";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { type ContentFeedback, HIDDEN_NOTE } from "@/lib/content";
 import { loadAbm, loadItem, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
@@ -31,36 +34,35 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
   ]);
   const ratings = (feedback ?? []) as ContentFeedback[];
 
-  const row = (label: string, body: React.ReactNode) => (
-    <div className="grid gap-1 py-2 sm:grid-cols-[11rem_1fr] sm:gap-3">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm break-words">{body ?? "—"}</dd>
-    </div>
-  );
   const back = item.stage === "completed" ? "/content/library" : "/content/in-progress";
+  const tag = "rounded-md px-2 py-0.5 font-sans text-xs font-medium";
 
+  // Laid out like the request pages (owner, Dec 29): shared header, then
+  // cards with label-over-value grids.
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <Link href={back} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" />
-        Back to {item.stage === "completed" ? "Library" : "In progress"}
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold">{item.title}</h1>
-          <div className="flex flex-wrap gap-1.5 text-xs">
-            <span className="rounded bg-muted px-1.5 py-0.5 font-medium">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <BackToList
+        fallbackHref={back}
+        fallbackLabel={item.stage === "completed" ? "Library" : "In progress"}
+        within={back}
+      />
+      <RequestHeader
+        codeExtra={
+          <>
+            <span className={cn(tag, "bg-muted text-foreground")}>
               {item.stage === "completed" ? "Library" : "In progress"}
             </span>
             {item.publicly_available && (
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
+              <span className={cn(tag, "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200")}>
                 Publicly available
               </span>
             )}
-          </div>
-        </div>
-        <ItemActions item={item} lists={lists} />
-      </div>
+          </>
+        }
+        title={item.title}
+        subtitle={[item.asset_type, item.campaign].filter(Boolean).join(" · ") || undefined}
+        actions={<ItemActions item={item} lists={lists} />}
+      />
 
       {item.hidden && (
         <p className="flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
@@ -71,29 +73,64 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
         </p>
       )}
 
-      <section className="rounded-xl border px-4 py-2">
-        <dl className="divide-y">
-          {row("Service", item.services.join(", ") || null)}
-          {row("Asset type", item.asset_type)}
-          {row("Industry", item.industry)}
-          {row(
-            "Published",
-            item.published_on ? format(parseISO(item.published_on), "MMM d, yyyy") : item.published_year,
-          )}
-          {row("Page link", <LinkCell url={item.page_link} label="page link" full />)}
-          {row("Final material", <LinkCell url={item.final_link} label="final material link" full />)}
-          {row("Editable file", <LinkCell url={item.editable_link} label="editable file link" full />)}
-          {row("Campaign", item.campaign)}
-          {row("Client", item.client)}
-          {row("Partner", item.partner)}
-          {row("Format", item.format)}
-          {item.event_name && row("Event name", item.event_name)}
-          {item.award_name && row("Award name", item.award_name)}
-          {row("Writer", item.writer)}
-          {row("Approver(s)", item.approvers)}
-          {row("Notes", item.notes ? <span className="whitespace-pre-line">{item.notes}</span> : null)}
-        </dl>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle>Details</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Service" value={item.services.join(", ")} />
+            <Field label="Asset type" value={item.asset_type} />
+            <Field label="Industry" value={item.industry} />
+            <Field
+              label="Published"
+              value={item.published_on ? format(parseISO(item.published_on), "MMM d, yyyy") : item.published_year}
+            />
+            <Field label="Campaign" value={item.campaign} />
+            <Field label="Format" value={item.format} />
+            <Field label="Client" value={item.client} />
+            <Field label="Partner" value={item.partner} />
+            {item.event_name && <Field label="Event name" value={item.event_name} />}
+            {item.award_name && <Field label="Award name" value={item.award_name} />}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Links</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-5">
+            <Field
+              label="Page link"
+              value={item.page_link && <LinkCell url={item.page_link} label="page link" full />}
+            />
+            <Field
+              label="Final material"
+              value={item.final_link && <LinkCell url={item.final_link} label="final material link" full />}
+            />
+            <Field
+              label="Editable file"
+              value={item.editable_link && <LinkCell url={item.editable_link} label="editable file link" full />}
+            />
+          </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>People and notes</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            <Field label="Writer" value={item.writer} />
+            <Field label="Approver(s)" value={item.approvers} />
+            <Field label="Notes" wide value={item.notes && <span className="whitespace-pre-line">{item.notes}</span>} />
+          </dl>
+        </CardContent>
+      </Card>
+
       <FeedbackSection
         itemId={item.id}
         completed={item.stage === "completed"}
