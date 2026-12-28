@@ -7,6 +7,8 @@ import { roleLabel } from "./AppHeader";
 import { IdleSignOut } from "./IdleSignOut";
 import { MenuButtonPlaceholder, MobileMenu } from "./MobileMenu";
 import { NavLink } from "./NavLink";
+import { TeamLegend } from "./TeamLegend";
+import { teamActiveClass, teamDot, teamLinkClass } from "./team-tab";
 import { UserMenu } from "./UserMenu";
 
 const linkClass =
@@ -16,7 +18,15 @@ const phoneLink =
   "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground";
 const phoneActive = "bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand";
 
-export type HubLink = { href: string; label: string; exact?: boolean; except?: string[] };
+// team: Marketing-only page, shown in violet with the "Marketing only" legend.
+export type HubLink = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  except?: string[];
+  also?: string[];
+  team?: boolean;
+};
 
 // One-row top bar for a hub (owner, Dec 28: like Creative Hub's, to save
 // space): Marketing Support Hub › hub name, the hub's pages, an optional tag,
@@ -27,11 +37,14 @@ export function HubHeader({
   hub,
   links,
   tag,
+  menu,
 }: {
   user: CurrentUser;
   hub: { name: string; href: string };
   links: HubLink[];
   tag?: React.ReactNode;
+  // The hub's Marketing team menu, also shown in the ☰ menu on phones.
+  menu?: React.ReactNode;
 }) {
   return (
     <header className="sticky top-[var(--strip-h)] z-40 border-b bg-background/95 backdrop-blur">
@@ -50,6 +63,14 @@ export function HubHeader({
                 {l.label}
               </NavLink>
             ))}
+            {menu && (
+              <>
+                <p className="px-3 pt-4 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Marketing team
+                </p>
+                {menu}
+              </>
+            )}
           </MobileMenu>
         </Suspense>
         <div className="flex shrink-0 items-center gap-2">
@@ -73,14 +94,17 @@ export function HubHeader({
               href={l.href}
               exact={l.exact}
               except={l.except}
-              className={linkClass}
-              activeClassName={activeClass}
+              also={l.also}
+              className={l.team ? teamLinkClass : linkClass}
+              activeClassName={l.team ? teamActiveClass : activeClass}
             >
+              {l.team && <span className={teamDot} aria-hidden />}
               {l.label}
             </NavLink>
           ))}
         </nav>
         <span className="flex-1 md:hidden" />
+        {links.some((l) => l.team) && <TeamLegend />}
         {tag}
         <UserMenu
           name={user.fullName}

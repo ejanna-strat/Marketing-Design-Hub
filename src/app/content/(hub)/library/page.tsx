@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { loadItems, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
-import { LibraryTable } from "../LibraryTable";
+import { LibraryTable } from "@/app/content/LibraryTable";
 
 // Content Hub library: completed content (owner, Dec 28).
 export default async function ContentLibraryPage() {

@@ -23,7 +23,7 @@ export async function RequestsList({ mine }: { mine: boolean }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{mine ? "My requests" : "All requests"}</h1>
+          <h1 className="text-xl font-semibold">{mine ? "My Requests" : "All requests"}</h1>
           <p className="text-sm text-muted-foreground">
             {mine ? "The content requests you filed." : "Every content request, newest first."} Confirming, approvals
             and email updates are being built next.
@@ -32,7 +32,7 @@ export async function RequestsList({ mine }: { mine: boolean }) {
         <Button asChild>
           <Link href="/content/requests/new">
             <PlusIcon />
-            New request
+            New Content Request
           </Link>
         </Button>
       </div>

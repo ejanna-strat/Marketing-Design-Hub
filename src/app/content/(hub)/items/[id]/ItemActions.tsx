@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import type { ContentItem } from "@/lib/content";
 import type { ContentLists } from "@/lib/content-data";
-import { deleteItem } from "../../actions";
-import { ItemDialog } from "../../ItemDialog";
+import { deleteItem } from "@/app/content/actions";
+import { ItemDialog } from "@/app/content/ItemDialog";
 
 export function ItemActions({ item, lists }: { item: ContentItem; lists: ContentLists }) {
   const router = useRouter();

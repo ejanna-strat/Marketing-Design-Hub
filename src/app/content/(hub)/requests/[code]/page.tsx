@@ -40,11 +40,11 @@ export default async function ContentRequestPage({
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <Link
-        href={r.requester_id === user.id ? "/content/my-requests" : "/content/requests"}
+        href={r.requester_id === user.id ? "/content/my-requests" : "/content/pipeline"}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeftIcon className="size-4" />
-        {r.requester_id === user.id ? "Back to My requests" : "Back to All requests"}
+        {r.requester_id === user.id ? "Back to My Requests" : "Back to Content Pipeline"}
       </Link>
       {sp.filed && (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
