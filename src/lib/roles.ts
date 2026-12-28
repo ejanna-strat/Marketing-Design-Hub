@@ -29,6 +29,18 @@ export const MEMBER_ROLES: { value: MemberRole; label: string; description: stri
       "Approves or declines RUSH requests (Rush Approvals page, with an email and a daily reminder). Sees everything Admins see but doesn't change statuses or designers. Only Super Admins give this tag.",
   },
   {
+    value: "content_writer",
+    label: "Content Writer",
+    description:
+      "Content Hub: confirms and manages content requests, adds and edits library content. Give it together with a Marketing tag (for example Admin).",
+  },
+  {
+    value: "sales",
+    label: "Sales",
+    description:
+      "Sales team (not Marketing): sees and adds Account-Based Marketing records on Content Hub library items. Otherwise uses the hubs like any requester.",
+  },
+  {
     value: "super_admin",
     label: "Super Admin",
     description:
