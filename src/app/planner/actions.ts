@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { format, parseISO } from "date-fns";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth";
 import {
@@ -18,6 +19,7 @@ import {
   OTHER_PREFIX,
   optionsFor,
   type PlannerField,
+  type PostContent,
   type PostDesign,
   toPlannerField,
   linkPlatforms,
@@ -41,7 +43,7 @@ import {
 } from "@/lib/planner";
 import { outputLinks } from "@/lib/links";
 import { PLANNER_TOPICS, type PlannerTopic } from "@/lib/planner-notifications";
-import { POST_COLUMNS, toPost } from "@/lib/planner-data";
+import { CONTENT_LINK_COLUMNS, POST_COLUMNS, toPost, toPostContent } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Social Media Planner (owner, Dec 16): the Marketing team adds, edits, moves
@@ -58,6 +60,26 @@ const TIME = /^\d{2}:\d{2}(:\d{2})?$/;
 const URL_RE = /^https?:\/\/\S+$/i;
 
 const refresh = () => revalidatePath("/planner", "layout");
+
+// Content Hub link (owner, Dec 29): an entry promoting content can't be dated
+// before the content's due date (the writer's due date, else Needed by).
+async function contentDateGap(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  contentId: string | null | undefined,
+  date: string | null | undefined,
+): Promise<string | null> {
+  if (!contentId || !date) return null;
+  const { data } = await supabase
+    .from("content_requests")
+    .select(CONTENT_LINK_COLUMNS)
+    .eq("id", contentId)
+    .maybeSingle();
+  if (!data) return null;
+  const c = toPostContent(data);
+  return c.due && date < c.due
+    ? `${c.code} is due ${format(parseISO(c.due), "MMM d, yyyy")}, so the entry can be dated that day or later.`
+    : null;
+}
 
 const postInput = z.object({
   id: z.uuid().optional(),
@@ -151,7 +173,13 @@ export async function savePost(input: PostInput): Promise<Result> {
   // The fields and the saved post load together (speed, owner Dec 17).
   const [fields, current] = await Promise.all([
     activeFields(supabase),
-    p.id ? supabase.from("social_posts").select("fields, status").eq("id", p.id).maybeSingle() : null,
+    p.id
+      ? supabase
+          .from("social_posts")
+          .select("fields, status, publish_date, content_request_id")
+          .eq("id", p.id)
+          .maybeSingle()
+      : null,
   ]);
 
   // Keep values of fields that were hidden from the form; replace the rest.
@@ -242,6 +270,13 @@ export async function savePost(input: PostInput): Promise<Result> {
       field: SOCMED_FIELD,
     };
 
+  // Content Hub link: new entries, or a saved one moved to another date.
+  const linkedContent = p.id ? current?.data?.content_request_id : p.content_request_id;
+  if (!isIdea && (!p.id || current?.data?.publish_date !== p.publish_date)) {
+    const gap = await contentDateGap(supabase, linkedContent, p.publish_date);
+    if (gap) return { ok: false, error: gap, field: "date" };
+  }
+
   const row = {
     ...approvals,
     ...(p.status === "published" && p.platform_links ? { platform_links: platformLinks } : {}),
@@ -291,11 +326,17 @@ export async function movePost(
   )
     return { ok: false, error: "We couldn't move the entry." };
   const supabase = await createClient();
-  const { data: post } = await supabase.from("social_posts").select("status, fields").eq("id", id).maybeSingle();
+  const { data: post } = await supabase
+    .from("social_posts")
+    .select("status, fields, content_request_id")
+    .eq("id", id)
+    .maybeSingle();
   if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
   // An idea goes on the calendar only once it has a Campaign (owner, Dec 16).
   if (date !== null && isEmptyValue((post.fields as Record<string, FieldValue> | null)?.[COLOR_FIELD]))
     return { ok: false, error: "Please choose a Campaign first." };
+  const dateGap = await contentDateGap(supabase, post.content_request_id, date);
+  if (dateGap) return { ok: false, error: dateGap };
   const update =
     date === null
       ? { status: "idea" as const, publish_date: null, position: Date.now() }
@@ -497,6 +538,57 @@ export async function lookupRequest(
       links: outputLinks(request).map((l) => ({ label: l.label, url: l.url })),
     },
   };
+}
+
+// Content Hub link (owner, Dec 29): find a content request by its ID (MCR-…).
+// Several entries can promote the same content.
+export async function lookupContentRequest(
+  code: string,
+): Promise<{ ok: true; content: PostContent } | { ok: false; error: string }> {
+  await requireStaff();
+  const clean = code.trim().toUpperCase();
+  if (!/^MCR-\d{2}-\d{4}$/.test(clean)) return { ok: false, error: "Please enter a content ID like MCR-26-0001." };
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("content_requests")
+    .select(CONTENT_LINK_COLUMNS)
+    .eq("request_code", clean)
+    .maybeSingle();
+  if (!data) return { ok: false, error: `${clean} wasn't found.` };
+  return { ok: true, content: toPostContent(data) };
+}
+
+// Links (code) or unlinks (null) a saved entry's content request straight
+// from the entry details; the entry's date must be on or after its due date.
+export async function setPostContent(
+  postId: string,
+  code: string | null,
+): Promise<{ ok: true; content: PostContent | null } | { ok: false; error: string }> {
+  await requireStaff();
+  if (!z.uuid().safeParse(postId).success) return { ok: false, error: "We couldn't link the content." };
+  let content: PostContent | null = null;
+  if (code !== null) {
+    const found = await lookupContentRequest(code);
+    if (!found.ok) return found;
+    content = found.content;
+  }
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("social_posts").select("publish_date").eq("id", postId).maybeSingle();
+  if (!post) return { ok: false, error: "This entry no longer exists. Please refresh the page." };
+  if (content) {
+    const gap = await contentDateGap(supabase, content.id, post.publish_date);
+    if (gap) return { ok: false, error: `${gap} Move the entry first.` };
+  }
+  const { error } = await supabase
+    .from("social_posts")
+    .update({ content_request_id: content?.id ?? null })
+    .eq("id", postId);
+  if (error) {
+    console.error("setPostContent failed", error);
+    return { ok: false, error: "We couldn't link the content. Please try again." };
+  }
+  refresh();
+  return { ok: true, content };
 }
 
 // The month's theme above the calendar (owner, Dec 16). Empty clears it.
