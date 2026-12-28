@@ -32,12 +32,15 @@ export function ContentRequestForm({
   today,
   lists,
   planner,
+  assetTypes,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
   today: string;
   lists: { requestTypes: string[]; channels: string[]; draftFormats: string[] };
   planner: { campaign: PlannerList; subCampaign: PlannerList; industry: PlannerList; service: PlannerList };
+  // Asset types this person may pick, with their revision rounds (null = no limit).
+  assetTypes: { name: string; rounds: number | null }[];
 }) {
   const empty: ContentRequestInput = {
     requester_name: user.name,
@@ -47,6 +50,7 @@ export function ContentRequestForm({
     sub_campaign: "",
     campaign_notes: "",
     request_type: "",
+    asset_type: "",
     objectives: "",
     audience: "",
     industry: "",
@@ -241,6 +245,34 @@ export function ContentRequestForm({
               value={v.request_type ? [v.request_type] : []}
               onChange={(x) => set("request_type", x[0] ?? "")}
             />
+          </div>
+          <div data-field="asset_type" className={cn(box("asset_type"), "max-w-md")}>
+            <Label htmlFor="asset_type">
+              Asset type <span className="text-destructive">*</span>
+            </Label>
+            <select
+              id="asset_type"
+              className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+              value={v.asset_type}
+              onChange={(e) => set("asset_type", e.target.value)}
+            >
+              <option value="">Choose…</option>
+              {assetTypes.map((t) => (
+                <option key={t.name} value={t.name}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {v.asset_type && (
+              <p className="text-xs text-muted-foreground">
+                {(() => {
+                  const r = assetTypes.find((t) => t.name === v.asset_type)?.rounds;
+                  return r
+                    ? `Includes up to ${r} revision ${r === 1 ? "round" : "rounds"}.`
+                    : "No set limit on revision rounds.";
+                })()}
+              </p>
+            )}
           </div>
           {longText("objectives", "Purpose and objective", "What is this content for, and what should it achieve?")}
           {longText("audience", "Target audience", undefined, 2)}

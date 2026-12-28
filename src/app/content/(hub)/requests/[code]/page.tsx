@@ -73,6 +73,7 @@ export default async function ContentRequestPage({
           {r.campaign_notes && row("Campaign remarks", r.campaign_notes)}
           {r.campaigns.length > 0 && row("Campaign alignment", r.campaigns.join(", "))}
           {row("Request", r.request_type)}
+          {r.asset_type && row("Asset type", r.asset_type)}
           {row("Purpose and objective", r.objectives)}
           {row("Target audience", r.audience)}
           {r.industry && row("Industry", r.industry === "N/A" ? "Not applicable" : r.industry)}
