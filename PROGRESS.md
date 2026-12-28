@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 28, 2026 · version 0.132.0_
+_Last updated: Dec 28, 2026 · version 0.132.1_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 28, 2026 · version 0.132.0_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.132.1 (owner, Dec 28; Content Hub; staging; **migration 0093** on staging): content request IDs are **MCR-YY-NNNN** (was CR-), starting at 0001 every year; any CR- test requests were renamed.
 - v0.132.0 (owner, Dec 28; **Content Hub step 1**; staging; **migrations 0090–0092** on staging, production at release): new tags Content Writer and Sales in Settings → Members; the hub chooser's Coming soon card is now **Content Hub** with an Under construction tag (Marketing only can open it). `/content`: **Library** (completed) and **In progress** tables with search over every shown column, filters (Service, Asset type, Industry, Year, Visibility), clickable links with Copy buttons; item page with details, Hidden note and the **Account-Based Marketing** section (records per account with several stakeholders; Marketing and Sales only); Add / Edit / Delete content; **Hub settings** (revision rounds or No limit, show hidden items to non-Marketing off, asset types, **CSV import** of the content sheet with the owner's mapping: 470 items); **content request form** from the writer's Google Form (Social media caption left out) with Marketing Lead / BU approval and extra reviewers, CR-YY-NNNN codes, requests list and request page. Workflow (confirm, due date, approvals, emails, reminders, design link) comes next. Staging's planner Industry list gained the sheet's industries.
 - v0.131.1 (owner, Dec 23; Marketing Planner; **live**, staging → main): fix: the calendar zoom buttons resize the Year view too (it sat outside the zoomed box). No migrations.
 - v0.131.0 (owner, Dec 23; Marketing Planner; **live**, staging → main): Year view shows one quarter per row ("Q1 · Jan–Mar" headings, 3 months side by side from tablet width, stacked on phones); date boxes, numbers and dots grow on big screens. No migrations.
