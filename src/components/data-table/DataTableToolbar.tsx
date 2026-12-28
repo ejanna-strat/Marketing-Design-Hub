@@ -252,7 +252,7 @@ function MultiFilter({
 
 // Request date range in one filter button (keeps the toolbar on one row,
 // owner, Oct 21).
-function DateFilter({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+export function DateFilter({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
   const summary =
     from && to ? `${formatDate(from)} – ${formatDate(to)}` : from ? `From ${formatDate(from)}` : to ? `Until ${formatDate(to)}` : "All";
   const [open, setOpen] = useState(false);

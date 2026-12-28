@@ -34,7 +34,7 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
   ]);
   const ratings = (feedback ?? []) as ContentFeedback[];
 
-  const back = item.stage === "completed" ? "/content/library" : "/content/in-progress";
+  const back = item.stage === "completed" ? "/content/library" : "/content/in-progress/library";
   const tag = "rounded-md px-2 py-0.5 font-sans text-xs font-medium";
 
   // Laid out like the request pages (owner, Dec 29): shared header, then
