@@ -31,18 +31,24 @@ export function FeedbackSection({
   mine,
   all,
   isStaff,
+  askProcess = false,
 }: {
   itemId: string;
   completed: boolean;
   mine: ContentFeedback | null;
   all: ContentFeedback[];
   isStaff: boolean;
+  // The person filed the request behind this content: Process is asked too.
+  askProcess?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const content = avg(all.map((f) => f.content_rating));
   const design = avg(all.flatMap((f) => (f.design_rating ? [f.design_rating] : [])));
   const process = avg(all.flatMap((f) => (f.process_rating ? [f.process_rating] : [])));
   const comments = all.filter((f) => f.comments);
+  // Overall: the average of the averages given (owner, Dec 29).
+  const given = [content, design, process].filter((x): x is number => x !== null);
+  const overall = given.length ? given.reduce((a, b) => a + b, 0) / given.length : null;
 
   return (
     <section className="space-y-3 rounded-xl border p-4">
@@ -69,9 +75,10 @@ export function FeedbackSection({
           <p className="font-medium">
             {all.length} {all.length === 1 ? "rating" : "ratings"}
           </p>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-4">
             {(
               [
+                ["Overall", overall],
                 ["Content", content],
                 ["Design / Layout", design],
                 ["Process", process],
@@ -101,7 +108,7 @@ export function FeedbackSection({
           )}
         </div>
       )}
-      {open && <FeedbackDialog itemId={itemId} mine={mine} onClose={() => setOpen(false)} />}
+      {open && <FeedbackDialog itemId={itemId} mine={mine} askProcess={askProcess} onClose={() => setOpen(false)} />}
     </section>
   );
 }
@@ -109,12 +116,15 @@ export function FeedbackSection({
 function FeedbackDialog({
   itemId,
   mine,
+  askProcess,
   onClose,
 }: {
   itemId: string;
   mine: ContentFeedback | null;
+  askProcess: boolean;
   onClose: () => void;
 }) {
+  const [process, setProcess] = useState(mine?.process_rating ?? 0);
   const [pending, startTransition] = useTransition();
   const [content, setContent] = useState(mine?.content_rating ?? 0);
   const [design, setDesign] = useState(mine?.design_rating ?? 0);
@@ -160,12 +170,26 @@ function FeedbackDialog({
               Not applicable (no design or layout)
             </label>
           </div>
-          <div className="space-y-1.5 rounded-lg border border-dashed p-3">
-            <Label className="text-muted-foreground">{C.process.heading}</Label>
-            <p className="text-sm text-muted-foreground">
-              Asked only on content you requested through the Content Hub, once you receive it.
-            </p>
-          </div>
+          {askProcess ? (
+            <div className="space-y-1.5">
+              <Label>{C.process.heading}</Label>
+              <p className="text-sm text-muted-foreground">{C.process.question}</p>
+              <StarRating
+                name={C.process.heading}
+                value={process}
+                onChange={setProcess}
+                levels={C.process.levels}
+                invalid={tried && !process}
+              />
+            </div>
+          ) : (
+            <div className="space-y-1.5 rounded-lg border border-dashed p-3">
+              <Label className="text-muted-foreground">{C.process.heading}</Label>
+              <p className="text-sm text-muted-foreground">
+                Asked only on content you requested through the Content Hub, once you receive it.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="feedback-comments">{C.comments.heading}</Label>
             <p className="text-sm text-muted-foreground">{C.comments.question}</p>
@@ -186,9 +210,13 @@ function FeedbackDialog({
             disabled={pending}
             onClick={() => {
               setTried(true);
-              if (!content || (!noDesign && !design)) {
+              if (!content || (!noDesign && !design) || (askProcess && !process)) {
                 toast.error(
-                  !content ? "Please rate the content." : "Please rate the design and layout, or tick Not applicable.",
+                  !content
+                    ? "Please rate the content."
+                    : askProcess && !process
+                      ? "Please rate the process."
+                      : "Please rate the design and layout, or tick Not applicable.",
                 );
                 return;
               }
@@ -197,6 +225,7 @@ function FeedbackDialog({
                   item_id: itemId,
                   content,
                   design: noDesign ? null : design,
+                  process: askProcess ? process : null,
                   comments,
                 });
                 if (!result.ok) {

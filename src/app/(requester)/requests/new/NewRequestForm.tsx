@@ -63,6 +63,7 @@ export function NewRequestForm({
   recentBuHeads = [],
   prefill,
   socialPost,
+  contentRequest,
   copyOf,
 }: {
   user: { name: string; email: string; teamId: string | null };
@@ -84,6 +85,8 @@ export function NewRequestForm({
   // Filed from a Social Media Planner post (owner, Dec 16).
   prefill?: Partial<RequestFormValues>;
   socialPost?: { id: string; title: string; date: string | null };
+  // Filed from a Content Hub request (owner, Dec 29): links back to it.
+  contentRequest?: { id: string; code: string; title: string };
   // Duplicate request (owner, Dec 23): the request it was copied from and
   // what it looked like (requestFingerprint).
   copyOf?: { code: string; fingerprint: string; values: RequestFormValues };
@@ -197,7 +200,9 @@ export function NewRequestForm({
 
   const onSubmit = handleSubmit(
     async (values) => {
-      const result = edit ? await updateMyRequest(edit.requestId, values) : await submitRequest(values, socialPost?.id);
+      const result = edit
+        ? await updateMyRequest(edit.requestId, values)
+        : await submitRequest(values, socialPost?.id, contentRequest?.id);
       if (result?.error) toast.error(result.error);
     },
     (errs) => {
@@ -254,6 +259,14 @@ export function NewRequestForm({
                   submitting. Details still the same as the original are highlighted.
                 </>
               )}
+            </p>
+          )}
+          {contentRequest && (
+            <p className="rounded-xl border border-brand/30 bg-brand-soft p-4 text-sm">
+              Filing the design for content request{" "}
+              <span className="font-mono font-semibold">{contentRequest.code}</span>{" "}
+              <span className="font-semibold">{contentRequest.title}</span>. Once submitted, this design request links
+              to it and you go back to the Content Pipeline.
             </p>
           )}
           {socialPost && (

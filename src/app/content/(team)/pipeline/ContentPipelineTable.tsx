@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { LinkRow } from "@/components/data-table/LinkRow";
 import { FilterMenu } from "@/components/FilterMenu";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,6 +13,7 @@ import {
   CONTENT_STATUS_STYLES,
   type ContentRequest,
   OPEN_CONTENT_STATUSES,
+  requestKind,
   searchWords,
 } from "@/lib/content";
 import { cn } from "@/lib/utils";
@@ -36,12 +38,12 @@ export function ContentPipelineTable({
   const words = useMemo(() => searchWords(search), [search]);
   const team = (id: string | null) => teams.find((t) => t.id === id)?.name ?? "—";
   const text = (r: ContentRequest) =>
-    [r.request_code, r.title, r.request_type, r.requester_name, team(r.team_id), r.campaign, r.sub_campaign, r.status]
+    [r.request_code, r.title, requestKind(r), r.requester_name, team(r.team_id), r.campaign, r.sub_campaign, r.status]
       .map((v) => clean(v ?? "").toLowerCase())
       .join(" ") + ` ${CONTENT_STATUS_LABELS[r.status]?.toLowerCase() ?? ""}`;
   const valuesFor: Record<keyof Filters, (r: ContentRequest) => string[]> = {
     team: (r) => [team(r.team_id)],
-    type: (r) => [clean(r.request_type)],
+    type: (r) => [requestKind(r)],
     campaign: (r) => (r.campaign ? [clean(r.campaign)] : []),
   };
   const passes = (r: ContentRequest, except?: keyof Filters) =>
@@ -112,7 +114,7 @@ export function ContentPipelineTable({
           onChange={(v) => setFilters({ ...filters, team: v })}
         />
         <FilterMenu
-          label="Request"
+          label="Asset type"
           options={facet("type")}
           value={filters.type}
           onChange={(v) => setFilters({ ...filters, type: v })}
@@ -147,10 +149,10 @@ export function ContentPipelineTable({
               </tr>
             )}
             {shown.map((r) => (
-              <tr key={r.id} className="border-b last:border-0">
+              <LinkRow key={r.id} href={`/content/pipeline/${r.request_code}`}>
                 <td className="px-3 py-2">
                   <Link
-                    href={`/content/requests/${r.request_code}`}
+                    href={`/content/pipeline/${r.request_code}`}
                     className="font-mono font-medium text-brand hover:underline"
                   >
                     {r.request_code}
@@ -159,7 +161,7 @@ export function ContentPipelineTable({
                 <td className="px-3 py-2 whitespace-nowrap">{format(parseISO(r.created_at), "MMM d, yyyy")}</td>
                 <td className="max-w-72 px-3 py-2">
                   {r.title && <span className="block font-medium">{r.title}</span>}
-                  <span className={r.title ? "text-xs text-muted-foreground" : undefined}>{clean(r.request_type)}</span>
+                  <span className={r.title ? "text-xs text-muted-foreground" : undefined}>{requestKind(r)}</span>
                 </td>
                 <td className="px-3 py-2">{r.requester_name}</td>
                 <td className="px-3 py-2">{team(r.team_id)}</td>
@@ -177,7 +179,7 @@ export function ContentPipelineTable({
                     {CONTENT_STATUS_LABELS[r.status] ?? r.status}
                   </span>
                 </td>
-              </tr>
+              </LinkRow>
             ))}
           </tbody>
         </table>
