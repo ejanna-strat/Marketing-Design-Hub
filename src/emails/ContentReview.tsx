@@ -1,3 +1,4 @@
+import { Link } from "@react-email/components";
 import { EmailLayout, Paragraph } from "./Layout";
 
 // Content Hub review emails (owner, Dec 29). One layout, a few moments:
@@ -36,6 +37,9 @@ export function ContentReviewEmail(
     mainApprover: string | null;
     note: string | null;
     reminder?: boolean;
+    // What to review (owner, Dec 29): the editable file links in draft
+    // rounds, the final output links in the final round.
+    links: { url: string; label: string }[];
   },
 ) {
   const what = p.stage === "final" ? "final output" : p.stage === "applied" ? "revised draft" : "first draft";
@@ -44,7 +48,26 @@ export function ContentReviewEmail(
       preview={`The ${what} of ${p.code} is ready for your review`}
       label={p.reminder ? "Review Reminder" : "Content For Review"}
       hub={HUB}
-      details={details(p, p.mainApprover ? [{ label: "Main approver", value: p.mainApprover }] : [])}
+      details={[
+        ...details(p, p.mainApprover ? [{ label: "Main approver", value: p.mainApprover }] : []),
+        ...(p.links.length
+          ? [
+              {
+                label: p.stage === "final" ? "Final output" : "Editable file",
+                value: (
+                  <>
+                    {p.links.map((l, i) => (
+                      <span key={l.url}>
+                        {i > 0 && " · "}
+                        <Link href={l.url}>{l.label}</Link>
+                      </span>
+                    ))}
+                  </>
+                ),
+              },
+            ]
+          : []),
+      ]}
       button={{ text: "Review the content", href: p.url }}
       footer={FOOTER_REVIEWER}
     >
@@ -55,8 +78,7 @@ export function ContentReviewEmail(
       </Paragraph>
       {p.note && <Paragraph>Note from the content writer: {p.note}</Paragraph>}
       <Paragraph>
-        Open the request to approve it or ask for revisions. You can write your revisions as bullets, or a short note
-        such as &ldquo;please see comments on the file&rdquo;. The Main approver&apos;s approval moves it to the next
+        Open the request to approve it or ask for revisions. The Main approver&apos;s approval moves it to the next
         step.
       </Paragraph>
     </EmailLayout>
@@ -65,7 +87,7 @@ export function ContentReviewEmail(
 
 export const contentRevisionsSubject = (title: string) => `Revisions requested: ${title}`;
 
-export function ContentRevisionsEmail(p: ContentEmailBase & { by: string; body: string }) {
+export function ContentRevisionsEmail(p: ContentEmailBase & { by: string }) {
   return (
     <EmailLayout
       preview={`${p.by} asked for revisions on ${p.code}`}
@@ -75,8 +97,7 @@ export function ContentRevisionsEmail(p: ContentEmailBase & { by: string; body: 
       button={{ text: "View the revisions", href: p.url }}
       footer={FOOTER_TEAM}
     >
-      <Paragraph>The content was reviewed and revisions were requested.</Paragraph>
-      <Paragraph>&ldquo;{p.body.length > 600 ? `${p.body.slice(0, 600)}…` : p.body}&rdquo;</Paragraph>
+      <Paragraph>The content was reviewed and revisions were requested. Open the request to see them.</Paragraph>
       <Paragraph>Click Work in progress when you start, and Resolved when the revised version is ready.</Paragraph>
     </EmailLayout>
   );
