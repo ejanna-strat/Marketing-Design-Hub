@@ -1,7 +1,7 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { EyeOffIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ExternalLinkIcon, EyeOffIcon, PlusIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { LinkRow } from "@/components/data-table/LinkRow";
 import { useMemo, useState } from "react";
@@ -241,8 +241,16 @@ export function LibraryTable({
                 <td className="px-3 py-2 whitespace-nowrap">
                   {i.published_on ? format(parseISO(i.published_on), "MMM d, yyyy") : (i.published_year ?? "—")}
                 </td>
+                {/* "Website link ↗" / "YouTube link ↗", one per line (owner, Dec 29). */}
                 <td className="px-3 py-2">
-                  <LinkCell url={i.page_link} label="page link" />
+                  {i.page_link || i.youtube_link ? (
+                    <span className="flex flex-col gap-1">
+                      {i.page_link && <PageLink url={i.page_link} label="Website link" />}
+                      {i.youtube_link && <PageLink url={i.youtube_link} label="YouTube link" />}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </td>
                 <td className="px-3 py-2">
                   <LinkCell url={i.final_link} label="final material link" />
@@ -269,6 +277,25 @@ export function LibraryTable({
 }
 
 // A link that opens in a new tab, with a Copy button beside it (owner, Dec 28).
+// A named link with an arrow and a copy button.
+export function PageLink({ url, label }: { url: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={url}
+        className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
+      >
+        {label}
+        <ExternalLinkIcon className="size-3.5 shrink-0" />
+      </a>
+      <CopyButton value={url} label={`Copy ${label}`} />
+    </span>
+  );
+}
+
 export function LinkCell({ url, label, full = false }: { url: string | null; label: string; full?: boolean }) {
   if (!url) return <span className="text-muted-foreground">—</span>;
   const short = url.replace(/^https?:\/\/(www\.)?/, "");

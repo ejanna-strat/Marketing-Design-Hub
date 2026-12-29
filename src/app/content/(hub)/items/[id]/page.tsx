@@ -112,8 +112,13 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
         <CardContent>
           <dl className="grid gap-x-6 gap-y-5">
             <Field
-              label="Page link"
-              value={item.page_link && <LinkCell url={item.page_link} label="page link" full />}
+              label="Website link"
+              value={item.page_link && <LinkCell url={item.page_link} label="website link" full />}
+            />
+            {/* YouTube next to the website link (owner, Dec 29). */}
+            <Field
+              label="YouTube link"
+              value={item.youtube_link && <LinkCell url={item.youtube_link} label="YouTube link" full />}
             />
             <Field
               label="Final material"

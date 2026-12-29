@@ -47,6 +47,7 @@ const itemInput = z.object({
   published_on: z.string(),
   published_year: z.string(),
   page_link: text(1000),
+  youtube_link: text(1000),
   final_link: text(1000),
   editable_link: text(1000),
   campaign: text(120),
@@ -71,7 +72,8 @@ export async function saveItem(input: ItemInput): Promise<Result & { id?: string
   const title = d.title.trim();
   if (!title) return { ok: false, error: "Please give it a title." };
   for (const [label, v] of [
-    ["Page link", d.page_link],
+    ["Website link", d.page_link],
+    ["YouTube link", d.youtube_link],
     ["Final material", d.final_link],
     ["Editable file", d.editable_link],
   ] as const)
@@ -92,6 +94,7 @@ export async function saveItem(input: ItemInput): Promise<Result & { id?: string
     published_on: d.published_on || null,
     published_year: d.published_on ? Number(d.published_on.slice(0, 4)) : year,
     page_link: t(d.page_link),
+    youtube_link: t(d.youtube_link),
     final_link: t(d.final_link),
     editable_link: t(d.editable_link),
     campaign: t(d.campaign),
@@ -810,10 +813,29 @@ function linkGapCounts(status: string, editable: number, final: number): string 
 const linkGap = (req: ContentRequest, status: string) =>
   linkGapCounts(status, toLinks(req.editable_links).length, toLinks(req.final_links).length);
 
+// The writer (who accepted the request, else whoever completes it) and the
+// approvers (who approved the final output, else the Main approver).
+async function libraryCredits(supabase: Awaited<ReturnType<typeof createClient>>, req: ContentRequest) {
+  const [{ data: row }, { data: approvals }, user] = await Promise.all([
+    supabase.from("content_requests").select("confirmed_by").eq("id", req.id).maybeSingle(),
+    supabase.from("content_approvals").select("approver_name").eq("request_id", req.id).eq("stage", "final"),
+    getCurrentUser(),
+  ]);
+  const { data: confirmer } = row?.confirmed_by
+    ? await supabase.from("profiles").select("full_name").eq("id", row.confirmed_by).maybeSingle()
+    : { data: null };
+  const names = [...new Set((approvals ?? []).map((a) => a.approver_name))];
+  return {
+    writer: confirmer?.full_name ?? user?.fullName ?? null,
+    approvers: names.length ? names.join(", ") : req.main_approver_name,
+  };
+}
+
 // Completing a request adds it to the Library, pre-filled (owner, Dec 28);
 // Marketing checks it, adds the live link and ticks Publicly available.
 async function addToLibrary(req: ContentRequest) {
   const supabase = await createClient();
+  const credits = await libraryCredits(supabase, req);
   const strip = (v: string | null) => (v ? v.replace(/^Other: /, "") : null);
   const services = req.services.filter((x) => x !== "N/A").map((x) => x.replace(/^Other: /, ""));
   const { data, error } = await supabase
@@ -825,7 +847,11 @@ async function addToLibrary(req: ContentRequest) {
       asset_type: req.asset_type,
       industry: req.industry === "N/A" ? null : strip(req.industry),
       published_on: new Date().toISOString().slice(0, 10),
-      page_link: req.website_link ?? req.youtube_link,
+      page_link: req.website_link,
+      youtube_link: req.youtube_link,
+      // Who wrote and approved it (owner, Dec 29).
+      writer: credits.writer,
+      approvers: credits.approvers,
       final_link: req.final_link,
       editable_link: req.editable_link,
       campaign: strip(req.campaign),
@@ -884,9 +910,7 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
       .from("content_items")
       .update({
         publicly_available: d.published,
-        ...(d.published && (t(d.website_link) ?? t(d.youtube_link))
-          ? { page_link: t(d.website_link) ?? t(d.youtube_link) }
-          : {}),
+        ...(d.published ? { page_link: t(d.website_link), youtube_link: t(d.youtube_link) } : {}),
       })
       .eq("id", r.library_item_id);
   refresh();

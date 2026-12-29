@@ -42,6 +42,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type ContentLink, type ContentRequest, linkName, MAX_LINKS, TEMPLATE_STATUS_LABELS } from "@/lib/content";
 import { OutputLinkList } from "@/components/LinkifiedText";
+import { PageLink } from "@/app/content/LibraryTable";
 import { ContentStatusSelect } from "@/app/content/ContentStatusSelect";
 import type { DesignInfo } from "@/app/content/request-view";
 import { ActionBanner, Field } from "@/components/request-page";
@@ -229,11 +230,13 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
             <Field
               label="Website link"
               value={
-                <Input
-                  className="h-8"
+                <PageLinkInput
+                  key={req.website_link ?? ""}
+                  saved={req.website_link}
+                  label="Website link"
                   value={v.website_link}
                   placeholder="https://…"
-                  onChange={(e) => setV({ ...v, website_link: e.target.value })}
+                  onChange={(x) => setV({ ...v, website_link: x })}
                 />
               }
             />
@@ -242,11 +245,13 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
             <Field
               label="YouTube link"
               value={
-                <Input
-                  className="h-8"
+                <PageLinkInput
+                  key={req.youtube_link ?? ""}
+                  saved={req.youtube_link}
+                  label="YouTube link"
                   value={v.youtube_link}
                   placeholder="https://… (if on YouTube)"
-                  onChange={(e) => setV({ ...v, youtube_link: e.target.value })}
+                  onChange={(x) => setV({ ...v, youtube_link: x })}
                 />
               }
             />
@@ -275,6 +280,34 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
       </CardContent>
     </Card>
   );
+}
+
+// Website / YouTube link (owner, Dec 29): once saved, a clickable link with
+// copy and a pencil; the pencil (or no link yet) shows the box.
+function PageLinkInput({
+  saved,
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  saved: string | null;
+  label: string;
+  value: string;
+  placeholder: string;
+  onChange: (v: string) => void;
+}) {
+  const [editing, setEditing] = useState(!saved);
+  if (saved && !editing)
+    return (
+      <span className="flex items-center gap-1">
+        <PageLink url={saved} label={label} />
+        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${label}`} onClick={() => setEditing(true)}>
+          <PencilIcon />
+        </Button>
+      </span>
+    );
+  return <Input className="h-8" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
 // The links as clickable names with a pencil that opens the editor.
