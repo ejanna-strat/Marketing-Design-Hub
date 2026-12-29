@@ -409,6 +409,7 @@ export type Database = {
           published_on: string | null;
           published_year: number | null;
           page_link: string | null;
+          youtube_link: string | null;
           final_link: string | null;
           editable_link: string | null;
           campaign: string | null;
@@ -442,6 +443,7 @@ export type Database = {
           published_on?: string | null;
           published_year?: number | null;
           page_link?: string | null;
+          youtube_link?: string | null;
           final_link?: string | null;
           editable_link?: string | null;
           campaign?: string | null;
@@ -475,6 +477,7 @@ export type Database = {
           published_on?: string | null;
           published_year?: number | null;
           page_link?: string | null;
+          youtube_link?: string | null;
           final_link?: string | null;
           editable_link?: string | null;
           campaign?: string | null;

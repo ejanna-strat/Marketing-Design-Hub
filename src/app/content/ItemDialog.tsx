@@ -49,6 +49,7 @@ export function ItemDialog({
     published_on: item?.published_on ?? "",
     published_year: item?.published_on ? "" : (item?.published_year?.toString() ?? ""),
     page_link: item?.page_link ?? "",
+    youtube_link: item?.youtube_link ?? "",
     final_link: item?.final_link ?? "",
     editable_link: item?.editable_link ?? "",
     campaign: item?.campaign ?? "",
@@ -211,7 +212,8 @@ export function ItemDialog({
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            {text("item-page", "Page link", "page_link")}
+            {text("item-page", "Website link", "page_link")}
+            {text("item-youtube", "YouTube link", "youtube_link")}
             {text("item-final", "Final material", "final_link")}
             {text("item-editable", "Editable file", "editable_link")}
           </div>
