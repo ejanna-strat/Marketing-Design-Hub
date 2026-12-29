@@ -12,7 +12,7 @@ import {
   contentRevisionsSubject,
 } from "@/emails/ContentReview";
 import { todayInManila } from "@/lib/dates";
-import { CONTENT_STATUS_LABELS, REVIEW_CONTENT_STATUSES, type Reviewer } from "@/lib/content";
+import { CONTENT_STATUS_LABELS, linkName, REVIEW_CONTENT_STATUSES, type Reviewer, toLinks } from "@/lib/content";
 import { NO_OFF_DAYS, type OffDays, workingDaysBetween } from "@/lib/holidays";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "./send";
@@ -22,7 +22,7 @@ import { sendEmail } from "./send";
 // that names the content request and round (once-only per key).
 
 const COLUMNS =
-  "id, request_code, title, status, requester_email, needs_bu_approval, bu_head_email, reviewers, main_approver_name, main_approver_email, review_round, review_since, lead_notified_at";
+  "id, request_code, title, status, requester_email, needs_bu_approval, bu_head_email, reviewers, main_approver_name, main_approver_email, review_round, review_since, lead_notified_at, editable_links, final_links";
 
 // request_code is filled by a trigger, so it's never empty once saved.
 const tidy = <T extends { request_code: string | null; title: string | null }>(r: T) => {
@@ -70,6 +70,11 @@ const base = (r: Row, appUrl: string, staffPage = false) => ({
 });
 const mainName = (r: Row) =>
   r.main_approver_email ? `${r.main_approver_name ?? ""} (${r.main_approver_email})`.trim() : null;
+// The links to review: the final output in the final round, else the editable file.
+const reviewLinks = (r: Row) => {
+  const links = toLinks(r.status === "for_review_final" ? r.final_links : r.editable_links);
+  return links.map((l, i) => ({ url: l.url, label: linkName(links, i) }));
+};
 const stageOf = (status: string) =>
   status === "for_review_final" ? "final" : status === "for_review_applied" ? "applied" : "draft";
 
@@ -84,7 +89,7 @@ export async function notifyContentReview(id: string, appUrl: string, note: stri
       requestId: null,
       to: reviewerEmails(r),
       subject: contentReviewSubject({ title: r.title, stage }),
-      email: ContentReviewEmail({ ...base(r, appUrl), stage, mainApprover: mainName(r), note }),
+      email: ContentReviewEmail({ ...base(r, appUrl), stage, mainApprover: mainName(r), note, links: reviewLinks(r) }),
     });
   } catch (e) {
     console.error("[email content review] failed", e);
@@ -100,7 +105,7 @@ export async function notifyContentRevisions(id: string, by: string, body: strin
       requestId: null,
       to: await writerEmails(),
       subject: contentRevisionsSubject(r.title),
-      email: ContentRevisionsEmail({ ...base(r, appUrl, true), by, body }),
+      email: ContentRevisionsEmail({ ...base(r, appUrl, true), by }),
       onceOnly: false,
     });
   } catch (e) {
@@ -170,7 +175,14 @@ export async function sendContentReviewReminders(appUrl: string, off: OffDays = 
         requestId: null,
         to: reviewerEmails(r),
         subject: `Reminder: ${contentReviewSubject({ title: r.title, stage })}`,
-        email: ContentReviewEmail({ ...base(r, appUrl), stage, mainApprover: mainName(r), note: null, reminder: true }),
+        email: ContentReviewEmail({
+          ...base(r, appUrl),
+          stage,
+          mainApprover: mainName(r),
+          note: null,
+          reminder: true,
+          links: reviewLinks(r),
+        }),
       });
     }
     if (waited >= leadDays && !r.lead_notified_at) {

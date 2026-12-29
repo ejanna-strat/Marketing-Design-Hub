@@ -28,7 +28,6 @@ export function PlannerReminder(p: { items: ReminderItem[]; url: string }) {
       preview="Entries in the next 3 working days that still need attention"
       label="Planner Reminder"
       hub="Marketing Planner"
-      hubIcon="planner.png?v=1"
       details={[]}
       button={{ text: "Open the Planner", href: p.url }}
       footer="You're receiving this because you're ticked for planner reminders in"
@@ -54,7 +53,6 @@ export function SocmedCopyReminder(p: { items: ReminderItem[]; url: string; days
       preview={`SocMed copy still not started for entries in the next ${p.days} working days`}
       label="SocMed Copy Reminder"
       hub="Marketing Planner"
-      hubIcon="planner.png?v=1"
       details={[]}
       button={{ text: "Open the Planner", href: p.url }}
       footer="You're receiving this because you're ticked for SocMed copy reminders in"
