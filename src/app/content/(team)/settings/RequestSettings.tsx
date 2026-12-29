@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { FORM_LISTS, type FormListKey } from "@/lib/content";
+import type { FormListKey } from "@/lib/content";
 import type { FormOption } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
 import { hideFormOption, reorderFormOptions, saveFormOption, setRevisionLimit } from "@/app/content/actions";
@@ -26,30 +26,6 @@ function useRun() {
       done?.();
     });
   return { pending, run };
-}
-
-// Hub settings → Request form (owner, Dec 28): the request form's choice
-// lists. Campaign, Sub-campaign, Industry and Service are the planner's
-// lists (Planner → Settings → Entry form), so they're changed there.
-export function FormOptionsEditor({ options }: { options: FormOption[] }) {
-  return (
-    <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">
-        Changes show on the request form straight away. Campaign, Sub-campaign, Industry and Service use the Marketing
-        Planner&apos;s lists, edited in Planner → Settings → Entry form. Drag the grip to reorder a list, or sort it
-        A–Z. A choice already used on requests is hidden, not deleted, so those requests still read correctly.
-      </p>
-      {FORM_LISTS.map((l) => (
-        <ListCard
-          key={l.key}
-          listKey={l.key}
-          title={l.label}
-          hint={l.hint}
-          options={options.filter((o) => o.list_key === l.key)}
-        />
-      ))}
-    </div>
-  );
 }
 
 export function ListCard({

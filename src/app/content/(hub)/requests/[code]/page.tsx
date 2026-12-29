@@ -8,7 +8,7 @@ import { BackToList } from "@/components/data-table/ListMemory";
 import { Field, RequestHeader } from "@/components/request-page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
-import { CONTENT_STATUS_LABELS, CONTENT_STATUS_STYLES } from "@/lib/content";
+import { CONTENT_STATUS_LABELS, CONTENT_STATUS_STYLES, linkName } from "@/lib/content";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { RequesterButtons, RequesterNotices } from "./RequesterActions";
@@ -53,15 +53,26 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
                 </span>
               }
             />
-            <Field label="Needed by" value={day(r.needed_by)} />
-            <Field label="Due date" value={day(r.due_date)} />
+            <Field label="Date Needed" value={day(r.needed_by)} />
             <Field label="Date started" value={day(r.date_started)} />
             <Field label="Date completed" value={day(r.date_completed)} />
             <Field
               label="Final output"
               value={
-                r.status === "completed" && r.final_link ? (
-                  <LinkCell url={r.final_link} label="final output link" />
+                r.status === "completed" && r.final_links.length ? (
+                  <span className="space-y-0.5">
+                    {r.final_links.map((l, i) => (
+                      <a
+                        key={l.url}
+                        href={l.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate text-brand hover:underline"
+                      >
+                        {linkName(r.final_links, i)}
+                      </a>
+                    ))}
+                  </span>
                 ) : null
               }
             />

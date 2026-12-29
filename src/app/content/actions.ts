@@ -7,13 +7,20 @@ import { getCurrentUser, requireStaff, requireUser } from "@/lib/auth";
 import {
   ABM_CHANNELS,
   canHandleContent,
+  type ContentLink,
   type ContentRequest,
   isHttp,
   isOtherAnswer,
+  linkNeed,
+  MAX_LINKS,
+  NEEDS_EDITABLE_LINK,
+  NEEDS_FINAL_LINK,
   PICKABLE_CONTENT_STATUSES,
   REQUEST_COLUMNS,
+  toLinks,
 } from "@/lib/content";
 import { loadAbmQuestions, loadSettings } from "@/lib/content-data";
+import { CONTENT_FIELDS } from "@/lib/content-fields";
 import { mapContentCsv } from "@/lib/content-import";
 import { optionsFor } from "@/lib/planner";
 import { loadFields } from "@/lib/planner-data";
@@ -597,7 +604,6 @@ export async function acceptContentRequest(id: string): Promise<Result> {
     .from("content_requests")
     .update({
       status: "confirmed",
-      due_date: r.needed_by,
       confirmed_at: new Date().toISOString(),
       confirmed_by: user.id,
       proposed_due: null,
@@ -630,7 +636,9 @@ export async function returnContentRequest(id: string, reason: string): Promise<
   return { ok: true };
 }
 
-// A later deadline the requester must accept (Option A, owner Dec 28).
+// A later Date Needed the requester must accept (Option A, owner Dec 28), on
+// a New or Accepted request (owner, Dec 29: "Dates not feasible?" in the
+// Pipeline card, like Creative Hub).
 export async function proposeContentDue(id: string, date: string, note: string): Promise<Result> {
   try {
     await handler();
@@ -642,8 +650,9 @@ export async function proposeContentDue(id: string, date: string, note: string):
   if (note.length > 2000) return { ok: false, error: "Please keep the note under 2,000 characters." };
   const supabase = await createClient();
   const { data: r } = await supabase.from("content_requests").select("status, needed_by").eq("id", id).maybeSingle();
-  if (!r || r.status !== "new_request") return { ok: false, error: "Only new requests can get a new deadline." };
-  if (date <= r.needed_by) return { ok: false, error: "That date works already: use Accept instead." };
+  if (!r || !["new_request", "confirmed"].includes(r.status))
+    return { ok: false, error: "New dates can only be proposed before work starts." };
+  if (date <= r.needed_by) return { ok: false, error: "Please choose a date later than the current Date Needed." };
   const { error } = await supabase
     .from("content_requests")
     .update({ proposed_due: date, proposed_note: note.trim() || null, proposed_at: new Date().toISOString() })
@@ -663,11 +672,18 @@ export async function acceptProposedContentDue(id: string): Promise<Result> {
     .select("status, requester_id, proposed_due")
     .eq("id", id)
     .maybeSingle();
-  if (!r || r.requester_id !== user.id || r.status !== "new_request" || !r.proposed_due)
-    return { ok: false, error: "There's no new deadline to accept." };
+  if (!r || r.requester_id !== user.id || !["new_request", "confirmed"].includes(r.status) || !r.proposed_due)
+    return { ok: false, error: "There's no new date to accept." };
   const { error } = await supabase
     .from("content_requests")
-    .update({ status: "confirmed", due_date: r.proposed_due, confirmed_at: new Date().toISOString() })
+    .update({
+      status: "confirmed",
+      needed_by: r.proposed_due,
+      proposed_due: null,
+      proposed_note: null,
+      proposed_at: null,
+      ...(r.status === "new_request" ? { confirmed_at: new Date().toISOString() } : {}),
+    })
     .eq("id", id);
   if (error) return failed(error, "We couldn't accept the new deadline. Please try again.");
   refresh();
@@ -680,8 +696,13 @@ export async function cancelMyContentRequest(id: string, reason: string): Promis
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
   if (!reason.trim() || reason.length > 2000) return { ok: false, error: "Please give the reason for cancelling." };
   const supabase = await createClient();
-  const { data: r } = await supabase.from("content_requests").select("status, requester_id").eq("id", id).maybeSingle();
-  if (!r || r.requester_id !== user.id || r.status !== "new_request")
+  const { data: r } = await supabase
+    .from("content_requests")
+    .select("status, requester_id, proposed_due")
+    .eq("id", id)
+    .maybeSingle();
+  // While it's new, or while a proposed date waits for them (owner, Dec 29).
+  if (!r || r.requester_id !== user.id || !(r.status === "new_request" || (r.status === "confirmed" && r.proposed_due)))
     return { ok: false, error: "Only new requests can be cancelled here. Please contact the content writer." };
   const { error } = await supabase
     .from("content_requests")
@@ -710,8 +731,9 @@ export async function setContentStatus(id: string, status: string, reason = ""):
   if (req.status === "new_request" && status !== "cancelled")
     return { ok: false, error: "Accept the request first (or return it)." };
   if (status === "cancelled" && !reason.trim()) return { ok: false, error: "Please give the reason for cancelling." };
+  const gap = linkGap(req, status);
+  if (gap) return { ok: false, error: gap };
   if (status === "completed") {
-    if (!req.final_link) return { ok: false, error: "Add the final output link before completing it." };
     if (req.design && req.design.status !== "completed")
       return { ok: false, error: `The design request ${req.design.request_code} isn't completed yet.` };
     if (req.design_template_link && req.template_status !== "ready")
@@ -726,6 +748,17 @@ export async function setContentStatus(id: string, status: string, reason = ""):
   refresh();
   return { ok: true };
 }
+
+// Links before review (owner, Dec 29); see linkNeed().
+function linkGapCounts(status: string, editable: number, final: number): string | null {
+  const need = linkNeed(status, editable, final);
+  if (!need) return null;
+  return need.includes("editable")
+    ? "Add the editable file link first (Pipeline → Editable file link)."
+    : "Add the final output link before completing it.";
+}
+const linkGap = (req: ContentRequest, status: string) =>
+  linkGapCounts(status, toLinks(req.editable_links).length, toLinks(req.final_links).length);
 
 // Completing a request adds it to the Library, pre-filled (owner, Dec 28);
 // Marketing checks it, adds the live link and ticks Publicly available.
@@ -760,26 +793,39 @@ async function addToLibrary(req: ContentRequest) {
   await supabase.from("content_requests").update({ library_item_id: data.id }).eq("id", req.id);
 }
 
+const linkList = z.array(z.object({ url: z.string().max(1000), label: z.string().max(60) })).max(MAX_LINKS);
 const pipelineInput = z.object({
-  due_date: z.string(),
-  editable_link: text(1000),
-  final_link: text(1000),
+  needed_by: z.string(),
+  editable_links: linkList,
+  final_links: linkList,
   published: z.boolean(),
   website_link: text(1000),
   youtube_link: text(1000),
 });
 export type PipelineInput = z.infer<typeof pipelineInput>;
 
-// Due date, links and Published (Marketing).
+// Date Needed, links and Published (Marketing).
 export async function saveContentPipeline(id: string, input: PipelineInput): Promise<Result> {
   await requireStaff();
   const parsed = pipelineInput.safeParse(input);
   if (!z.uuid().safeParse(id).success || !parsed.success) return { ok: false, error: "Please check the form." };
   const d = parsed.data;
-  if (d.due_date && !DATE.test(d.due_date)) return { ok: false, error: "Please enter a valid due date." };
+  if (!DATE.test(d.needed_by)) return { ok: false, error: "Please enter the Date Needed." };
+  // Filled links only; with 2 or more, each needs a name (like Creative Hub).
+  const tidy = (list: ContentLink[]) =>
+    list.map((l) => ({ url: l.url.trim(), label: l.label.trim() })).filter((l) => l.url);
+  const editable = tidy(d.editable_links);
+  const final = tidy(d.final_links);
+  for (const [label, list] of [
+    ["Editable file", editable],
+    ["Final output", final],
+  ] as const) {
+    if (list.some((l) => !isHttp(l.url)))
+      return { ok: false, error: `${label} links must start with http:// or https://.` };
+    if (list.length > 1 && list.some((l) => !l.label))
+      return { ok: false, error: `Please name each ${label.toLowerCase()} link when there are 2 or more.` };
+  }
   for (const [label, v] of [
-    ["Editable file", d.editable_link],
-    ["Final output", d.final_link],
     ["Website link", d.website_link],
     ["YouTube link", d.youtube_link],
   ] as const)
@@ -787,12 +833,20 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
       return { ok: false, error: `${label} must be a link starting with http:// or https://.` };
   const t = (v: string) => v.trim() || null;
   const supabase = await createClient();
+  const { data: cur } = await supabase.from("content_requests").select("status").eq("id", id).maybeSingle();
+  if (!cur) return { ok: false, error: "Not found." };
+  if (NEEDS_EDITABLE_LINK.includes(cur.status) && !editable.length)
+    return { ok: false, error: "The current status needs an editable file link, so it can't be removed." };
+  if (NEEDS_FINAL_LINK.includes(cur.status) && !final.length)
+    return { ok: false, error: "Completed requests need a final output link, so it can't be removed." };
   const { error } = await supabase
     .from("content_requests")
     .update({
-      due_date: d.due_date || null,
-      editable_link: t(d.editable_link),
-      final_link: t(d.final_link),
+      needed_by: d.needed_by,
+      editable_links: editable,
+      final_links: final,
+      editable_link: editable[0]?.url ?? null,
+      final_link: final[0]?.url ?? null,
       published: d.published,
       website_link: d.published ? t(d.website_link) : null,
       youtube_link: d.published ? t(d.youtube_link) : null,
@@ -805,8 +859,8 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
     await supabase
       .from("content_items")
       .update({
-        final_link: t(d.final_link),
-        editable_link: t(d.editable_link),
+        final_link: final[0]?.url ?? null,
+        editable_link: editable[0]?.url ?? null,
         publicly_available: d.published,
         ...(d.published && (t(d.website_link) ?? t(d.youtube_link))
           ? { page_link: t(d.website_link) ?? t(d.youtube_link) }
@@ -1031,6 +1085,28 @@ export async function reorderAbmQuestions(ids: string[]): Promise<Result> {
     ),
   );
   if (results.some((r) => r.error)) return { ok: false, error: "We couldn't save the order. Please try again." };
+  refresh();
+  return { ok: true };
+}
+
+// Hub settings → Request form: a question's wording (owner, Dec 29). Planner
+// fields are worded in the planner's settings.
+export async function saveContentWording(key: string, label: string, help: string): Promise<Result> {
+  const user = await requireStaff();
+  const def = CONTENT_FIELDS.find((f) => f.key === key);
+  if (!def || def.kind === "planner") return { ok: false, error: "That question can't be reworded here." };
+  const l = label.trim();
+  if (!l || l.length > 300) return { ok: false, error: "Please give the question a name (up to 300 characters)." };
+  if (help.length > 1000) return { ok: false, error: "Please keep the description under 1,000 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("content_fixed_fields").upsert({
+    key,
+    label: l,
+    help_text: help.trim() || null,
+    updated_at: new Date().toISOString(),
+    updated_by: user.id,
+  });
+  if (error) return failed(error, "We couldn't save the wording. Please try again.");
   refresh();
   return { ok: true };
 }

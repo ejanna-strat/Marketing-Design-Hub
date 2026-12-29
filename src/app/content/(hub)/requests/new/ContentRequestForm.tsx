@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type ContentQuestion, isOtherAnswer, NA, OTHER } from "@/lib/content";
+import type { Wording } from "@/lib/content-fields";
 import { cn } from "@/lib/utils";
 import { type ContentRequestInput, submitContentRequest, updateContentRequest } from "@/app/content/actions";
 
@@ -40,6 +41,7 @@ export function ContentRequestForm({
   abm,
   canInitiate = false,
   pastReviewers = [],
+  wording,
 }: {
   user: { name: string; email: string; teamId: string | null };
   teams: { id: string; name: string }[];
@@ -57,7 +59,11 @@ export function ContentRequestForm({
   canInitiate?: boolean;
   // Reviewers on the person's earlier requests (owner, Dec 29), newest first.
   pastReviewers?: { name: string; email: string }[];
+  // Each question's wording (Hub settings → Request form, owner Dec 29).
+  wording: Wording;
 }) {
+  const L = (k: string) => wording[k]?.label ?? k;
+  const H = (k: string) => wording[k]?.help || undefined;
   const start: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
     team_id: user.teamId ?? "",
@@ -131,12 +137,12 @@ export function ContentRequestForm({
     });
   }
 
-  const longText = (k: keyof ContentRequestInput, label: string, help?: string, rows = 3) => (
+  const longText = (k: keyof ContentRequestInput, rows = 3) => (
     <div data-field={k} className={box(k)}>
       <Label htmlFor={k}>
-        {label} <span className="text-destructive">*</span>
+        {L(k)} <span className="text-destructive">*</span>
       </Label>
-      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+      {H(k) && <p className="text-xs text-muted-foreground">{H(k)}</p>}
       <Textarea
         id={k}
         rows={rows}
@@ -146,12 +152,12 @@ export function ContentRequestForm({
       />
     </div>
   );
-  const shortText = (k: keyof ContentRequestInput, label: string, help?: string) => (
+  const shortText = (k: keyof ContentRequestInput) => (
     <div data-field={k} className={box(k)}>
       <Label htmlFor={k}>
-        {label} <span className="text-destructive">*</span>
+        {L(k)} <span className="text-destructive">*</span>
       </Label>
-      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+      {H(k) && <p className="text-xs text-muted-foreground">{H(k)}</p>}
       <Input id={k} maxLength={1000} value={v[k] as string} onChange={(e) => set(k, e.target.value as never)} />
     </div>
   );
@@ -160,11 +166,7 @@ export function ContentRequestForm({
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2">
         <h1 className="text-xl font-semibold">{edit ? `Edit ${edit.code}` : "Marketing Content Request"}</h1>
-        <p className="text-sm text-muted-foreground">
-          Tell the content writer what you need. The person who submits the request is the main point of contact for it.
-          Fields marked <span className="text-destructive">*</span> are required; type N/A where something doesn&apos;t
-          apply.
-        </p>
+        <p className="text-sm text-muted-foreground">{H("form_intro")}</p>
         <SpamNotice />
       </div>
 
@@ -175,7 +177,7 @@ export function ContentRequestForm({
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div data-field="requester_name" className={box("requester_name")}>
             <Label htmlFor="requester_name">
-              Name <span className="text-destructive">*</span>
+              {L("requester_name")} <span className="text-destructive">*</span>
             </Label>
             <Input
               id="requester_name"
@@ -185,12 +187,12 @@ export function ContentRequestForm({
             />
           </div>
           <div className="space-y-2 p-1">
-            <Label>Email</Label>
+            <Label>{L("email")}</Label>
             <Input value={user.email} disabled />
           </div>
           <div data-field="team_id" className={cn(box("team_id"), "sm:col-span-2")}>
             <Label htmlFor="team_id">
-              Business Unit <span className="text-destructive">*</span>
+              {L("team_id")} <span className="text-destructive">*</span>
             </Label>
             <select
               id="team_id"
@@ -214,11 +216,8 @@ export function ContentRequestForm({
                 onCheckedChange={(c) => set("marketing_initiated", c === true)}
               />
               <span className="space-y-0.5">
-                <span className="block text-sm font-medium">Marketing initiated</span>
-                <span className="block text-xs text-muted-foreground">
-                  Tick this for content Marketing is creating on its own, with no one requesting it. The request then
-                  shows as Marketing initiated instead of &ldquo;Requested by&rdquo;.
-                </span>
+                <span className="block text-sm font-medium">{L("marketing_initiated")}</span>
+                <span className="block text-xs text-muted-foreground">{H("marketing_initiated")}</span>
               </span>
             </label>
           )}
@@ -230,7 +229,7 @@ export function ContentRequestForm({
           <CardTitle>Your request</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          {shortText("title", "Request Title", 'A short name for what you need, e.g. "Blog: AI in banking".')}
+          {shortText("title")}
           <div className="grid gap-4 sm:grid-cols-2">
             <div data-field="campaign" className={box("campaign")}>
               <Label htmlFor="campaign">
@@ -264,8 +263,8 @@ export function ContentRequestForm({
             </div>
           </div>
           <div data-field="campaign_notes" className={box("campaign_notes")}>
-            <Label htmlFor="campaign_notes">Campaign remarks or notes (optional)</Label>
-            <p className="text-xs text-muted-foreground">For example the event name or award name.</p>
+            <Label htmlFor="campaign_notes">{L("campaign_notes")} (optional)</Label>
+            {H("campaign_notes") && <p className="text-xs text-muted-foreground">{H("campaign_notes")}</p>}
             <Textarea
               id="campaign_notes"
               rows={2}
@@ -276,15 +275,16 @@ export function ContentRequestForm({
           </div>
           <div data-field="is_deal" className={box("is_deal")}>
             <Label>
-              Is this request associated with a deal? <span className="text-destructive">*</span>
+              {L("is_deal")} <span className="text-destructive">*</span>
             </Label>
+            {H("is_deal") && <p className="text-xs text-muted-foreground">{H("is_deal")}</p>}
             <YesNo value={v.is_deal} onChange={(x) => set("is_deal", x)} name="is_deal" />
           </div>
           {v.is_deal === "yes" && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div data-field="deal_name" className={box("deal_name")}>
                 <Label htmlFor="deal_name">
-                  Deal Name <span className="text-destructive">*</span>
+                  {L("deal_name")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="deal_name"
@@ -295,7 +295,7 @@ export function ContentRequestForm({
               </div>
               <div data-field="deal_size" className={box("deal_size")}>
                 <Label htmlFor="deal_size">
-                  Deal Size (whole pesos) <span className="text-destructive">*</span>
+                  {L("deal_size")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="deal_size"
@@ -317,8 +317,9 @@ export function ContentRequestForm({
           )}
           <div data-field="asset_type" className={cn(box("asset_type"), "max-w-md")}>
             <Label htmlFor="asset_type">
-              Asset type <span className="text-destructive">*</span>
+              {L("asset_type")} <span className="text-destructive">*</span>
             </Label>
+            {H("asset_type") && <p className="text-xs text-muted-foreground">{H("asset_type")}</p>}
             <select
               id="asset_type"
               className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
@@ -343,8 +344,8 @@ export function ContentRequestForm({
               </p>
             )}
           </div>
-          {longText("objectives", "Purpose and objective", "What is this content for, and what should it achieve?")}
-          {longText("audience", "Target audience", undefined, 2)}
+          {longText("objectives")}
+          {longText("audience", 2)}
           <div className="grid gap-4 sm:grid-cols-2">
             <div data-field="industry" className={box("industry")}>
               <Label htmlFor="industry">
@@ -375,31 +376,33 @@ export function ContentRequestForm({
           </div>
           <div data-field="channels" className={box("channels")}>
             <Label>
-              Channel/s where the content will be released <span className="text-destructive">*</span>
+              {L("channels")} <span className="text-destructive">*</span>
             </Label>
-            <p className="text-xs text-muted-foreground">Tick all that apply.</p>
+            {H("channels") && <p className="text-xs text-muted-foreground">{H("channels")}</p>}
             <Choices options={lists.channels} value={v.channels} onChange={(x) => set("channels", x)} multiple />
           </div>
           <div data-field="draft_format" className={box("draft_format")}>
             <Label>
-              What&apos;s the expected format of the draft? <span className="text-destructive">*</span>
+              {L("draft_format")} <span className="text-destructive">*</span>
             </Label>
+            {H("draft_format") && <p className="text-xs text-muted-foreground">{H("draft_format")}</p>}
             <Choices
               options={lists.draftFormats}
               value={v.draft_format ? [v.draft_format] : []}
               onChange={(x) => set("draft_format", x[0] ?? "")}
             />
           </div>
-          {shortText("word_count", "Any word or character count requirements or limitations?", "Type N/A if none.")}
-          {shortText("draft_link", "Link to draft for review", "Type N/A if you're requesting new content.")}
-          {shortText("template_link", "Link to template, if any", "Type N/A if none.")}
-          {longText("content_references", "Content peg or references")}
-          {longText("mandatories", "Any mandatories, dos and don'ts?", "Type N/A if none.")}
-          {longText("notes", "Additional notes", "Give as much context to the project or request as possible.", 4)}
+          {shortText("word_count")}
+          {shortText("draft_link")}
+          {shortText("template_link")}
+          {longText("content_references")}
+          {longText("mandatories")}
+          {longText("notes", 4)}
           <div data-field="needed_by" className={cn(box("needed_by"), "max-w-56")}>
             <Label htmlFor="needed_by">
-              When do you need this by? <span className="text-destructive">*</span>
+              {L("needed_by")} <span className="text-destructive">*</span>
             </Label>
+            {H("needed_by") && <p className="text-xs text-muted-foreground">{H("needed_by")}</p>}
             <Input
               id="needed_by"
               type="date"
@@ -419,8 +422,9 @@ export function ContentRequestForm({
           <CardContent className="space-y-4">
             <div data-field="is_abm" className={box("is_abm")}>
               <Label>
-                Is this content requested for Account-Based Marketing (ABM)? <span className="text-destructive">*</span>
+                {L("is_abm")} <span className="text-destructive">*</span>
               </Label>
+              {H("is_abm") && <p className="text-xs text-muted-foreground">{H("is_abm")}</p>}
               <YesNo value={v.is_abm} onChange={(x) => set("is_abm", x)} name="is_abm" />
             </div>
             {v.is_abm === "yes" &&
@@ -474,16 +478,13 @@ export function ContentRequestForm({
           <CardTitle>Approval</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Every request is approved by the Marketing Lead. Add your BU head too, or tick &ldquo;BU approval not
-            needed&rdquo;; the Marketing Lead can change this.
-          </p>
+          {H("approval_intro") && <p className="text-sm text-muted-foreground">{H("approval_intro")}</p>}
           {/* BU head first; a tick when it isn't needed (owner, Dec 29). */}
           {v.needs_bu_approval && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div data-field="bu_head_name" className={box("bu_head_name")}>
                 <Label htmlFor="bu_head_name">
-                  BU head&apos;s name <span className="text-destructive">*</span>
+                  {L("bu_head_name")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="bu_head_name"
@@ -494,7 +495,7 @@ export function ContentRequestForm({
               </div>
               <div data-field="bu_head_email" className={box("bu_head_email")}>
                 <Label htmlFor="bu_head_email">
-                  BU head&apos;s email <span className="text-destructive">*</span>
+                  {L("bu_head_email")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="bu_head_email"
@@ -508,11 +509,11 @@ export function ContentRequestForm({
           )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={!v.needs_bu_approval} onCheckedChange={(c) => set("needs_bu_approval", c !== true)} />
-            BU approval not needed
+            {L("needs_bu_approval")}
           </label>
           <div data-field="reviewers" className={box("reviewers")}>
-            <Label>Other reviewers (optional)</Label>
-            <p className="text-xs text-muted-foreground">People who also need to review the content.</p>
+            <Label>{L("reviewers")} (optional)</Label>
+            {H("reviewers") && <p className="text-xs text-muted-foreground">{H("reviewers")}</p>}
             {v.reviewers.map((r, i) => (
               <div key={i} className="flex gap-2">
                 {/* Suggestions like Creative Hub's Approver Name (owner, Dec 29). */}
