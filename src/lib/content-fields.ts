@@ -66,8 +66,8 @@ export const CONTENT_FIELDS: ContentFieldDef[] = [
     optional: true,
   },
   { key: "is_deal", section: "request", label: "Is this request associated with a deal?", help: "", kind: "fixed" },
-  { key: "deal_name", section: "request", label: "Deal Name", help: "", kind: "fixed" },
-  { key: "deal_size", section: "request", label: "Deal Size (whole pesos)", help: "", kind: "fixed" },
+  { key: "deal_name", section: "request", label: "Deal Name Associated", help: "", kind: "fixed" },
+  { key: "deal_size", section: "request", label: "Deal Size Associated (PHP)", help: "", kind: "fixed" },
   { key: "asset_type", section: "request", label: "Asset type", help: "", kind: "asset" },
   {
     key: "objectives",

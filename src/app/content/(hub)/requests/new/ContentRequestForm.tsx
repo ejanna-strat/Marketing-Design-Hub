@@ -306,21 +306,28 @@ export function ContentRequestForm({
                 <Label htmlFor="deal_size">
                   {L("deal_size")} <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="deal_size"
-                  inputMode="numeric"
-                  maxLength={20}
-                  value={v.deal_size}
-                  // Commas while typing (owner, Dec 29): 1000000 → 1,000,000.
-                  onChange={(e) => {
-                    const digits = e.target.value
-                      .replace(/\D/g, "")
-                      .replace(/^0+(?=\d)/, "")
-                      .slice(0, 15);
-                    set("deal_size", digits ? Number(digits).toLocaleString("en-US") : "");
-                  }}
-                  placeholder="e.g. 1,500,000"
-                />
+                {/* ₱ inside the box, like Creative Hub's (owner, Dec 29). */}
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
+                    ₱
+                  </span>
+                  <Input
+                    id="deal_size"
+                    inputMode="numeric"
+                    maxLength={20}
+                    className="pl-6"
+                    value={v.deal_size}
+                    // Commas while typing (owner, Dec 29): 1000000 → 1,000,000.
+                    onChange={(e) => {
+                      const digits = e.target.value
+                        .replace(/\D/g, "")
+                        .replace(/^0+(?=\d)/, "")
+                        .slice(0, 15);
+                      set("deal_size", digits ? Number(digits).toLocaleString("en-US") : "");
+                    }}
+                    placeholder="1,250,000"
+                  />
+                </div>
               </div>
             </div>
           )}

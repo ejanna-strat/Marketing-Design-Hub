@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 29, 2026 · version 0.148.2_
+_Last updated: Dec 29, 2026 · version 0.148.3_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 29, 2026 · version 0.148.2_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.148.3 (owner, Dec 29; staging): Library At a glance drops By campaign; By industry shows the top 5 with "Show N more industries", next to By year. Content request form: "Deal Name Associated" and "Deal Size Associated (PHP)" with ₱ inside the box and 1,250,000 as the example, like Creative Hub's.
 - v0.148.2 (owner, Dec 29; staging): Library At a glance drops the "Published in <year>" tile (three tiles now); By year shows the latest 3 years with "Show N earlier years" (`ExpandableBars`).
 - v0.148.1 (owner, Dec 29; staging): Content Analytics / Dashboard Requests per team table no longer stretches across the full width (`DonutCard` table max-w-xl), so the columns sit close to the names.
 - v0.148.0 (owner, Dec 29; Content Hub; staging): Dashboard (`/content/dashboard`, year to date like Creative Hub's: request flow, turnaround and library row with Archived this year, feedback, deals, open work, requests per team, top 5 asset types and campaigns) and Analytics (`/content/analytics`, Monthly report / Month on Month with Creative Hub's period bar: request flow, month-by-month table, teams, asset types + turnaround by asset type, campaigns, associated deals, inactive requests, archived, feedback). Library Campaign filter removed.

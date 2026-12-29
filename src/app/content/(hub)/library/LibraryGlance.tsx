@@ -19,7 +19,6 @@ export function LibraryGlance({ items }: { items: ContentItem[] }) {
   const services = count((i) => i.services, "service");
   const assets = count((i) => [i.asset_type], "asset");
   const industries = count((i) => [i.industry], "industry");
-  const campaigns = count((i) => [i.campaign], "campaign");
   const years = count((i) => [itemYear(i) ? String(itemYear(i)) : null], "year", true);
   const open = items.filter((i) => i.publicly_available).length;
 
@@ -50,8 +49,16 @@ export function LibraryGlance({ items }: { items: ContentItem[] }) {
       <div className="grid gap-6 xl:grid-cols-2">
         {card("By service", "One item can count under several services.", services)}
         {card("By asset type", "What kind of content it is.", assets)}
-        {card("By industry", "The industry each item is for.", industries)}
-        {card("By campaign", "The campaign each item belongs to.", campaigns)}
+        {/* Top 5 industries, with an arrow for the rest (owner, Dec 29). */}
+        <Card>
+          <CardHeader>
+            <CardTitle>By industry</CardTitle>
+            <CardDescription>The industry each item is for.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ExpandableBars data={industries} total={items.length} unit="items" shown={5} more="more industries" />
+          </CardContent>
+        </Card>
         {/* The latest 3 years, with an arrow for the rest (owner, Dec 29). */}
         <Card>
           <CardHeader>
