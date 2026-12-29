@@ -14,8 +14,16 @@ import type { ContentLists } from "@/lib/content-data";
 import { cn } from "@/lib/utils";
 import { ItemDialog } from "./ItemDialog";
 
-type Filters = { service: string[]; asset: string[]; industry: string[]; year: string[]; visibility: string[] };
-const EMPTY: Filters = { service: [], asset: [], industry: [], year: [], visibility: [] };
+export type LibraryFilters = {
+  service: string[];
+  asset: string[];
+  industry: string[];
+  campaign: string[];
+  year: string[];
+  visibility: string[];
+};
+type Filters = LibraryFilters;
+const EMPTY: Filters = { service: [], asset: [], industry: [], campaign: [], year: [], visibility: [] };
 const PAGE = 100;
 
 // The Content Hub library (owner, Dec 28): a table like the Design Pipeline;
@@ -26,15 +34,21 @@ export function LibraryTable({
   lists,
   stage,
   canEdit,
+  initial,
+  tabs,
 }: {
   items: ContentItem[];
   lists: ContentLists;
   // "archived" (owner, Dec 29): Content Pipeline → Archive; no Add button.
   stage: "completed" | "in_progress" | "archived";
   canEdit: boolean;
+  // Filters from the link (At a glance, owner Dec 29), e.g. ?service=AI.
+  initial?: Partial<Filters>;
+  // The Library's tabs (All content | At a glance).
+  tabs?: React.ReactNode;
 }) {
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const [filters, setFilters] = useState<Filters>({ ...EMPTY, ...initial });
   const [shownCount, setShownCount] = useState(PAGE);
   const [adding, setAdding] = useState(false);
   const words = useMemo(() => searchWords(search), [search]);
@@ -44,6 +58,7 @@ export function LibraryTable({
     service: (i) => i.services,
     asset: (i) => (i.asset_type ? [i.asset_type] : []),
     industry: (i) => (i.industry ? [i.industry] : []),
+    campaign: (i) => (i.campaign ? [i.campaign] : []),
     year: (i) => (itemYear(i) ? [String(itemYear(i))] : []),
     visibility: (i) => [i.hidden ? "hidden" : "visible", i.publicly_available ? "public" : "not_public"],
   };
@@ -90,7 +105,7 @@ export function LibraryTable({
                 : "Content still being written or reviewed. Marketing only for now."}
           </p>
         </div>
-        {canEdit && stage !== "archived" && (
+        {canEdit && stage !== "archived" && !tabs && (
           <Button onClick={() => setAdding(true)}>
             <PlusIcon />
             Add content
@@ -98,7 +113,14 @@ export function LibraryTable({
         )}
       </div>
 
+      {tabs}
       <div className="flex flex-wrap items-center gap-2">
+        {canEdit && stage !== "archived" && tabs && (
+          <Button size="sm" onClick={() => setAdding(true)} className="order-last ml-auto">
+            <PlusIcon />
+            Add content
+          </Button>
+        )}
         <div className="relative w-full sm:w-72">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -129,6 +151,17 @@ export function LibraryTable({
           options={facet("industry", lists.industries)}
           value={filters.industry}
           onChange={set("industry")}
+        />
+        <FilterMenu
+          label="Campaign"
+          options={facet(
+            "campaign",
+            [...new Set(items.map((i) => i.campaign).filter((c): c is string => !!c))].sort((a, b) =>
+              a.localeCompare(b),
+            ),
+          )}
+          value={filters.campaign}
+          onChange={set("campaign")}
         />
         <FilterMenu label="Year" options={facet("year", years)} value={filters.year} onChange={set("year")} />
         <FilterMenu
