@@ -1,6 +1,6 @@
 import type { CurrentUser } from "@/lib/auth";
 import { canHandleContent } from "@/lib/content";
-import { loadAbmQuestions, loadFormOptions, loadSettings, optionValues } from "@/lib/content-data";
+import { loadAbmQuestions, loadFormOptions, loadSettings, loadWording, optionValues } from "@/lib/content-data";
 import { todayInManila } from "@/lib/dates";
 import { loadFields } from "@/lib/planner-data";
 import type { createClient } from "@/lib/supabase/server";
@@ -20,6 +20,7 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
     abmQuestions,
     { data: past },
     { data: profile },
+    wording,
   ] = await Promise.all([
     supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
     loadFormOptions(supabase),
@@ -34,6 +35,7 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
       .order("created_at", { ascending: false })
       .limit(30),
     supabase.from("profiles").select("hidden_approvers").eq("id", user.id).maybeSingle(),
+    loadWording(supabase),
   ]);
   // × on a suggestion hides it until that reviewer is used again (same list as approvers).
   const hidden = (profile?.hidden_approvers ?? {}) as Record<string, string>;
@@ -58,6 +60,7 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
     };
   };
   return {
+    wording,
     user: { name: user.fullName, email: user.email, teamId: user.teamId },
     canInitiate: canHandleContent(user),
     pastReviewers: pastReviewers.slice(0, 5),

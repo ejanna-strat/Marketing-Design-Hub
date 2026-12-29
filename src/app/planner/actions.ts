@@ -62,7 +62,7 @@ const URL_RE = /^https?:\/\/\S+$/i;
 const refresh = () => revalidatePath("/planner", "layout");
 
 // Content Hub link (owner, Dec 29): an entry promoting content can't be dated
-// before the content's due date (the writer's due date, else Needed by).
+// before the content's Date Needed.
 async function contentDateGap(
   supabase: Awaited<ReturnType<typeof createClient>>,
   contentId: string | null | undefined,

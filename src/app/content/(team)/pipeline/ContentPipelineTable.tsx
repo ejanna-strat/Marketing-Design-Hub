@@ -2,7 +2,7 @@
 
 import { format, parseISO } from "date-fns";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, SearchIcon } from "lucide-react";
-import Link from "next/link";
+import { ContentStatusSelect } from "@/app/content/ContentStatusSelect";
 import { useMemo, useState } from "react";
 import { DateFilter } from "@/components/data-table/DataTableToolbar";
 import { LinkRow } from "@/components/data-table/LinkRow";
@@ -37,7 +37,8 @@ type SortKey =
   | "deal_size"
   | "campaign"
   | "requester"
-  | "team";
+  | "team"
+  | "account";
 const clean = (v: string | null) => (v ?? "").replace(/^Other: /, "");
 const day = (v: string | null) => (v ? format(parseISO(v), "MMM d, yyyy") : "—");
 const manilaDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
@@ -59,6 +60,8 @@ export function ContentPipelineTable({
   statusFilter = false,
   mine = false,
   actions,
+  summary,
+  accounts,
 }: {
   requests: ContentRequest[];
   teams: { id: string; name: string }[];
@@ -73,6 +76,10 @@ export function ContentPipelineTable({
   // My Requests: the requester's own list (no requester / team columns; rows open their page).
   mine?: boolean;
   actions?: React.ReactNode;
+  // Tiles above the tabs and filters (owner, Dec 29).
+  summary?: React.ReactNode;
+  // ABM Requests: the companies each request was used for (request id → names).
+  accounts?: Record<string, string[]>;
 }) {
   const { get, setParams } = useUrlParams();
   const [search, setSearch] = useState("");
@@ -88,7 +95,9 @@ export function ContentPipelineTable({
   const text = (r: ContentRequest) =>
     [r.request_code, r.title, kind(r), requester(r), team(r.team_id), r.campaign, r.sub_campaign, r.deal_name]
       .map((v) => clean(v ?? "").toLowerCase())
-      .join(" ") + ` ${CONTENT_STATUS_LABELS[r.status]?.toLowerCase() ?? ""}`;
+      .join(" ") +
+    ` ${(accounts?.[r.id] ?? []).join(" ").toLowerCase()}` +
+    ` ${CONTENT_STATUS_LABELS[r.status]?.toLowerCase() ?? ""}`;
   const valuesFor: Record<FilterKey, (r: ContentRequest) => string[]> = {
     team: (r) => [team(r.team_id)],
     type: (r) => [kind(r)],
@@ -128,6 +137,7 @@ export function ContentPipelineTable({
     campaign: (r) => campaign(r).toLowerCase(),
     requester: (r) => requester(r).toLowerCase(),
     team: (r) => team(r.team_id).toLowerCase(),
+    account: (r) => (accounts?.[r.id] ?? []).join(", ").toLowerCase(),
   };
   const shown = filtered
     .filter((r) => inTab(r))
@@ -173,7 +183,7 @@ export function ContentPipelineTable({
   };
   const href = (r: ContentRequest) =>
     mine ? `/content/requests/${r.request_code}` : `/content/pipeline/${r.request_code}`;
-  const cols = (mine ? 7 : 9) + (showDeal ? 2 : 0);
+  const cols = (mine ? 7 : 9) + (showDeal ? 2 : 0) + (accounts ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -184,6 +194,7 @@ export function ContentPipelineTable({
         </div>
         {actions}
       </div>
+      {summary}
       {tabs && (
         <div className="flex flex-wrap gap-1 border-b">
           {tabs.map((t) => (
@@ -234,6 +245,7 @@ export function ContentPipelineTable({
               <Th k="status">Status</Th>
               {showDeal && <Th k="deal_name">Deal Name</Th>}
               {showDeal && <Th k="deal_size">Deal Size</Th>}
+              {accounts && <Th k="account">ABM Account</Th>}
               <Th k="campaign">Campaign</Th>
               {!mine && <Th k="requester">Requester&apos;s Name</Th>}
               {!mine && <Th k="team">Requester&apos;s Team</Th>}
@@ -253,24 +265,26 @@ export function ContentPipelineTable({
             )}
             {shown.map((r) => (
               <LinkRow key={r.id} href={href(r)}>
-                <td className="px-3 py-2">
-                  <Link href={href(r)} className="font-mono font-medium text-brand hover:underline">
-                    {r.request_code}
-                  </Link>
-                </td>
+                {/* Not blue: the whole row opens the request (owner, Dec 29). */}
+                <td className="px-3 py-2 font-mono font-medium whitespace-nowrap">{r.request_code}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{day(r.created_at)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{day(r.needed_by)}</td>
                 <td className="max-w-72 px-3 py-2 font-medium">{r.title ?? "—"}</td>
                 <td className="px-3 py-2">{kind(r)}</td>
                 <td className="px-3 py-2">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-                      CONTENT_STATUS_STYLES[r.status],
-                    )}
-                  >
-                    {CONTENT_STATUS_LABELS[r.status] ?? r.status}
-                  </span>
+                  {/* Changeable right in the table for Marketing (owner, Dec 29). */}
+                  {mine ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+                        CONTENT_STATUS_STYLES[r.status],
+                      )}
+                    >
+                      {CONTENT_STATUS_LABELS[r.status] ?? r.status}
+                    </span>
+                  ) : (
+                    <ContentStatusSelect req={r} className="h-7" />
+                  )}
                 </td>
                 {showDeal && <td className="px-3 py-2">{r.deal_name ?? "—"}</td>}
                 {showDeal && (
@@ -278,6 +292,7 @@ export function ContentPipelineTable({
                     {r.deal_size === null ? "—" : formatPeso(r.deal_size)}
                   </td>
                 )}
+                {accounts && <td className="px-3 py-2">{accounts[r.id]?.join(", ") || "—"}</td>}
                 <td className="px-3 py-2">{campaign(r) || "—"}</td>
                 {!mine && (
                   <td className={cn("px-3 py-2", r.marketing_initiated && "text-muted-foreground italic")}>

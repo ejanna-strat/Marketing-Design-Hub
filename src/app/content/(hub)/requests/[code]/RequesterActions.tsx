@@ -107,7 +107,7 @@ export function RequesterButtons({ req }: { req: ContentRequest }) {
   );
 }
 
-// Notes under the header: a proposed deadline to accept, or Returned / Canceled.
+// Notes under the header: a proposed Date Needed to accept, or Returned / Canceled.
 export function RequesterNotices({ req }: { req: ContentRequest }) {
   const { pending, run } = useRun();
   const [cancelling, setCancelling] = useState(false);
@@ -132,7 +132,8 @@ export function RequesterNotices({ req }: { req: ContentRequest }) {
         <strong>Canceled.</strong> {req.cancel_reason}
       </p>
     );
-  if (req.status !== "new_request") return null;
+  if (req.status === "confirmed" && !req.proposed_due) return null;
+  if (req.status !== "new_request" && req.status !== "confirmed") return null;
   if (!req.proposed_due)
     return (
       <p className="text-sm text-muted-foreground">
@@ -144,15 +145,15 @@ export function RequesterNotices({ req }: { req: ContentRequest }) {
       <ActionBanner
         tone="amber"
         icon={CalendarClockIcon}
-        title={`The content writer proposed a new deadline: ${day(req.proposed_due)}`}
+        title={`The content writer proposed a new Date Needed: ${day(req.proposed_due)}`}
         hint={`You asked for ${day(req.needed_by)}.${req.proposed_note ? ` ${req.proposed_note}` : ""} Accept it to go ahead, or cancel the request if it's too late.`}
       >
         <Button
           size="lg"
           disabled={pending}
-          onClick={() => run(() => acceptProposedContentDue(req.id), "New deadline accepted")}
+          onClick={() => run(() => acceptProposedContentDue(req.id), "New date accepted")}
         >
-          Accept new deadline
+          Accept new date
         </Button>
         <Button size="lg" variant="outline" disabled={pending} onClick={() => setCancelling(true)}>
           Cancel request

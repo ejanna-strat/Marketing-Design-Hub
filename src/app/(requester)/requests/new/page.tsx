@@ -103,12 +103,12 @@ export default async function NewRequestPage({
   if (user.isStaff && contentCode && /^MCR-\d{2}-\d{4}$/.test(contentCode)) {
     const { data: cr } = await supabase
       .from("content_requests")
-      .select("id, request_code, title, objectives, due_date, needed_by, design_request_id")
+      .select("id, request_code, title, objectives, needed_by, design_request_id")
       .eq("request_code", contentCode)
       .maybeSingle();
     if (cr && !cr.design_request_id && cr.request_code) {
       const today = todayInManila();
-      const due = cr.due_date ?? cr.needed_by;
+      const due = cr.needed_by;
       prefill = {
         ...prefill,
         title: cr.title ?? cr.request_code,
