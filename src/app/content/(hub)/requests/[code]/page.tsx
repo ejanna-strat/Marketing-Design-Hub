@@ -5,6 +5,7 @@ import { LinkCell } from "@/app/content/LibraryTable";
 import { loadRequestView, RequestSections } from "@/app/content/request-view";
 import { ReviewBox } from "@/app/content/ReviewBox";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
+import { OutputLinkList } from "@/components/LinkifiedText";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { Field, RequestHeader } from "@/components/request-page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,8 +72,19 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
             <Field label="Date completed" value={day(r.date_completed)} />
             {/* The links to review (owner, Dec 29): the editable file once it's for
                 review, the final output once that's ready. */}
+            {/* Once it's at the final output, the draft is done: only the final
+                output link is shown (owner, Dec 29). */}
             {NEEDS_EDITABLE_LINK.includes(r.status) && (
-              <Field label="Editable file" value={<Links links={r.editable_links} />} />
+              <Field
+                label="Editable file"
+                value={
+                  NEEDS_FINAL_LINK.includes(r.status) ? (
+                    <span className="text-muted-foreground">Approved</span>
+                  ) : (
+                    <Links links={r.editable_links} />
+                  )
+                }
+              />
             )}
             <Field
               label="Final output"
@@ -119,21 +131,10 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
   );
 }
 
+// Like Creative Hub's Link to Output: clickable names (owner, Dec 29).
 function Links({ links }: { links: ContentLink[] }) {
   if (!links.length) return null;
   return (
-    <span className="space-y-0.5">
-      {links.map((l, i) => (
-        <a
-          key={l.url}
-          href={l.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block truncate text-brand hover:underline"
-        >
-          {linkName(links, i)}
-        </a>
-      ))}
-    </span>
+    <OutputLinkList links={links.map((l, i) => ({ url: l.url, label: linkName(links, i), named: !!l.label.trim() }))} />
   );
 }

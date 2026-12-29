@@ -39,7 +39,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { type ContentRequest, REVIEW_CONTENT_STATUSES, reviewStage } from "@/lib/content";
+import { type ContentRequest, linkName, REVIEW_CONTENT_STATUSES, reviewStage } from "@/lib/content";
+import { OutputLinkList } from "@/components/LinkifiedText";
 import { cn } from "@/lib/utils";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -103,6 +104,7 @@ export function ReviewBox({
 
   const inReview = REVIEW_CONTENT_STATUSES.includes(req.status);
   const stage = reviewStage(req.status);
+  const reviewLinks = stage === "final" ? req.final_links : req.editable_links;
   const used = review.revisions.length;
   const left = review.limit === null ? null : Math.max(0, review.limit - used);
   const me = viewer.email.toLowerCase();
@@ -178,6 +180,21 @@ export function ReviewBox({
                   ? "You're the Main approver: your approval moves it to the next step."
                   : "Approve it, or request revisions."}
             </p>
+            {/* What to review (owner, Dec 29). */}
+            {reviewLinks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="text-muted-foreground">
+                  Review the {stage === "final" ? "final output" : "editable file"}:
+                </span>
+                <OutputLinkList
+                  links={reviewLinks.map((l, i) => ({
+                    url: l.url,
+                    label: linkName(reviewLinks, i),
+                    named: !!l.label.trim(),
+                  }))}
+                />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               {!iApproved && (
                 <Button disabled={pending} onClick={() => open({ kind: "approve" })}>
