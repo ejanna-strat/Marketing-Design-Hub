@@ -14,6 +14,11 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const toItem = (r: Record<string, unknown>) => r as unknown as ContentItem;
 
+// The editable file link is for Marketing only (owner, Dec 29): left out of
+// what's sent to anyone else's browser, and not shown to them.
+export const forViewer = (item: ContentItem, isStaff: boolean): ContentItem =>
+  isStaff ? item : { ...item, editable_link: null };
+
 // stage "archived" (owner, Dec 29): every archived item; the other stages leave them out.
 export async function loadItems(supabase: Supabase, stage: ContentStage | "archived"): Promise<ContentItem[]> {
   let q = supabase.from("content_items").select(ITEM_COLUMNS);
