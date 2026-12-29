@@ -189,9 +189,9 @@ export function DonutCard({
         {shares.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">No data yet.</p>
         ) : (
-          <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
+          <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-start">
             <ShareDonut data={shares} unit={unit} />
-            <table className="w-full text-sm">
+            <table className="w-full max-w-xl text-sm">
               <thead>
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="py-2 font-medium">Name</th>
