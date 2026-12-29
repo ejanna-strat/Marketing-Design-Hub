@@ -3,12 +3,21 @@ import { notFound, redirect } from "next/navigation";
 import { FeedbackSection } from "@/app/content/(hub)/items/[id]/FeedbackSection";
 import { LinkCell } from "@/app/content/LibraryTable";
 import { loadRequestView, RequestSections } from "@/app/content/request-view";
+import { ReviewBox } from "@/app/content/ReviewBox";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { Field, RequestHeader } from "@/components/request-page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
-import { CONTENT_STATUS_LABELS, CONTENT_STATUS_STYLES, linkName } from "@/lib/content";
+import {
+  CONTENT_STATUS_LABELS,
+  CONTENT_STATUS_STYLES,
+  type ContentLink,
+  linkName,
+  NEEDS_EDITABLE_LINK,
+  NEEDS_FINAL_LINK,
+  showReview,
+} from "@/lib/content";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { RequesterButtons, RequesterNotices } from "./RequesterActions";
@@ -28,6 +37,9 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
   if (!view) notFound();
   const r = view.req;
   if (user.isStaff && r.requester_id !== user.id) redirect(`/content/pipeline/${code}`);
+  // The requester, or a reviewer named on the request (owner, Dec 29).
+  const mine = r.requester_id === user.id;
+  const { data: kind } = await supabase.rpc("content_reviewer_kind", { p_request: r.id });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -36,9 +48,9 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
         code={r.request_code}
         title={r.title ?? r.request_code}
         subtitle={`Requested ${day(r.created_at)}`}
-        actions={<RequesterButtons req={r} />}
+        actions={mine ? <RequesterButtons req={r} /> : undefined}
       />
-      <RequesterNotices req={r} />
+      {mine && <RequesterNotices req={r} />}
       <Card>
         <CardHeader>
           <CardTitle>Status</CardTitle>
@@ -56,25 +68,14 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
             <Field label="Date Needed" value={day(r.needed_by)} />
             <Field label="Date started" value={day(r.date_started)} />
             <Field label="Date completed" value={day(r.date_completed)} />
+            {/* The links to review (owner, Dec 29): the editable file once it's for
+                review, the final output once that's ready. */}
+            {NEEDS_EDITABLE_LINK.includes(r.status) && (
+              <Field label="Editable file" value={<Links links={r.editable_links} />} />
+            )}
             <Field
               label="Final output"
-              value={
-                r.status === "completed" && r.final_links.length ? (
-                  <span className="space-y-0.5">
-                    {r.final_links.map((l, i) => (
-                      <a
-                        key={l.url}
-                        href={l.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block truncate text-brand hover:underline"
-                      >
-                        {linkName(r.final_links, i)}
-                      </a>
-                    ))}
-                  </span>
-                ) : null
-              }
+              value={NEEDS_FINAL_LINK.includes(r.status) ? <Links links={r.final_links} /> : null}
             />
             {r.published && r.website_link && (
               <Field label="Website" value={<LinkCell url={r.website_link} label="website link" />} />
@@ -85,9 +86,22 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
           </dl>
         </CardContent>
       </Card>
+      {showReview(r, view.review) && (
+        <ReviewBox
+          req={r}
+          review={view.review}
+          viewer={{
+            userId: user.id,
+            email: user.email,
+            kind: kind === "main" || kind === "reviewer" ? kind : null,
+            canHandle: false,
+            isLead: false,
+          }}
+        />
+      )}
       <RequestSections view={view} />
       {/* Feedback like Creative Hub's (owner, Dec 29): opens once Completed. */}
-      {r.library_item_id ? (
+      {!mine ? null : r.library_item_id ? (
         <FeedbackSection
           itemId={r.library_item_id}
           completed
@@ -100,5 +114,24 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
         <FeedbackCard feedback={null} status="pending" code={r.request_code} audience="requester" />
       )}
     </div>
+  );
+}
+
+function Links({ links }: { links: ContentLink[] }) {
+  if (!links.length) return null;
+  return (
+    <span className="space-y-0.5">
+      {links.map((l, i) => (
+        <a
+          key={l.url}
+          href={l.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block truncate text-brand hover:underline"
+        >
+          {linkName(links, i)}
+        </a>
+      ))}
+    </span>
   );
 }

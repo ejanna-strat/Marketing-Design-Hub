@@ -35,6 +35,134 @@ export type Database = {
         };
         Relationships: [];
       };
+      content_revisions: {
+        Row: {
+          id: string;
+          request_id: string;
+          round: number;
+          stage: string;
+          status: string;
+          created_at: string;
+          created_by: string | null;
+          started_at: string | null;
+          started_by: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          resolved_note: string | null;
+        };
+        Insert: {
+          id?: string;
+          request_id: string;
+          round: number;
+          stage: string;
+          status?: string;
+          created_at?: string;
+          created_by?: string | null;
+          started_at?: string | null;
+          started_by?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          resolved_note?: string | null;
+        };
+        Update: {
+          id?: string;
+          request_id?: string;
+          round?: number;
+          stage?: string;
+          status?: string;
+          created_at?: string;
+          created_by?: string | null;
+          started_at?: string | null;
+          started_by?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          resolved_note?: string | null;
+        };
+        Relationships: [];
+      };
+      content_revision_notes: {
+        Row: {
+          id: string;
+          revision_id: string;
+          author_id: string | null;
+          author_name: string;
+          body: string;
+          on_behalf: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          revision_id: string;
+          author_id?: string | null;
+          author_name: string;
+          body: string;
+          on_behalf?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          revision_id?: string;
+          author_id?: string | null;
+          author_name?: string;
+          body?: string;
+          on_behalf?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "content_revision_notes_revision_id_fkey";
+            columns: ["revision_id"];
+            isOneToOne: false;
+            referencedRelation: "content_revisions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      content_approvals: {
+        Row: {
+          id: string;
+          request_id: string;
+          round: number;
+          stage: string;
+          approver_id: string | null;
+          approver_name: string;
+          approver_email: string;
+          is_main: boolean;
+          on_behalf: boolean;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          request_id: string;
+          round: number;
+          stage: string;
+          approver_id?: string | null;
+          approver_name: string;
+          approver_email: string;
+          is_main?: boolean;
+          on_behalf?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          request_id?: string;
+          round?: number;
+          stage?: string;
+          approver_id?: string | null;
+          approver_name?: string;
+          approver_email?: string;
+          is_main?: boolean;
+          on_behalf?: boolean;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       content_form_questions: {
         Row: {
           id: string;
@@ -441,6 +569,12 @@ export type Database = {
           editable_links: Json;
           final_links: Json;
           dates_settled_at: string | null;
+          main_approver_name: string | null;
+          main_approver_email: string | null;
+          review_round: number;
+          review_since: string | null;
+          lead_notified_at: string | null;
+          final_without_main: boolean;
           template_status: string | null;
           library_item_id: string | null;
           is_deal: boolean | null;
@@ -504,6 +638,12 @@ export type Database = {
           editable_links?: Json;
           final_links?: Json;
           dates_settled_at?: string | null;
+          main_approver_name?: string | null;
+          main_approver_email?: string | null;
+          review_round?: number;
+          review_since?: string | null;
+          lead_notified_at?: string | null;
+          final_without_main?: boolean;
           template_status?: string | null;
           library_item_id?: string | null;
           is_deal?: boolean | null;
@@ -567,6 +707,12 @@ export type Database = {
           editable_links?: Json;
           final_links?: Json;
           dates_settled_at?: string | null;
+          main_approver_name?: string | null;
+          main_approver_email?: string | null;
+          review_round?: number;
+          review_since?: string | null;
+          lead_notified_at?: string | null;
+          final_without_main?: boolean;
           template_status?: string | null;
           library_item_id?: string | null;
           is_deal?: boolean | null;
@@ -593,8 +739,10 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
           show_abm_section: boolean;
+          lead_bypass_days: number;
         };
         Insert: {
+          lead_bypass_days?: number;
           id?: number;
           revision_limit?: number | null;
           show_hidden_to_all?: boolean;
@@ -603,6 +751,7 @@ export type Database = {
           show_abm_section?: boolean;
         };
         Update: {
+          lead_bypass_days?: number;
           id?: number;
           revision_limit?: number | null;
           show_hidden_to_all?: boolean;
@@ -2097,6 +2246,15 @@ export type Database = {
       estimate_tier: { Args: { p_output: string; p_type: string }; Returns: number };
       is_rush_for: { Args: { p_final: string; p_first: string; p_tier: number }; Returns: boolean };
       keep_alive: { Args: never; Returns: string };
+      content_request_revision: { Args: { p_request: string; p_body: string; p_on_behalf?: boolean }; Returns: string };
+      content_update_revision_note: { Args: { p_note: string; p_body: string }; Returns: undefined };
+      content_start_revision: { Args: { p_request: string }; Returns: undefined };
+      content_resolve_revision: { Args: { p_request: string; p_note?: string }; Returns: undefined };
+      content_approve: { Args: { p_request: string; p_note?: string }; Returns: string };
+      content_lead_approve: { Args: { p_request: string; p_reason: string }; Returns: string };
+      content_move_to_final: { Args: { p_request: string }; Returns: undefined };
+      content_reviewer_kind: { Args: { p_request: string }; Returns: string };
+      content_working_days_since: { Args: { p: string }; Returns: number };
       working_days_until: { Args: { p_date: string }; Returns: number };
       is_holiday: { Args: { p_day: string }; Returns: boolean };
       off_days: { Args: { p_from: string; p_to: string }; Returns: string[] };

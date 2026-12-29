@@ -13,6 +13,7 @@ import {
   sendSocmedCopyReminders,
   sendUnassignedReminders,
 } from "@/lib/email/notifications";
+import { sendContentReviewReminders } from "@/lib/email/content-notifications";
 
 // Called by Vercel Cron (vercel.json) every weekday at 8AM Manila: the 3-day
 // deadline reminder, the new-request (no designer) reminder and the 30-day
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
   const off = await loadOffDays(createAdminClient());
   if (!isWorkingDay(todayInManila(), off)) return NextResponse.json({ ok: true, skipped: "non-working day" });
   const appUrl = await getAppUrl();
-  const [due, unassigned, onHold, rush, dates, review, planner, socmed] = await Promise.all([
+  const [due, unassigned, onHold, rush, dates, review, planner, socmed, content] = await Promise.all([
     sendDueReminders(appUrl, off),
     sendUnassignedReminders(appUrl, off),
     sendOnHoldReminders(appUrl),
@@ -43,6 +44,8 @@ export async function GET(request: Request) {
     sendReviewFollowUps(appUrl, off),
     sendPlannerReminders(appUrl),
     sendSocmedCopyReminders(appUrl),
+    // Content Hub reviews (owner, Dec 29): reviewer reminder and the Marketing Lead.
+    sendContentReviewReminders(appUrl, off),
   ]);
-  return NextResponse.json({ ok: true, sent: due, unassigned, onHold, rush, dates, review, planner, socmed });
+  return NextResponse.json({ ok: true, sent: due, unassigned, onHold, rush, dates, review, planner, socmed, content });
 }

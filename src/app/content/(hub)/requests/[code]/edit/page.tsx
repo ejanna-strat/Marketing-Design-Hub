@@ -61,6 +61,10 @@ export default async function EditContentRequestPage({
           bu_head_name: r.bu_head_name ?? "",
           bu_head_email: r.bu_head_email ?? "",
           reviewers: r.reviewers,
+          main_approver:
+            !r.needs_bu_approval && r.main_approver_email && r.main_approver_email !== r.requester_email.toLowerCase()
+              ? r.main_approver_email
+              : "",
           is_deal: r.is_deal === null ? "" : r.is_deal ? "yes" : "no",
           deal_name: r.deal_name ?? "",
           deal_size: r.deal_size === null ? "" : r.deal_size.toLocaleString("en-US"),
