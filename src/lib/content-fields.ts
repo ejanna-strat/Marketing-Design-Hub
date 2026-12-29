@@ -150,7 +150,7 @@ export const CONTENT_FIELDS: ContentFieldDef[] = [
     key: "approval_intro",
     section: "approval",
     label: "Section note",
-    help: "Every request is approved by the Marketing Lead. Add your BU head too, or tick “BU approval not needed”; the Marketing Lead can change this.",
+    help: "You, your BU head (when BU approval is needed) and the reviewers you add can review the content and ask for revisions. The Main approver's approval moves it to the next step.",
     kind: "note",
   },
   { key: "bu_head_name", section: "approval", label: "BU head's name", help: "", kind: "fixed" },
@@ -163,6 +163,13 @@ export const CONTENT_FIELDS: ContentFieldDef[] = [
     help: "People who also need to review the content.",
     kind: "fixed",
     optional: true,
+  },
+  {
+    key: "main_approver",
+    section: "approval",
+    label: "Main approver",
+    help: "The person whose approval moves the content forward. It's your BU head when BU approval is needed; otherwise choose yourself or one of your reviewers.",
+    kind: "fixed",
   },
 ];
 

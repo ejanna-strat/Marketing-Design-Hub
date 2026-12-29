@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import { FeedbackSection } from "@/app/content/(hub)/items/[id]/FeedbackSection";
 import { ActivityLog, loadRequestView, RequestSections } from "@/app/content/request-view";
+import { ReviewBox } from "@/app/content/ReviewBox";
 import { FeedbackCard } from "@/components/feedback/FeedbackCard";
 import { BackToList } from "@/components/data-table/ListMemory";
 import { RequestColumns, RequestHeader } from "@/components/request-page";
 import { requireStaff } from "@/lib/auth";
-import { canHandleContent } from "@/lib/content";
+import { canHandleContent, showReview } from "@/lib/content";
 import type { FieldValue, PostStatus } from "@/lib/planner";
 import { loadDates, loadFields } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
   const view = await loadRequestView(supabase, code);
   if (!view) notFound();
   const r = view.req;
-  const [{ data: posts }, fields, dates] = await Promise.all([
+  const [{ data: posts }, fields, dates, { data: kind }] = await Promise.all([
     supabase
       .from("social_posts")
       .select("id, title, status, publish_date, publish_time, fields")
@@ -32,6 +33,7 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
       .order("publish_date", { ascending: true, nullsFirst: false }),
     loadFields(supabase),
     loadDates(supabase),
+    supabase.rpc("content_reviewer_kind", { p_request: r.id }),
   ]);
   const entries: PromoEntry[] = (posts ?? []).map((p) => {
     const platforms = ((p.fields ?? {}) as Record<string, FieldValue>).platforms;
@@ -71,6 +73,19 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
       />
       <RequestColumns side={<ActivityLog log={view.log} />}>
         <PipelineCard req={r} canHandle={canHandleContent(user)} />
+        {showReview(r, view.review) && (
+          <ReviewBox
+            req={r}
+            review={view.review}
+            viewer={{
+              userId: user.id,
+              email: user.email,
+              kind: kind === "main" || kind === "reviewer" ? kind : null,
+              canHandle: canHandleContent(user),
+              isLead: user.isMarketingLead,
+            }}
+          />
+        )}
         <DesignCard req={r} design={view.design} />
         <SocialPromotion
           content={{

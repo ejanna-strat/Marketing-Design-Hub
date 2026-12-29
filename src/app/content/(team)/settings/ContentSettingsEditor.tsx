@@ -17,6 +17,7 @@ import {
   type ImportSummary,
   saveAssetType,
   saveContentSettings,
+  saveLeadBypassDays,
   reorderAssetTypes,
   setAssetTypeVisible,
 } from "@/app/content/actions";
@@ -44,9 +45,40 @@ export function ContentSettingsEditor({
       done?.();
     });
   const [newType, setNewType] = useState("");
+  const [leadDays, setLeadDays] = useState(String(settings.lead_bypass_days));
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* The Marketing Lead's approval (owner, Dec 29). */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Review</CardTitle>
+          <CardDescription>
+            When a review gets no answer from the Main approver for this many working days (weekends and greyed-out
+            holidays not counted), the Marketing Lead gets an email and can approve on the Main approver&apos;s behalf.
+            The reviewers get a reminder after 2 working days.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2 text-sm">
+          <Input
+            type="number"
+            min={1}
+            max={30}
+            className="w-20"
+            aria-label="Working days before the Marketing Lead can approve"
+            value={leadDays}
+            onChange={(e) => setLeadDays(e.target.value)}
+          />
+          <span>working days</span>
+          <Button
+            size="sm"
+            disabled={pending || Number(leadDays) === settings.lead_bypass_days}
+            onClick={() => run(() => saveLeadBypassDays(Number(leadDays)), undefined, "Saved")}
+          >
+            Save
+          </Button>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Visibility</CardTitle>
