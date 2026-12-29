@@ -5,7 +5,9 @@ import {
   CalendarClockIcon,
   CheckIcon,
   LibraryIcon,
+  LinkIcon,
   PaletteIcon,
+  PencilIcon,
   PlusIcon,
   Undo2Icon,
   XCircleIcon,
@@ -19,6 +21,8 @@ import {
   type PipelineInput,
   proposeContentDue,
   returnContentRequest,
+  linkContentDesign,
+  saveContentLinks,
   saveContentPipeline,
   setContentTemplate,
   unlinkContentDesign,
@@ -36,7 +40,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { type ContentLink, type ContentRequest, MAX_LINKS, TEMPLATE_STATUS_LABELS } from "@/lib/content";
+import { type ContentLink, type ContentRequest, linkName, MAX_LINKS, TEMPLATE_STATUS_LABELS } from "@/lib/content";
+import { OutputLinkList } from "@/components/LinkifiedText";
 import { ContentStatusSelect } from "@/app/content/ContentStatusSelect";
 import type { DesignInfo } from "@/app/content/request-view";
 import { ActionBanner, Field } from "@/components/request-page";
@@ -155,8 +160,6 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
   const { pending, run } = useRun();
   const start = (): PipelineInput => ({
     needed_by: req.needed_by,
-    editable_links: req.editable_links.length ? req.editable_links : [{ url: "", label: "" }],
-    final_links: req.final_links.length ? req.final_links : [{ url: "", label: "" }],
     published: req.published,
     website_link: req.website_link ?? "",
     youtube_link: req.youtube_link ?? "",
@@ -205,30 +208,11 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
           )}
           <Field label="Date started" value={req.date_started ? day(req.date_started) : null} />
           <Field label="Date completed" value={req.date_completed ? day(req.date_completed) : null} />
-          {/* The two link lists side by side (owner, Dec 29); up to 3 each, like Creative Hub. */}
+          {/* The two link lists side by side, shown like Creative Hub's Link to
+              Output: clickable names, a pencil to edit (owner, Dec 29). */}
           <div className="grid gap-x-6 gap-y-5 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
-            <Field
-              label="Editable file link"
-              value={
-                <LinkList
-                  links={v.editable_links}
-                  disabled={closed}
-                  hint="Needed for review"
-                  onChange={(editable_links) => setV({ ...v, editable_links })}
-                />
-              }
-            />
-            <Field
-              label="Final output link"
-              value={
-                <LinkList
-                  links={v.final_links}
-                  disabled={closed}
-                  hint="Needed to complete"
-                  onChange={(final_links) => setV({ ...v, final_links })}
-                />
-              }
-            />
+            <Field label="Editable file link" value={<LinksField req={req} kind="editable" disabled={closed} />} />
+            <Field label="Final output link" value={<LinksField req={req} kind="final" disabled={closed} />} />
           </div>
           {completed && (
             <Field
@@ -293,6 +277,70 @@ export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandl
   );
 }
 
+// The links as clickable names with a pencil that opens the editor.
+function LinksField({ req, kind, disabled }: { req: ContentRequest; kind: "editable" | "final"; disabled: boolean }) {
+  const { pending, run } = useRun();
+  const saved = kind === "editable" ? req.editable_links : req.final_links;
+  const [open, setOpen] = useState(false);
+  const [links, setLinks] = useState<ContentLink[]>(saved);
+  const title = kind === "editable" ? "Editable file link" : "Final output link";
+  return (
+    <span className="flex items-start gap-2">
+      {saved.length ? (
+        <OutputLinkList
+          links={saved.map((l, i) => ({ url: l.url, label: linkName(saved, i), named: !!l.label.trim() }))}
+        />
+      ) : (
+        <span className="text-muted-foreground">
+          — {kind === "editable" ? "Needed for review" : "Needed for the final output review"}
+        </span>
+      )}
+      {!disabled && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="-mt-1"
+          aria-label={`Edit ${title.toLowerCase()}`}
+          onClick={() => {
+            setLinks(saved.length ? saved : [{ url: "", label: "" }]);
+            setOpen(true);
+          }}
+        >
+          <PencilIcon />
+        </Button>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              Up to 3 links. A name is optional for one link and needed for 2 or more.
+            </DialogDescription>
+          </DialogHeader>
+          <LinkList links={links} disabled={false} hint="https://" onChange={setLinks} />
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() =>
+                run(
+                  () => saveContentLinks(req.id, kind, links),
+                  "Saved",
+                  () => setOpen(false),
+                )
+              }
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </span>
+  );
+}
+
 // Up to 3 links, each with an optional name; with 2 or more every link needs
 // a name (owner, Dec 29, like Creative Hub's Link to Output).
 function LinkList({
@@ -325,7 +373,7 @@ function LinkList({
           <Input
             className="h-8"
             value={l.url}
-            placeholder={`https://… (${hint.toLowerCase()})`}
+            placeholder={hint === "https://" ? "https://…" : `https://… (${hint.toLowerCase()})`}
             aria-label={`Link ${i + 1}`}
             disabled={disabled}
             onChange={(e) => set(i, { url: e.target.value })}
@@ -449,6 +497,7 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
   const [templating, setTemplating] = useState(!!req.design_template_link || !!req.template_status);
   const [link, setLink] = useState(req.design_template_link ?? "");
   const [status, setStatus] = useState(req.template_status ?? "not_started");
+  const [code, setCode] = useState("");
   const closed = ["cancelled", "returned", "completed"].includes(req.status);
   return (
     <Card>
@@ -570,8 +619,9 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
         ) : (
           <div className="space-y-2">
             <p className="text-muted-foreground">
-              If the content needs design, file a Creative Hub design request (pre-filled from this request) or use a
-              template. The content can only be completed once the design is done.
+              If the content needs design, file a Creative Hub design request (pre-filled from this request), link one
+              filed earlier by its Request ID, or use a template. The content can only be completed once the design is
+              done.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
@@ -582,6 +632,32 @@ export function DesignCard({ req, design }: { req: ContentRequest; design: Desig
               </Button>
               <Button size="sm" variant="outline" onClick={() => setTemplating(true)}>
                 Use template
+              </Button>
+            </div>
+            {/* Link a design request filed earlier (owner, Dec 29). */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Input
+                className="h-8 w-44 font-mono uppercase"
+                placeholder="MDR-26-0001"
+                aria-label="Design request ID to link"
+                value={code}
+                maxLength={11}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending || !code.trim()}
+                onClick={() =>
+                  run(
+                    () => linkContentDesign(req.id, code),
+                    "Design request linked",
+                    () => setCode(""),
+                  )
+                }
+              >
+                <LinkIcon />
+                Link existing design request
               </Button>
             </div>
           </div>

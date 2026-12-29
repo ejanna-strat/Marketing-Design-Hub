@@ -12,6 +12,7 @@ import {
   StarIcon,
   ArrowRightIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { ReviewData } from "@/app/content/request-view";
@@ -61,7 +62,20 @@ const STAGE_TEXT: Record<string, string> = {
 // The content review flow (owner, Dec 29), on the Marketing and requester /
 // reviewer pages: who approved this round, the current revision round and its
 // notes, the buttons for whoever's turn it is, and every earlier round.
-export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review: ReviewData; viewer: ReviewViewer }) {
+// place "team" (Content Pipeline): the writer's and Marketing Lead's buttons;
+// reviewers approve, ask for and edit revisions on their review page (My
+// Requests), even when they're on the Marketing team (owner, Dec 29).
+export function ReviewBox({
+  req,
+  review,
+  viewer,
+  place,
+}: {
+  req: ContentRequest;
+  review: ReviewData;
+  viewer: ReviewViewer;
+  place: "team" | "reviewer";
+}) {
   const [pending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<
     | { kind: "revise"; onBehalf: boolean }
@@ -89,7 +103,6 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
 
   const inReview = REVIEW_CONTENT_STATUSES.includes(req.status);
   const stage = reviewStage(req.status);
-  const openRevision = review.revisions.find((v) => v.status !== "resolved") ?? null;
   const used = review.revisions.length;
   const left = review.limit === null ? null : Math.max(0, review.limit - used);
   const me = viewer.email.toLowerCase();
@@ -112,9 +125,11 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
   add(req.main_approver_name, req.main_approver_email, "Reviewer");
   const leadApproval = roundApprovals.find((a) => a.on_behalf);
 
-  const isReviewer = viewer.kind !== null;
+  // Reviewer buttons only on the review page.
+  const isReviewer = viewer.kind !== null && place === "reviewer";
+  const handles = viewer.canHandle && place === "team";
   const canLead = viewer.isLead && inReview && review.waited >= review.leadDays;
-  const canMoveOn = viewer.canHandle && inReview && stage === "draft" && roundApprovals.length > 0 && !mainApproved;
+  const canMoveOn = handles && inReview && stage === "draft" && roundApprovals.length > 0 && !mainApproved;
   const showChecklist = inReview || ["draft_approved", "final_approved"].includes(req.status);
 
   return (
@@ -123,7 +138,7 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
         <div className="space-y-1.5">
           <CardTitle>Review</CardTitle>
           <CardDescription>
-            {viewer.canHandle
+            {handles
               ? "One revision request is one round. Click Work in progress when you start and Resolved when the next version is ready."
               : "Put your changes for a round in one revision request (bullets or a short note are fine). You can edit it until the content writer starts."}
           </CardDescription>
@@ -185,10 +200,20 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
           </div>
         )}
 
-        {/* The writer's buttons. */}
-        {viewer.canHandle && (inReview || openRevision) && (
+        {place === "team" && viewer.kind && (
+          <p className="rounded-lg border border-dashed p-3 text-sm">
+            You&apos;re a reviewer on this request.{" "}
+            <Link href={`/content/requests/${req.request_code}`} className="font-medium text-brand hover:underline">
+              Open your review page
+            </Link>{" "}
+            to approve it or ask for revisions.
+          </p>
+        )}
+
+        {/* The writer's buttons; Work in progress and Resolved sit in the round's box. */}
+        {handles && inReview && (
           <div className="flex flex-wrap gap-2">
-            {inReview && (left === null || left > 0) && (
+            {(left === null || left > 0) && (
               <Button variant="outline" disabled={pending} onClick={() => open({ kind: "revise", onBehalf: true })}>
                 <MessageSquarePlusIcon />
                 Add revisions for a reviewer
@@ -202,22 +227,6 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
               >
                 <ArrowRightIcon />
                 Move to final output without Main approver sign-off
-              </Button>
-            )}
-            {openRevision?.status === "open" && (
-              <Button disabled={pending} onClick={() => run(() => startContentRevision(req.id), "Revising")}>
-                <HammerIcon />
-                Work in progress
-              </Button>
-            )}
-            {openRevision && (
-              <Button
-                variant={openRevision.status === "open" ? "outline" : "default"}
-                disabled={pending}
-                onClick={() => open({ kind: "resolve" })}
-              >
-                <CheckIcon />
-                Resolved
               </Button>
             )}
           </div>
@@ -297,7 +306,35 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
                     {v.status === "open" ? "New" : v.status === "in_progress" ? "Work in progress" : "Resolved"}
                   </Badge>
                   <span className="text-xs text-muted-foreground">{when(v.created_at)}</span>
+                  {handles && v.status !== "resolved" && (
+                    <span className="ml-auto flex flex-wrap gap-2">
+                      {v.status === "open" && (
+                        <Button
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => run(() => startContentRevision(req.id), "Revising")}
+                        >
+                          <HammerIcon />
+                          Work in progress
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={v.status === "open" ? "outline" : "default"}
+                        disabled={pending}
+                        onClick={() => open({ kind: "resolve" })}
+                      >
+                        <CheckIcon />
+                        Resolved
+                      </Button>
+                    </span>
+                  )}
                 </div>
+                {v.status === "open" && (
+                  <p className="text-xs text-muted-foreground">
+                    Other reviewers can add their notes to this round until the content writer clicks Work in progress.
+                  </p>
+                )}
                 <ul className="space-y-2">
                   {v.notes.map((n) => (
                     <li key={n.id} className="rounded-md bg-muted/40 p-2.5 text-sm">
@@ -306,7 +343,7 @@ export function ReviewBox({ req, review, viewer }: { req: ContentRequest; review
                         {n.on_behalf && <span>(added for a reviewer)</span>}
                         <span>{when(n.created_at)}</span>
                         {n.updated_at !== n.created_at && <span>· edited</span>}
-                        {v.status === "open" && n.author_id === viewer.userId && (
+                        {v.status === "open" && place === "reviewer" && n.author_id === viewer.userId && (
                           <Button
                             variant="ghost"
                             size="sm"

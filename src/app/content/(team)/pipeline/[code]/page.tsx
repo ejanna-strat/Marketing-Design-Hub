@@ -77,6 +77,7 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
           <ReviewBox
             req={r}
             review={view.review}
+            place="team"
             viewer={{
               userId: user.id,
               email: user.email,
