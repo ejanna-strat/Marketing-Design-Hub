@@ -114,82 +114,120 @@ export const FORM_LISTS = [
 ] as const;
 export type FormListKey = (typeof FORM_LISTS)[number]["key"] | "abm_account";
 
-// Statuses from the business plan; the workflow that moves them comes later.
+// Statuses (owner, Dec 29: the review flow). Draft rounds: For review – 1st
+// Draft → For revisions → Revising → For review – Revisions Applied → … →
+// Draft approved; then For review – Final Output (same loop) → Final output
+// approved → Completed.
 export const CONTENT_STATUS_LABELS: Record<string, string> = {
   new_request: "New request",
   confirmed: "Accepted",
   in_progress: "In progress",
-  for_approval: "For approval",
+  for_review_draft: "For review – 1st Draft",
   revisions: "For revisions",
-  approved: "Approved",
+  revising: "Revising",
+  for_review_applied: "For review – Revisions Applied",
+  draft_approved: "Draft approved",
+  for_review_final: "For review – Final Output",
+  final_approved: "Final output approved",
   completed: "Completed",
   on_hold: "Hold",
   cancelled: "Canceled",
   returned: "Returned",
 };
 
-// The business plan's order, and which ones count as open work.
 export const CONTENT_STATUS_ORDER = [
   "new_request",
   "confirmed",
   "in_progress",
-  "for_approval",
+  "for_review_draft",
   "revisions",
-  "approved",
+  "revising",
+  "for_review_applied",
+  "draft_approved",
+  "for_review_final",
+  "final_approved",
   "on_hold",
   "completed",
   "cancelled",
   "returned",
 ] as const;
-export const OPEN_CONTENT_STATUSES = [
-  "new_request",
+// Requests still moving (owner, Dec 29): the In progress menu and page.
+export const MOVING_CONTENT_STATUSES = [
   "confirmed",
   "in_progress",
-  "for_approval",
+  "for_review_draft",
   "revisions",
-  "approved",
+  "revising",
+  "for_review_applied",
+  "draft_approved",
+  "for_review_final",
+  "final_approved",
 ];
+export const OPEN_CONTENT_STATUSES = ["new_request", ...MOVING_CONTENT_STATUSES];
+// Waiting for the reviewers, and the statuses only the review buttons set.
+export const REVIEW_CONTENT_STATUSES = ["for_review_draft", "for_review_applied", "for_review_final"];
+export const AUTO_CONTENT_STATUSES = [
+  "revisions",
+  "revising",
+  "for_review_applied",
+  "draft_approved",
+  "final_approved",
+];
+// The Review box shows once the content has gone for review (or has revisions).
+export const showReview = (req: { review_round: number }, review: { revisions: unknown[] }) =>
+  req.review_round > 0 || review.revisions.length > 0;
+export const reviewStage = (status: string): "draft" | "final" | null =>
+  ["for_review_final", "final_approved"].includes(status)
+    ? "final"
+    : ["for_review_draft", "for_review_applied", "draft_approved"].includes(status)
+      ? "draft"
+      : null;
 // Content Pipeline views (owner, Dec 29): the left menu's dropdown and the
 // page's tabs. "All" = everything but Cancelled / Returned (Inactive Requests).
 export const PIPELINE_VIEWS = [
   { key: "new_request", label: "New request" },
-  { key: "confirmed", label: "Accepted" },
-  { key: "in_progress", label: "In progress" },
-  { key: "for_approval", label: "For approval" },
-  { key: "revisions", label: "For revisions" },
-  { key: "approved", label: "Approved" },
+  ...MOVING_CONTENT_STATUSES.map((key) => ({ key, label: "" })),
   { key: "all", label: "All" },
-] as const;
-export type PipelineView = (typeof PIPELINE_VIEWS)[number]["key"];
+].map((v) => ({ ...v, label: v.label || (CONTENT_STATUS_LABELS[v.key] ?? v.key) }));
+export type PipelineView = string;
 export const INACTIVE_CONTENT_STATUSES = ["cancelled", "returned"];
-// Requests still moving (owner, Dec 29): the In progress menu and page.
-export const MOVING_CONTENT_STATUSES = ["confirmed", "in_progress", "for_approval", "revisions", "approved"];
 
 export const CONTENT_STATUS_STYLES: Record<string, string> = {
   new_request: "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200",
   confirmed: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200",
   in_progress: "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200",
-  for_approval: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
+  for_review_draft: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
   revisions: "bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200",
-  approved: "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200",
+  revising: "bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200",
+  for_review_applied: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
+  draft_approved: "bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200",
+  for_review_final: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200",
+  final_approved: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
   on_hold: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
   completed: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
   cancelled: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
   returned: "bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200",
 };
 
-// Statuses Marketing can pick in the status dropdown; Confirmed and Returned
-// come from Accept and Return (and the requester accepting new dates).
+// Statuses Marketing can pick in the status dropdown (owner, Dec 29); the
+// review buttons set the others. Accepted and Returned come from Accept and
+// Return. The order rules (the database checks the same) are in pickBlock().
 export const PICKABLE_CONTENT_STATUSES = [
   "confirmed",
   "in_progress",
-  "for_approval",
-  "revisions",
-  "approved",
+  "for_review_draft",
+  "for_review_final",
   "on_hold",
   "completed",
   "cancelled",
 ];
+// Why a status can't be picked from the current one, or null.
+export function pickBlock(from: string, to: string): string | null {
+  if (to === "for_review_draft" && !["confirmed", "in_progress", "on_hold"].includes(from)) return "after In progress";
+  if (to === "for_review_final" && !["draft_approved", "on_hold"].includes(from)) return "after the draft is approved";
+  if (to === "completed" && from !== "final_approved") return "after the final output is approved";
+  return null;
+}
 export const TEMPLATE_STATUS_LABELS: Record<string, string> = {
   not_started: "Not started",
   for_review: "For review",
@@ -228,8 +266,17 @@ export const toLinks = (v: unknown): ContentLink[] =>
 // Links before review (owner, Dec 29): the editable file link before any
 // review status, the final output link before Completed. The database checks
 // the same (content_needs_editable_link / content_needs_final_link).
-export const NEEDS_EDITABLE_LINK = ["for_approval", "revisions", "approved", "completed"];
-export const NEEDS_FINAL_LINK = ["completed"];
+export const NEEDS_EDITABLE_LINK = [
+  "for_review_draft",
+  "revisions",
+  "revising",
+  "for_review_applied",
+  "draft_approved",
+  "for_review_final",
+  "final_approved",
+  "completed",
+];
+export const NEEDS_FINAL_LINK = ["for_review_final", "final_approved", "completed"];
 export function linkNeed(status: string, editable: number, final: number): string | null {
   if (NEEDS_EDITABLE_LINK.includes(status) && !editable) return "needs the editable file link";
   if (NEEDS_FINAL_LINK.includes(status) && !final) return "needs the final output link";
@@ -285,6 +332,12 @@ export type ContentRequest = {
   editable_links: ContentLink[];
   final_links: ContentLink[];
   dates_settled_at: string | null;
+  // The review flow (owner, Dec 29).
+  main_approver_name: string | null;
+  main_approver_email: string | null;
+  review_round: number;
+  review_since: string | null;
+  final_without_main: boolean;
   published: boolean;
   website_link: string | null;
   youtube_link: string | null;
@@ -322,7 +375,7 @@ export const QUESTION_TYPES: Record<ContentQuestion["field_type"], string> = {
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, editable_links, final_links, dates_settled_at, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers, marketing_initiated";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, editable_links, final_links, dates_settled_at, main_approver_name, main_approver_email, review_round, review_since, final_without_main, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers, marketing_initiated";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";

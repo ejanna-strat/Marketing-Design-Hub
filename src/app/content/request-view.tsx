@@ -46,6 +46,48 @@ export type RequestView = {
   feedback: ContentFeedback[];
   // ABM question labels, hidden ones included, for the answers saved.
   abmQuestions: ContentQuestion[];
+  // The review flow (owner, Dec 29): revision rounds with their notes, approvals,
+  // the asset type's round limit and the Lead's wait in working days.
+  review: ReviewData;
+};
+
+export type RevisionNote = {
+  id: string;
+  author_id: string | null;
+  author_name: string;
+  body: string;
+  on_behalf: boolean;
+  created_at: string;
+  updated_at: string;
+};
+export type Revision = {
+  id: string;
+  round: number;
+  stage: "draft" | "final";
+  status: "open" | "in_progress" | "resolved";
+  created_at: string;
+  started_at: string | null;
+  resolved_at: string | null;
+  resolved_note: string | null;
+  notes: RevisionNote[];
+};
+export type Approval = {
+  id: string;
+  round: number;
+  stage: "draft" | "final";
+  approver_name: string;
+  approver_email: string;
+  is_main: boolean;
+  on_behalf: boolean;
+  note: string | null;
+  created_at: string;
+};
+export type ReviewData = {
+  revisions: Revision[];
+  approvals: Approval[];
+  limit: number | null;
+  leadDays: number;
+  waited: number;
 };
 
 // Everything a content request page shows (owner, Dec 29).
@@ -57,7 +99,18 @@ export async function loadRequestView(supabase: Supabase, code: string): Promise
     .maybeSingle();
   if (!data) return null;
   const req = { ...data, reviewers: (data.reviewers ?? []) as Reviewer[] } as unknown as ContentRequest;
-  const [{ data: team }, { data: design }, { data: log }, { data: feedback }, abmQuestions] = await Promise.all([
+  const [
+    { data: team },
+    { data: design },
+    { data: log },
+    { data: feedback },
+    abmQuestions,
+    { data: revisions },
+    { data: approvals },
+    { data: assetType },
+    { data: settings },
+    { data: waited },
+  ] = await Promise.all([
     req.team_id
       ? supabase.from("teams").select("name").eq("id", req.team_id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -82,6 +135,25 @@ export async function loadRequestView(supabase: Supabase, code: string): Promise
           .eq("item_id", req.library_item_id)
       : Promise.resolve({ data: [] }),
     req.is_abm ? loadAbmQuestions(supabase, true) : Promise.resolve([] as ContentQuestion[]),
+    supabase
+      .from("content_revisions")
+      .select(
+        "id, round, stage, status, created_at, started_at, resolved_at, resolved_note, notes:content_revision_notes(id, author_id, author_name, body, on_behalf, created_at, updated_at)",
+      )
+      .eq("request_id", req.id)
+      .order("created_at"),
+    supabase
+      .from("content_approvals")
+      .select("id, round, stage, approver_name, approver_email, is_main, on_behalf, note, created_at")
+      .eq("request_id", req.id)
+      .order("created_at"),
+    req.asset_type
+      ? supabase.from("content_asset_types").select("revision_limit").eq("name", req.asset_type).maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase.from("content_settings").select("lead_bypass_days").maybeSingle(),
+    req.review_since
+      ? supabase.rpc("content_working_days_since", { p: req.review_since })
+      : Promise.resolve({ data: 0 }),
   ]);
   return {
     req,
@@ -102,6 +174,16 @@ export async function loadRequestView(supabase: Supabase, code: string): Promise
     log: (log ?? []).map((l) => ({ ...l, actor: l.actor?.full_name ?? null })),
     feedback: (feedback ?? []) as ContentFeedback[],
     abmQuestions,
+    review: {
+      revisions: (revisions ?? []).map((v) => ({
+        ...v,
+        notes: [...(v.notes ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      })) as Revision[],
+      approvals: (approvals ?? []) as Approval[],
+      limit: assetType?.revision_limit ?? null,
+      leadDays: settings?.lead_bypass_days ?? 3,
+      waited: typeof waited === "number" ? waited : 0,
+    },
   };
 }
 
@@ -229,7 +311,9 @@ export function RequestSections({ view, editHref }: { view: RequestView; editHre
         </Section>
       )}
       <Section title="Approval">
-        <Row label="Marketing Lead">Always reviews the content</Row>
+        <Row label="Main approver">
+          {r.main_approver_email ? `${r.main_approver_name ?? ""} (${r.main_approver_email})`.trim() : null}
+        </Row>
         <Row label="BU approval">{r.needs_bu_approval ? `${r.bu_head_name} (${r.bu_head_email})` : "Not needed"}</Row>
         {r.reviewers.length > 0 && (
           <Row label="Other reviewers" wide>

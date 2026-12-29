@@ -101,18 +101,25 @@ export async function loadLists(supabase: Supabase): Promise<ContentLists> {
   };
 }
 
-export type ContentSettings = { revision_limit: number | null; show_hidden_to_all: boolean; show_abm_section: boolean };
+export type ContentSettings = {
+  revision_limit: number | null;
+  show_hidden_to_all: boolean;
+  show_abm_section: boolean;
+  // Working days a review waits before the Marketing Lead can approve (owner, Dec 29).
+  lead_bypass_days: number;
+};
 
 export async function loadSettings(supabase: Supabase): Promise<ContentSettings> {
   const { data } = await supabase
     .from("content_settings")
-    .select("revision_limit, show_hidden_to_all, show_abm_section")
+    .select("revision_limit, show_hidden_to_all, show_abm_section, lead_bypass_days")
     .eq("id", 1)
     .maybeSingle();
   return {
     revision_limit: data?.revision_limit ?? null,
     show_hidden_to_all: data?.show_hidden_to_all ?? false,
     show_abm_section: data?.show_abm_section ?? true,
+    lead_bypass_days: data?.lead_bypass_days ?? 3,
   };
 }
 

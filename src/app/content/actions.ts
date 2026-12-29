@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getAppUrl } from "@/lib/app-url";
 import { getCurrentUser, requireStaff, requireUser } from "@/lib/auth";
+import { notifyContentReview } from "@/lib/email/content-notifications";
 import {
   ABM_CHANNELS,
   canHandleContent,
@@ -16,7 +19,9 @@ import {
   NEEDS_EDITABLE_LINK,
   NEEDS_FINAL_LINK,
   PICKABLE_CONTENT_STATUSES,
+  pickBlock,
   REQUEST_COLUMNS,
+  REVIEW_CONTENT_STATUSES,
   toLinks,
 } from "@/lib/content";
 import { loadAbmQuestions, loadSettings } from "@/lib/content-data";
@@ -195,6 +200,23 @@ export async function deleteAbm(id: string): Promise<Result> {
 }
 
 // Hub settings --------------------------------------------------------------------
+
+// Hub settings → General (owner, Dec 29): how many working days a review
+// waits with no answer from the Main approver before the Marketing Lead can
+// approve on their behalf (and gets an email).
+export async function saveLeadBypassDays(days: number): Promise<Result> {
+  const user = await requireStaff();
+  if (!Number.isInteger(days) || days < 1 || days > 30)
+    return { ok: false, error: "Please choose between 1 and 30 working days." };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("content_settings")
+    .update({ lead_bypass_days: days, updated_at: new Date().toISOString(), updated_by: user.id })
+    .eq("id", 1);
+  if (error) return { ok: false, error: "We couldn't save the setting. Please try again." };
+  refresh();
+  return { ok: true };
+}
 
 export async function saveContentSettings(input: {
   revision_limit: number | null;
@@ -382,6 +404,9 @@ const requestInput = z.object({
   bu_head_name: text(120),
   bu_head_email: text(254),
   reviewers: z.array(z.object({ name: text(120), email: text(254) })).max(10),
+  // The Main approver when BU approval isn't needed (owner, Dec 29): "" = the
+  // requester, else one of the reviewers' emails.
+  main_approver: text(254),
   // Deal (like Creative Hub) and Account-Based Marketing (owner, Dec 29).
   is_deal: z.enum(["", "yes", "no"]),
   deal_name: text(200),
@@ -404,6 +429,7 @@ async function checkRequest(
   supabase: Awaited<ReturnType<typeof createClient>>,
   // The ABM question is asked when the section is on, or the request already has ABM details.
   askAbm: boolean,
+  requesterEmail: string,
 ): Promise<{ row: Record<string, unknown> } | FormResult> {
   const parsed = requestInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Something in the form isn't valid. Please check it." };
@@ -452,6 +478,15 @@ async function checkRequest(
     .filter((r) => r.name || r.email);
   if (reviewers.some((r) => !r.name || !EMAIL.test(r.email)))
     need.push(["reviewers", true, "Each extra reviewer needs a name and a valid email."]);
+  // One Main approver (owner, Dec 29): the BU head when BU approval is
+  // needed, else the requester or one of the listed reviewers.
+  const pick = d.main_approver.trim().toLowerCase();
+  const chosen = d.needs_bu_approval
+    ? { name: d.bu_head_name.trim(), email: d.bu_head_email.trim().toLowerCase() }
+    : !pick || pick === requesterEmail.toLowerCase()
+      ? { name: d.requester_name.trim(), email: requesterEmail.toLowerCase() }
+      : reviewers.find((r) => r.email === pick);
+  if (!chosen) need.push(["main_approver", true, "Please choose the main approver from the requester or reviewers."]);
   need.push(["is_deal", !d.is_deal, "Please say whether this is associated with a deal."]);
   if (d.is_deal === "yes") {
     need.push(["deal_name", !d.deal_name.trim(), "Please enter the deal name."]);
@@ -504,6 +539,8 @@ async function checkRequest(
       bu_head_name: d.needs_bu_approval ? d.bu_head_name.trim() : null,
       bu_head_email: d.needs_bu_approval ? d.bu_head_email.trim().toLowerCase() : null,
       reviewers,
+      main_approver_name: chosen?.name ?? null,
+      main_approver_email: chosen?.email ?? null,
       is_deal: d.is_deal === "yes",
       deal_name: d.is_deal === "yes" ? d.deal_name.trim() : null,
       deal_size: d.is_deal === "yes" ? Number(d.deal_size.replace(/,/g, "")) : null,
@@ -518,7 +555,7 @@ export async function submitContentRequest(input: ContentRequestInput): Promise<
   const user = await requireUser();
   const supabase = await createClient();
   const settings = await loadSettings(supabase);
-  const checked = await checkRequest(input, user, supabase, settings.show_abm_section);
+  const checked = await checkRequest(input, user, supabase, settings.show_abm_section, user.email);
   if (!("row" in checked)) return checked;
   const { data, error } = await supabase
     .from("content_requests")
@@ -545,7 +582,7 @@ export async function updateContentRequest(
   const supabase = await createClient();
   const { data: req } = await supabase
     .from("content_requests")
-    .select("id, requester_id, status, is_abm")
+    .select("id, requester_id, requester_email, status, is_abm")
     .eq("request_code", code)
     .maybeSingle();
   if (!req) return { ok: false, error: "Request not found." };
@@ -555,7 +592,13 @@ export async function updateContentRequest(
   if (["completed", "cancelled", "returned"].includes(req.status))
     return { ok: false, error: "Closed requests can't be edited." };
   const settings = await loadSettings(supabase);
-  const checked = await checkRequest(input, user, supabase, settings.show_abm_section || req.is_abm === true);
+  const checked = await checkRequest(
+    input,
+    user,
+    supabase,
+    settings.show_abm_section || req.is_abm === true,
+    req.requester_email,
+  );
   if (!("row" in checked)) return checked;
   const { error } = await supabase
     .from("content_requests")
@@ -731,6 +774,8 @@ export async function setContentStatus(id: string, status: string, reason = ""):
   if (req.status === "new_request" && status !== "cancelled")
     return { ok: false, error: "Accept the request first (or return it)." };
   if (status === "cancelled" && !reason.trim()) return { ok: false, error: "Please give the reason for cancelling." };
+  const order = req.status === status ? null : pickBlock(req.status, status);
+  if (order) return { ok: false, error: `That status comes ${order}.` };
   const gap = linkGap(req, status);
   if (gap) return { ok: false, error: gap };
   if (status === "completed") {
@@ -745,6 +790,11 @@ export async function setContentStatus(id: string, status: string, reason = ""):
     .eq("id", id);
   if (error) return failed(error, "We couldn't change the status. Please try again.");
   if (status === "completed" && !req.library_item_id) await addToLibrary(req);
+  // A review round starts: the requester, BU head and reviewers get an email (owner, Dec 29).
+  if (REVIEW_CONTENT_STATUSES.includes(status)) {
+    const appUrl = await getAppUrl();
+    after(() => notifyContentReview(id, appUrl));
+  }
   refresh();
   return { ok: true };
 }

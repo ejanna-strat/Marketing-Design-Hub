@@ -89,6 +89,7 @@ export function ContentRequestForm({
     bu_head_name: "",
     bu_head_email: "",
     reviewers: [{ name: "", email: "" }],
+    main_approver: "",
     is_deal: "",
     deal_name: "",
     deal_size: "",
@@ -116,13 +117,21 @@ export function ContentRequestForm({
         (o) => !planner.subCampaign.parents[o] || planner.subCampaign.parents[o] === v.campaign,
       )
     : [];
+  // Reviewers complete enough to be the Main approver.
+  const validReviewers = v.reviewers.filter((r) => r.name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email.trim()));
   const box = (k: string) => cn("space-y-2 rounded-lg p-1", errorField === k && "ring-2 ring-destructive");
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
       setSubmitted(true);
-      const result = edit ? await updateContentRequest(edit.code, v, edit.from) : await submitContentRequest(v);
+      // A Main approver who's no longer in the reviewer list falls back to the requester.
+      const payload = validReviewers.some((r) => r.email.trim().toLowerCase() === v.main_approver)
+        ? v
+        : { ...v, main_approver: "" };
+      const result = edit
+        ? await updateContentRequest(edit.code, payload, edit.from)
+        : await submitContentRequest(payload);
       // Success redirects to the request page.
       if (result && !result.ok) {
         setSubmitted(false);
@@ -580,6 +589,36 @@ export function ContentRequestForm({
                 <PlusIcon />
                 Add reviewer
               </Button>
+            )}
+          </div>
+          {/* One Main approver (owner, Dec 29): the BU head when BU approval is
+              needed, else the requester or one of the reviewers. */}
+          <div data-field="main_approver" className={box("main_approver")}>
+            <Label htmlFor="main_approver">
+              {L("main_approver")} <span className="text-destructive">*</span>
+            </Label>
+            {H("main_approver") && <p className="text-xs text-muted-foreground">{H("main_approver")}</p>}
+            {v.needs_bu_approval ? (
+              <p className="text-sm">
+                {v.bu_head_name.trim() || "Your BU head"}
+                <span className="text-muted-foreground"> (BU head)</span>
+              </p>
+            ) : (
+              <select
+                id="main_approver"
+                className="h-9 w-full max-w-md rounded-md border bg-transparent px-3 text-sm"
+                value={
+                  validReviewers.some((r) => r.email.trim().toLowerCase() === v.main_approver) ? v.main_approver : ""
+                }
+                onChange={(e) => set("main_approver", e.target.value)}
+              >
+                <option value="">Myself ({v.requester_name.trim() || user.name})</option>
+                {validReviewers.map((r) => (
+                  <option key={r.email} value={r.email.trim().toLowerCase()}>
+                    {r.name.trim()} ({r.email.trim()})
+                  </option>
+                ))}
+              </select>
             )}
           </div>
         </CardContent>

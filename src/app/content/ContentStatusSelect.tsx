@@ -20,12 +20,14 @@ import {
   type ContentRequest,
   linkNeed,
   PICKABLE_CONTENT_STATUSES,
+  pickBlock,
 } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
 // The Content Hub's status dropdown (owner, Dec 29): on the request page's
 // Pipeline card and in the Content Pipeline table. Rectangular, arrow inside
-// the colour. Statuses that need a link stay greyed out until it's added;
+// the colour. Statuses that need a link, or come later in the flow, stay
+// greyed out with the reason; the review buttons set the rest (owner, Dec 29).
 // Canceled asks for a reason.
 export function ContentStatusSelect({
   req,
@@ -78,7 +80,10 @@ export function ContentStatusSelect({
         </SelectTrigger>
         <SelectContent>
           {options.map((st) => {
-            const need = st === req.status ? null : linkNeed(st, req.editable_links.length, req.final_links.length);
+            const need =
+              st === req.status
+                ? null
+                : (pickBlock(req.status, st) ?? linkNeed(st, req.editable_links.length, req.final_links.length));
             return (
               <SelectItem key={st} value={st} disabled={st === "new_request" || st === "returned" || !!need}>
                 <span>
