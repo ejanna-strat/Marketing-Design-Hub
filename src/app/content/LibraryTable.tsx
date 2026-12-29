@@ -152,17 +152,6 @@ export function LibraryTable({
           value={filters.industry}
           onChange={set("industry")}
         />
-        <FilterMenu
-          label="Campaign"
-          options={facet(
-            "campaign",
-            [...new Set(items.map((i) => i.campaign).filter((c): c is string => !!c))].sort((a, b) =>
-              a.localeCompare(b),
-            ),
-          )}
-          value={filters.campaign}
-          onChange={set("campaign")}
-        />
         <FilterMenu label="Year" options={facet("year", years)} value={filters.year} onChange={set("year")} />
         <FilterMenu
           label="Visibility"

@@ -29,6 +29,8 @@ export default async function ContentLayout({ children }: { children: React.Reac
             team: true,
             // The other Marketing pages highlight it too.
             also: [
+              "/content/dashboard",
+              "/content/analytics",
               "/content/in-progress",
               "/content/completed",
               "/content/deals",
