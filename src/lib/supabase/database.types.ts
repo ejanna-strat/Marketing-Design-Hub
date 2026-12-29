@@ -11,6 +11,30 @@ export type Database = {
   };
   public: {
     Tables: {
+      content_fixed_fields: {
+        Row: {
+          key: string;
+          label: string;
+          help_text: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          key: string;
+          label: string;
+          help_text?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          key?: string;
+          label?: string;
+          help_text?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       content_form_questions: {
         Row: {
           id: string;
@@ -414,6 +438,9 @@ export type Database = {
           youtube_link: string | null;
           design_request_id: string | null;
           design_template_link: string | null;
+          editable_links: Json;
+          final_links: Json;
+          dates_settled_at: string | null;
           template_status: string | null;
           library_item_id: string | null;
           is_deal: boolean | null;
@@ -474,6 +501,9 @@ export type Database = {
           youtube_link?: string | null;
           design_request_id?: string | null;
           design_template_link?: string | null;
+          editable_links?: Json;
+          final_links?: Json;
+          dates_settled_at?: string | null;
           template_status?: string | null;
           library_item_id?: string | null;
           is_deal?: boolean | null;
@@ -534,6 +564,9 @@ export type Database = {
           youtube_link?: string | null;
           design_request_id?: string | null;
           design_template_link?: string | null;
+          editable_links?: Json;
+          final_links?: Json;
+          dates_settled_at?: string | null;
           template_status?: string | null;
           library_item_id?: string | null;
           is_deal?: boolean | null;

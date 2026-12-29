@@ -201,10 +201,10 @@ export const LOG_LABELS: Record<string, string> = {
   filed: "Filed the request",
   status: "Changed the status",
   due_date: "Set the due date",
-  proposed_due: "Proposed a new deadline",
-  needed_by: "Changed the needed-by date",
-  editable_link: "Changed the editable file link",
-  final_link: "Changed the final output link",
+  proposed_due: "Proposed a new Date Needed",
+  needed_by: "Changed the Date Needed",
+  editable_link: "Changed the editable file links",
+  final_link: "Changed the final output links",
   published: "Changed Published",
   website_link: "Changed the website link",
   youtube_link: "Changed the YouTube link",
@@ -214,6 +214,31 @@ export const LOG_LABELS: Record<string, string> = {
 };
 
 export type Reviewer = { name: string; email: string };
+
+// Editable file / final output links (owner, Dec 29): up to 3 each, like
+// Creative Hub's; a name is needed once there are 2 or more.
+export type ContentLink = { url: string; label: string };
+export const MAX_LINKS = 3;
+export const toLinks = (v: unknown): ContentLink[] =>
+  Array.isArray(v)
+    ? v
+        .filter((l): l is ContentLink => !!l && typeof (l as ContentLink).url === "string")
+        .map((l) => ({ url: l.url, label: typeof l.label === "string" ? l.label : "" }))
+    : [];
+// Links before review (owner, Dec 29): the editable file link before any
+// review status, the final output link before Completed. The database checks
+// the same (content_needs_editable_link / content_needs_final_link).
+export const NEEDS_EDITABLE_LINK = ["for_approval", "revisions", "approved", "completed"];
+export const NEEDS_FINAL_LINK = ["completed"];
+export function linkNeed(status: string, editable: number, final: number): string | null {
+  if (NEEDS_EDITABLE_LINK.includes(status) && !editable) return "needs the editable file link";
+  if (NEEDS_FINAL_LINK.includes(status) && !final) return "needs the final output link";
+  return null;
+}
+
+// What a link is called on the page: its name, else "Open link" (one) or "Link N".
+export const linkName = (links: ContentLink[], i: number) =>
+  links[i]?.label.trim() || (links.length === 1 ? "Open link" : `Link ${i + 1}`);
 
 export type ContentRequest = {
   id: string;
@@ -257,6 +282,9 @@ export type ContentRequest = {
   date_completed: string | null;
   editable_link: string | null;
   final_link: string | null;
+  editable_links: ContentLink[];
+  final_links: ContentLink[];
+  dates_settled_at: string | null;
   published: boolean;
   website_link: string | null;
   youtube_link: string | null;
@@ -294,7 +322,7 @@ export const QUESTION_TYPES: Record<ContentQuestion["field_type"], string> = {
 };
 
 export const REQUEST_COLUMNS =
-  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers, marketing_initiated";
+  "id, request_code, title, campaign, sub_campaign, campaign_notes, industry, services, asset_type, requester_id, requester_name, requester_email, team_id, campaigns, request_type, objectives, audience, channels, draft_format, word_count, draft_link, template_link, content_references, mandatories, notes, needed_by, needs_bu_approval, bu_head_name, bu_head_email, reviewers, status, created_at, due_date, return_reason, cancel_reason, proposed_due, proposed_note, date_started, date_completed, editable_link, final_link, editable_links, final_links, dates_settled_at, published, website_link, youtube_link, design_request_id, design_template_link, template_status, library_item_id, is_deal, deal_name, deal_size, is_abm, abm_answers, marketing_initiated";
 
 // "Other: …" answers and "N/A", like the planner's.
 export const OTHER = "Other: ";

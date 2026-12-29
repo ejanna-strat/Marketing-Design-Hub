@@ -70,7 +70,7 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
         actions={<ActionBar req={r} canHandle={canHandleContent(user)} />}
       />
       <RequestColumns side={<ActivityLog log={view.log} />}>
-        <PipelineCard req={r} />
+        <PipelineCard req={r} canHandle={canHandleContent(user)} />
         <DesignCard req={r} design={view.design} />
         <SocialPromotion
           content={{
@@ -78,7 +78,7 @@ export default async function ContentPipelineRequestPage({ params }: { params: P
             code: r.request_code,
             title: r.title ?? r.request_code,
             status: r.status,
-            due: r.due_date ?? r.needed_by,
+            due: r.needed_by,
             final_link: r.final_link,
           }}
           entries={entries}

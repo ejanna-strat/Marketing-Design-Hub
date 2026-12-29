@@ -1,3 +1,4 @@
+import { toWording, type Wording } from "@/lib/content-fields";
 import type { createClient } from "@/lib/supabase/server";
 import {
   type AbmRecord,
@@ -145,4 +146,10 @@ export async function loadAbmQuestions(supabase: Supabase, all = false): Promise
     field_type: x.field_type as ContentQuestion["field_type"],
     options: Array.isArray(x.options) ? (x.options as string[]) : [],
   }));
+}
+
+// The request form's wording (owner, Dec 29): defaults plus Hub settings' changes.
+export async function loadWording(supabase: Supabase): Promise<Wording> {
+  const { data } = await supabase.from("content_fixed_fields").select("key, label, help_text");
+  return toWording(data ?? []);
 }

@@ -76,7 +76,7 @@ export function ContentBox({
                 <span className="basis-full text-muted-foreground">{content.title}</span>
               </span>,
             )}
-            {row("Due date", content.due ? format(parseISO(content.due), "MMM d, yyyy") : "—")}
+            {row("Date Needed", content.due ? format(parseISO(content.due), "MMM d, yyyy") : "—")}
             {row(
               "Final output",
               content.final_link ? (

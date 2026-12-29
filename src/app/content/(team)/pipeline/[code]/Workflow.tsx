@@ -1,7 +1,16 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { CalendarClockIcon, CheckIcon, LibraryIcon, PaletteIcon, Undo2Icon, XCircleIcon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  CheckIcon,
+  LibraryIcon,
+  PaletteIcon,
+  PlusIcon,
+  Undo2Icon,
+  XCircleIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,7 +20,6 @@ import {
   proposeContentDue,
   returnContentRequest,
   saveContentPipeline,
-  setContentStatus,
   setContentTemplate,
   unlinkContentDesign,
 } from "@/app/content/actions";
@@ -26,21 +34,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  CONTENT_STATUS_LABELS,
-  CONTENT_STATUS_STYLES,
-  type ContentRequest,
-  PICKABLE_CONTENT_STATUSES,
-  TEMPLATE_STATUS_LABELS,
-} from "@/lib/content";
+import { type ContentLink, type ContentRequest, MAX_LINKS, TEMPLATE_STATUS_LABELS } from "@/lib/content";
+import { ContentStatusSelect } from "@/app/content/ContentStatusSelect";
 import type { DesignInfo } from "@/app/content/request-view";
 import { ActionBanner, Field } from "@/components/request-page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/StatusBadge";
-import { cn } from "@/lib/utils";
 
 type Result = { ok: true } | { ok: false; error: string };
 const day = (v: string | null) => (v ? format(parseISO(v), "MMM d, yyyy") : "—");
@@ -65,8 +66,7 @@ function useRun() {
 // cancels) or Return (with a reason).
 export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: boolean }) {
   const { pending, run } = useRun();
-  const [dialog, setDialog] = useState<"propose" | "return" | null>(null);
-  const [date, setDate] = useState(req.needed_by);
+  const [returning, setReturning] = useState(false);
   const [text, setText] = useState("");
   if (req.status === "returned")
     return (
@@ -80,97 +80,65 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
   if (req.status === "cancelled")
     return <ActionBanner tone="amber" icon={XCircleIcon} title="Canceled" hint={req.cancel_reason ?? undefined} />;
   if (req.status !== "new_request") return null;
-  const open = (d: typeof dialog) => {
-    setDate("");
-    setText("");
-    setDialog(d);
-  };
   return (
     <>
       <ActionBanner
-        title={
-          req.proposed_due ? "Waiting for the requester to accept the new deadline" : "New request waiting for review"
-        }
+        title={req.proposed_due ? "Waiting for the requester to accept the new date" : "New request waiting for review"}
         hint={
           req.proposed_due
             ? `Proposed ${day(req.proposed_due)}${req.proposed_note ? ` (${req.proposed_note})` : ""}. They can accept it or cancel the request.`
             : canHandle
-              ? `Accept it (due ${day(req.needed_by)}, the requester's date), propose a later deadline, or return it with a reason.`
+              ? `Accept it (Date Needed ${day(req.needed_by)}), propose a later date, or return it with a reason.`
               : "The content writer accepts or returns new requests."
         }
       >
         {canHandle && (
           <>
-            <Button
-              size="lg"
-              disabled={pending}
-              onClick={() => run(() => acceptContentRequest(req.id), `Accepted, due ${day(req.needed_by)}`)}
-            >
+            <Button size="lg" disabled={pending} onClick={() => run(() => acceptContentRequest(req.id), "Accepted")}>
               <CheckIcon />
               Accept
             </Button>
-            <Button size="lg" variant="outline" onClick={() => open("propose")}>
-              <CalendarClockIcon />
-              {req.proposed_due ? "Propose another deadline" : "Dates not feasible"}
-            </Button>
-            <Button size="lg" variant="outline" onClick={() => open("return")}>
+            <ProposeDatesButton req={req} label={req.proposed_due ? "Propose another date" : "Dates not feasible"} />
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => {
+                setText("");
+                setReturning(true);
+              }}
+            >
               <Undo2Icon />
               Return
             </Button>
           </>
         )}
       </ActionBanner>
-      <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
+      <Dialog open={returning} onOpenChange={setReturning}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{dialog === "propose" ? "Propose a new deadline" : "Return the request"}</DialogTitle>
-            <DialogDescription>
-              {dialog === "propose"
-                ? `A date later than the requester's (${day(req.needed_by)}). They accept it or cancel the request.`
-                : "The requester sees the reason and can file a new request."}
-            </DialogDescription>
+            <DialogTitle>Return the request</DialogTitle>
+            <DialogDescription>The requester sees the reason and can file a new request.</DialogDescription>
           </DialogHeader>
-          {dialog === "propose" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="flow-date">New deadline</Label>
-              <Input
-                id="flow-date"
-                type="date"
-                value={date}
-                min={req.needed_by}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-          )}
-          {dialog && (
-            <div className="space-y-1.5">
-              <Label htmlFor="flow-text">{dialog === "return" ? "Reason" : "Note for the requester (optional)"}</Label>
-              <Textarea
-                id="flow-text"
-                rows={3}
-                maxLength={2000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </div>
-          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="flow-text">Reason</Label>
+            <Textarea id="flow-text" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setDialog(null)}>
+            <Button variant="outline" onClick={() => setReturning(false)}>
               Cancel
             </Button>
             <Button
-              disabled={pending || (dialog !== "return" && !date) || (dialog === "return" && !text.trim())}
-              variant={dialog === "return" ? "destructive" : "default"}
+              disabled={pending || !text.trim()}
+              variant="destructive"
               onClick={() =>
                 run(
-                  () =>
-                    dialog === "propose" ? proposeContentDue(req.id, date, text) : returnContentRequest(req.id, text),
-                  dialog === "propose" ? "New deadline sent" : "Returned",
-                  () => setDialog(null),
+                  () => returnContentRequest(req.id, text),
+                  "Returned",
+                  () => setReturning(false),
                 )
               }
             >
-              {dialog === "propose" ? "Send to the requester" : "Return"}
+              Return
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -179,14 +147,16 @@ export function ActionBar({ req, canHandle }: { req: ContentRequest; canHandle: 
   );
 }
 
-// Pipeline: status, dates, links and Published (owner, Dec 29), in Creative
-// Hub's Pipeline grid (small labels over the values, three per row).
-export function PipelineCard({ req }: { req: ContentRequest }) {
+// Pipeline: status, Date Needed, links and Published (owner, Dec 29), in
+// Creative Hub's Pipeline grid (small labels over the values, three per row).
+// Due date is gone: Date Needed is the one deadline, editable here, and
+// "Dates not feasible?" proposes a later one while work hasn't started.
+export function PipelineCard({ req, canHandle }: { req: ContentRequest; canHandle: boolean }) {
   const { pending, run } = useRun();
   const start = (): PipelineInput => ({
-    due_date: req.due_date ?? "",
-    editable_link: req.editable_link ?? "",
-    final_link: req.final_link ?? "",
+    needed_by: req.needed_by,
+    editable_links: req.editable_links.length ? req.editable_links : [{ url: "", label: "" }],
+    final_links: req.final_links.length ? req.final_links : [{ url: "", label: "" }],
     published: req.published,
     website_link: req.website_link ?? "",
     youtube_link: req.youtube_link ?? "",
@@ -194,11 +164,9 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
   const [v, setV] = useState(start);
   const [initial, setInitial] = useState(() => JSON.stringify(start()));
   const dirty = JSON.stringify(v) !== initial;
-  const [cancelling, setCancelling] = useState(false);
-  const [reason, setReason] = useState("");
   const closed = ["cancelled", "returned"].includes(req.status);
-  const statusOptions = [...new Set([req.status, ...PICKABLE_CONTENT_STATUSES])];
   const completed = req.status === "completed";
+  const canPropose = canHandle && ["new_request", "confirmed"].includes(req.status);
   return (
     <Card>
       <CardHeader>
@@ -206,80 +174,58 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
       </CardHeader>
       <CardContent className="space-y-5">
         <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Status" value={<ContentStatusSelect req={req} />} />
           <Field
-            label="Status"
-            value={
-              // Rectangular, arrow inside the colour (owner, Dec 29).
-              <Select
-                value={req.status}
-                disabled={pending || req.status === "new_request" || closed}
-                onValueChange={(value) => {
-                  if (value === "cancelled") {
-                    setReason("");
-                    setCancelling(true);
-                    return;
-                  }
-                  run(() => setContentStatus(req.id, value), "Status changed");
-                }}
-              >
-                <SelectTrigger
-                  aria-label="Status"
-                  size="sm"
-                  className={cn(
-                    "w-fit max-w-56 gap-2 rounded-md border-0 text-xs font-medium shadow-none [&_svg]:!text-current",
-                    CONTENT_STATUS_STYLES[req.status],
-                  )}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {statusOptions.map((st) => (
-                    <SelectItem key={st} value={st} disabled={st === "new_request" || st === "returned"}>
-                      {CONTENT_STATUS_LABELS[st] ?? st}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            }
-          />
-          <Field
-            label="Due date"
+            label="Date Needed"
             value={
               <Input
                 type="date"
                 className="h-8 max-w-44"
-                value={v.due_date}
+                value={v.needed_by}
                 disabled={closed}
-                onChange={(e) => setV({ ...v, due_date: e.target.value })}
+                onChange={(e) => setV({ ...v, needed_by: e.target.value })}
               />
             }
           />
-          <Field label="Needed by (requester)" value={day(req.needed_by)} />
+          <Field label="Dates settled" value={req.dates_settled_at ? day(req.dates_settled_at) : null} />
+          {canPropose && (
+            <Field
+              label="Dates not feasible?"
+              value={
+                req.proposed_due ? (
+                  <span className="text-sm">
+                    Proposed {day(req.proposed_due)}, waiting for the requester.{" "}
+                    <ProposeDatesButton req={req} label="Propose another date" variant="link" />
+                  </span>
+                ) : (
+                  <ProposeDatesButton req={req} label="Propose new dates" />
+                )
+              }
+            />
+          )}
           <Field label="Date started" value={req.date_started ? day(req.date_started) : null} />
           <Field label="Date completed" value={req.date_completed ? day(req.date_completed) : null} />
-          {/* The two links side by side (owner, Dec 29). */}
+          {/* The two link lists side by side (owner, Dec 29); up to 3 each, like Creative Hub. */}
           <div className="grid gap-x-6 gap-y-5 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
             <Field
               label="Editable file link"
               value={
-                <Input
-                  className="h-8"
-                  value={v.editable_link}
-                  placeholder="https://…"
+                <LinkList
+                  links={v.editable_links}
                   disabled={closed}
-                  onChange={(e) => setV({ ...v, editable_link: e.target.value })}
+                  hint="Needed for review"
+                  onChange={(editable_links) => setV({ ...v, editable_links })}
                 />
               }
             />
             <Field
               label="Final output link"
               value={
-                <Input
-                  className="h-8"
-                  value={v.final_link}
-                  placeholder="https://… (needed to complete)"
+                <LinkList
+                  links={v.final_links}
                   disabled={closed}
-                  onChange={(e) => setV({ ...v, final_link: e.target.value })}
+                  hint="Needed to complete"
+                  onChange={(final_links) => setV({ ...v, final_links })}
                 />
               }
             />
@@ -343,40 +289,155 @@ export function PipelineCard({ req }: { req: ContentRequest }) {
           </div>
         )}
       </CardContent>
-      <Dialog open={cancelling} onOpenChange={setCancelling}>
+    </Card>
+  );
+}
+
+// Up to 3 links, each with an optional name; with 2 or more every link needs
+// a name (owner, Dec 29, like Creative Hub's Link to Output).
+function LinkList({
+  links,
+  onChange,
+  disabled,
+  hint,
+}: {
+  links: ContentLink[];
+  onChange: (links: ContentLink[]) => void;
+  disabled: boolean;
+  hint: string;
+}) {
+  const many = links.filter((l) => l.url.trim()).length > 1 || links.length > 1;
+  const set = (i: number, patch: Partial<ContentLink>) =>
+    onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  return (
+    <span className="block space-y-2">
+      {links.map((l, i) => (
+        <span key={i} className="flex gap-2">
+          <Input
+            className="h-8 w-32 shrink-0"
+            value={l.label}
+            maxLength={60}
+            placeholder={many ? "Name *" : "Name (optional)"}
+            aria-label={`Link ${i + 1} name`}
+            disabled={disabled}
+            onChange={(e) => set(i, { label: e.target.value })}
+          />
+          <Input
+            className="h-8"
+            value={l.url}
+            placeholder={`https://… (${hint.toLowerCase()})`}
+            aria-label={`Link ${i + 1}`}
+            disabled={disabled}
+            onChange={(e) => set(i, { url: e.target.value })}
+          />
+          {links.length > 1 && !disabled && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove link ${i + 1}`}
+              onClick={() => onChange(links.filter((_, j) => j !== i))}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </span>
+      ))}
+      {!disabled && links.length < MAX_LINKS && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2"
+          onClick={() => onChange([...links, { url: "", label: "" }])}
+        >
+          <PlusIcon />
+          Add another link
+        </Button>
+      )}
+    </span>
+  );
+}
+
+// Propose a later Date Needed (owner, Dec 29): from the review bar and the
+// Pipeline card. The requester accepts it or cancels the request.
+function ProposeDatesButton({
+  req,
+  label,
+  variant = "outline",
+}: {
+  req: ContentRequest;
+  label: string;
+  variant?: "outline" | "link";
+}) {
+  const { pending, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <>
+      <Button
+        size={variant === "link" ? "sm" : "default"}
+        variant={variant}
+        className={variant === "link" ? "h-auto p-0" : undefined}
+        onClick={() => {
+          setDate("");
+          setNote("");
+          setOpen(true);
+        }}
+      >
+        {variant === "outline" && <CalendarClockIcon />}
+        {label}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Cancel this request?</DialogTitle>
-            <DialogDescription>The requester sees the reason.</DialogDescription>
+            <DialogTitle>Propose a new Date Needed</DialogTitle>
+            <DialogDescription>
+              A date later than the current one ({day(req.needed_by)}). The requester accepts it or cancels the request;
+              work can&apos;t start until they answer.
+            </DialogDescription>
           </DialogHeader>
-          <Textarea
-            rows={3}
-            maxLength={2000}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason"
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="propose-date">New Date Needed</Label>
+            <Input
+              id="propose-date"
+              type="date"
+              value={date}
+              min={req.needed_by}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="propose-note">Note for the requester (optional)</Label>
+            <Textarea
+              id="propose-note"
+              rows={3}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setCancelling(false)}>
-              Keep it
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
             </Button>
             <Button
-              variant="destructive"
-              disabled={pending || !reason.trim()}
+              disabled={pending || !date}
               onClick={() =>
                 run(
-                  () => setContentStatus(req.id, "cancelled", reason),
-                  "Canceled",
-                  () => setCancelling(false),
+                  () => proposeContentDue(req.id, date, note),
+                  "New date sent to the requester",
+                  () => setOpen(false),
                 )
               }
             >
-              Cancel request
+              Send to the requester
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </>
   );
 }
 

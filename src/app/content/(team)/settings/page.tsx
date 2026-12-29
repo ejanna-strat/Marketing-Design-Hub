@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { FaqsManager } from "@/app/admin/settings/faqs/FaqsManager";
 import { requireStaff } from "@/lib/auth";
-import { loadAbmQuestions, loadFormOptions, loadSettings } from "@/lib/content-data";
+import { loadAbmQuestions, loadFormOptions, loadSettings, loadWording } from "@/lib/content-data";
+import { loadFields } from "@/lib/planner-data";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
-import { AbmSettings } from "./AbmSettings";
+import { ContentFormEditor } from "./ContentFormEditor";
 import { ContentSettingsEditor } from "./ContentSettingsEditor";
-import { FormOptionsEditor, RevisionRoundsEditor, ListCard } from "./RequestSettings";
+import { RevisionRoundsEditor, ListCard } from "./RequestSettings";
 
 const TABS = [
   { key: "general", label: "General" },
@@ -37,7 +38,7 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
   ]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className={cn("mx-auto space-y-6", current === "form" ? "max-w-6xl" : "max-w-3xl")}>
       <h1 className="text-xl font-semibold">Hub settings</h1>
       <div className="flex flex-wrap gap-6 border-b">
         {TABS.map((t) => (
@@ -56,12 +57,18 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
         ))}
       </div>
       {current === "form" ? (
-        <FormOptionsEditor options={options} />
+        <FormEditorTab options={options} types={(types ?? []).filter((t) => t.active).length} />
       ) : current === "rounds" ? (
         <RevisionRoundsEditor types={types ?? []} />
       ) : current === "abm" ? (
         <div className="space-y-6">
-          <AbmSettings shown={settings.show_abm_section} questions={await loadAbmQuestions(supabase, true)} />
+          <p className="text-sm text-muted-foreground">
+            The ABM questions on the request form are in{" "}
+            <Link href="/content/settings?tab=form" className="text-brand hover:underline">
+              Request form → Account-Based Marketing
+            </Link>
+            .
+          </p>
           {/* The Account dropdown on ABM records (owner, Dec 29). */}
           <ListCard
             listKey="abm_account"
@@ -88,5 +95,36 @@ export default async function ContentSettingsPage({ searchParams }: { searchPara
         <ContentSettingsEditor settings={settings} types={types ?? []} itemCount={count ?? 0} />
       )}
     </div>
+  );
+}
+
+// Request form tab (owner, Dec 29): every question, by section.
+async function FormEditorTab({
+  options,
+  types,
+}: {
+  options: Awaited<ReturnType<typeof loadFormOptions>>;
+  types: number;
+}) {
+  const supabase = await createClient();
+  const [wording, fields, settings, questions] = await Promise.all([
+    loadWording(supabase),
+    loadFields(supabase),
+    loadSettings(supabase),
+    loadAbmQuestions(supabase, true),
+  ]);
+  const planner: Record<string, { label: string; options: number }> = {};
+  for (const key of ["campaign", "sub_campaign", "industry", "service"]) {
+    const f = fields.find((x) => x.key === key);
+    if (f) planner[key] = { label: f.label, options: f.options.length };
+  }
+  return (
+    <ContentFormEditor
+      wording={wording}
+      planner={planner}
+      options={options}
+      assetTypes={types}
+      abm={{ shown: settings.show_abm_section, questions }}
+    />
   );
 }
