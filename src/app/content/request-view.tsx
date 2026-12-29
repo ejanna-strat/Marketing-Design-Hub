@@ -253,7 +253,7 @@ export function RequestSections({ view, editHref }: { view: RequestView; editHre
         </Row>
         <Row label="Business Unit">{view.team}</Row>
         <Row label="Requested on">{day(r.created_at)}</Row>
-        <Row label="Needed by">{day(r.needed_by)}</Row>
+        <Row label="Date Needed">{day(r.needed_by)}</Row>
         <Row label="Request Title" wide>
           {r.title}
         </Row>

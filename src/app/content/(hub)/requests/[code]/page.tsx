@@ -36,10 +36,11 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
   const view = await loadRequestView(supabase, code);
   if (!view) notFound();
   const r = view.req;
-  if (user.isStaff && r.requester_id !== user.id) redirect(`/content/pipeline/${code}`);
-  // The requester, or a reviewer named on the request (owner, Dec 29).
+  // The requester, or a reviewer named on the request (owner, Dec 29); anyone
+  // else on the Marketing team goes to the Content Pipeline page.
   const mine = r.requester_id === user.id;
   const { data: kind } = await supabase.rpc("content_reviewer_kind", { p_request: r.id });
+  if (user.isStaff && !mine && !kind) redirect(`/content/pipeline/${code}`);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -90,6 +91,7 @@ export default async function ContentRequestPage({ params }: { params: Promise<{
         <ReviewBox
           req={r}
           review={view.review}
+          place="reviewer"
           viewer={{
             userId: user.id,
             email: user.email,

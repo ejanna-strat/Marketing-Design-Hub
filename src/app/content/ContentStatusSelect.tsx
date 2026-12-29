@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import {
   CONTENT_STATUS_LABELS,
+  CONTENT_STATUS_ORDER,
   CONTENT_STATUS_STYLES,
   type ContentRequest,
   linkNeed,
@@ -40,7 +41,9 @@ export function ContentStatusSelect({
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const closed = ["cancelled", "returned"].includes(req.status);
-  const options = [...new Set([req.status, ...PICKABLE_CONTENT_STATUSES])];
+  // The flow's order, whatever the current status (owner, Dec 29); the
+  // current one stays in its place, highlighted and ticked.
+  const options = CONTENT_STATUS_ORDER.filter((st) => st === req.status || PICKABLE_CONTENT_STATUSES.includes(st));
   const change = (status: string, why = "") =>
     startTransition(async () => {
       const result = await setContentStatus(req.id, status, why);
@@ -78,18 +81,21 @@ export function ContentStatusSelect({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent position="popper">
           {options.map((st) => {
             const need =
               st === req.status
                 ? null
                 : (pickBlock(req.status, st) ?? linkNeed(st, req.editable_links.length, req.final_links.length));
             return (
-              <SelectItem key={st} value={st} disabled={st === "new_request" || st === "returned" || !!need}>
-                <span>
-                  {CONTENT_STATUS_LABELS[st] ?? st}
-                  {need && <span className="ml-1.5 text-xs text-muted-foreground">({need})</span>}
-                </span>
+              <SelectItem
+                key={st}
+                value={st}
+                disabled={st !== req.status && (st === "new_request" || st === "returned" || !!need)}
+                className="data-[state=checked]:bg-brand-soft"
+              >
+                {CONTENT_STATUS_LABELS[st] ?? st}
+                {need && <span className="text-xs text-muted-foreground">· {need}</span>}
               </SelectItem>
             );
           })}

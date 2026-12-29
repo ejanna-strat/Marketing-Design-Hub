@@ -846,8 +846,6 @@ async function addToLibrary(req: ContentRequest) {
 const linkList = z.array(z.object({ url: z.string().max(1000), label: z.string().max(60) })).max(MAX_LINKS);
 const pipelineInput = z.object({
   needed_by: z.string(),
-  editable_links: linkList,
-  final_links: linkList,
   published: z.boolean(),
   website_link: text(1000),
   youtube_link: text(1000),
@@ -861,20 +859,6 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
   if (!z.uuid().safeParse(id).success || !parsed.success) return { ok: false, error: "Please check the form." };
   const d = parsed.data;
   if (!DATE.test(d.needed_by)) return { ok: false, error: "Please enter the Date Needed." };
-  // Filled links only; with 2 or more, each needs a name (like Creative Hub).
-  const tidy = (list: ContentLink[]) =>
-    list.map((l) => ({ url: l.url.trim(), label: l.label.trim() })).filter((l) => l.url);
-  const editable = tidy(d.editable_links);
-  const final = tidy(d.final_links);
-  for (const [label, list] of [
-    ["Editable file", editable],
-    ["Final output", final],
-  ] as const) {
-    if (list.some((l) => !isHttp(l.url)))
-      return { ok: false, error: `${label} links must start with http:// or https://.` };
-    if (list.length > 1 && list.some((l) => !l.label))
-      return { ok: false, error: `Please name each ${label.toLowerCase()} link when there are 2 or more.` };
-  }
   for (const [label, v] of [
     ["Website link", d.website_link],
     ["YouTube link", d.youtube_link],
@@ -883,20 +867,10 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
       return { ok: false, error: `${label} must be a link starting with http:// or https://.` };
   const t = (v: string) => v.trim() || null;
   const supabase = await createClient();
-  const { data: cur } = await supabase.from("content_requests").select("status").eq("id", id).maybeSingle();
-  if (!cur) return { ok: false, error: "Not found." };
-  if (NEEDS_EDITABLE_LINK.includes(cur.status) && !editable.length)
-    return { ok: false, error: "The current status needs an editable file link, so it can't be removed." };
-  if (NEEDS_FINAL_LINK.includes(cur.status) && !final.length)
-    return { ok: false, error: "Completed requests need a final output link, so it can't be removed." };
   const { error } = await supabase
     .from("content_requests")
     .update({
       needed_by: d.needed_by,
-      editable_links: editable,
-      final_links: final,
-      editable_link: editable[0]?.url ?? null,
-      final_link: final[0]?.url ?? null,
       published: d.published,
       website_link: d.published ? t(d.website_link) : null,
       youtube_link: d.published ? t(d.youtube_link) : null,
@@ -909,8 +883,6 @@ export async function saveContentPipeline(id: string, input: PipelineInput): Pro
     await supabase
       .from("content_items")
       .update({
-        final_link: final[0]?.url ?? null,
-        editable_link: editable[0]?.url ?? null,
         publicly_available: d.published,
         ...(d.published && (t(d.website_link) ?? t(d.youtube_link))
           ? { page_link: t(d.website_link) ?? t(d.youtube_link) }
@@ -1157,6 +1129,66 @@ export async function saveContentWording(key: string, label: string, help: strin
     updated_by: user.id,
   });
   if (error) return failed(error, "We couldn't save the wording. Please try again.");
+  refresh();
+  return { ok: true };
+}
+
+// The editable file or final output links (owner, Dec 29: edited in a pop-up
+// like Creative Hub's Link to Output). Up to 3; names needed with 2 or more.
+export async function saveContentLinks(id: string, kind: "editable" | "final", input: ContentLink[]): Promise<Result> {
+  await requireStaff();
+  const parsed = linkList.safeParse(input);
+  if (!z.uuid().safeParse(id).success || !parsed.success) return { ok: false, error: "Please check the links." };
+  const links = parsed.data.map((l) => ({ url: l.url.trim(), label: l.label.trim() })).filter((l) => l.url);
+  if (links.some((l) => !isHttp(l.url))) return { ok: false, error: "Links must start with http:// or https://." };
+  if (links.length > 1 && links.some((l) => !l.label))
+    return { ok: false, error: "Please name each link when there are 2 or more." };
+  const supabase = await createClient();
+  const { data: cur } = await supabase
+    .from("content_requests")
+    .select("status, library_item_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!cur) return { ok: false, error: "Not found." };
+  if (!links.length && (kind === "editable" ? NEEDS_EDITABLE_LINK : NEEDS_FINAL_LINK).includes(cur.status))
+    return { ok: false, error: "The current status needs this link, so it can't be removed." };
+  const first = links[0]?.url ?? null;
+  const { error } = await supabase
+    .from("content_requests")
+    .update(
+      kind === "editable" ? { editable_links: links, editable_link: first } : { final_links: links, final_link: first },
+    )
+    .eq("id", id);
+  if (error) return failed(error, "We couldn't save the links. Please try again.");
+  if (cur.library_item_id)
+    await supabase
+      .from("content_items")
+      .update(kind === "editable" ? { editable_link: first } : { final_link: first })
+      .eq("id", cur.library_item_id);
+  refresh();
+  return { ok: true };
+}
+
+// Link a Creative Hub design request that already exists (owner, Dec 29), by its Request ID.
+export async function linkContentDesign(id: string, code: string): Promise<Result> {
+  await requireStaff();
+  const clean = code.trim().toUpperCase();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Not found." };
+  if (!/^MDR-\d{2}-\d{4}$/.test(clean)) return { ok: false, error: "Please enter a Request ID like MDR-26-0001." };
+  const supabase = await createClient();
+  const { data: design } = await supabase.from("requests").select("id").eq("request_code", clean).maybeSingle();
+  if (!design) return { ok: false, error: `${clean} wasn't found.` };
+  const { data: other } = await supabase
+    .from("content_requests")
+    .select("id, request_code")
+    .eq("design_request_id", design.id)
+    .maybeSingle();
+  if (other && other.id !== id) return { ok: false, error: `${clean} is already linked to ${other.request_code}.` };
+  const { error } = await supabase
+    .from("content_requests")
+    .update({ design_request_id: design.id, design_template_link: null, template_status: null })
+    .eq("id", id);
+  if (error) return failed(error, "We couldn't link it. Please try again.");
   refresh();
   return { ok: true };
 }
