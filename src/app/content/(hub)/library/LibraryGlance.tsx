@@ -2,12 +2,12 @@ import { type BarDatum, BarList } from "@/components/charts/BarList";
 import { SummaryBox, shareOf } from "@/components/SummaryBox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ContentItem, itemYear } from "@/lib/content";
+import { ExpandableBars } from "./ExpandableBars";
 
 // Library → At a glance (owner, Dec 29): what content is available, for
 // everyone who can see the library. Every name and bar opens All content
 // filtered to it (e.g. Service = AI).
 export function LibraryGlance({ items }: { items: ContentItem[] }) {
-  const thisYear = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }).slice(0, 4);
   const count = (values: (i: ContentItem) => (string | null)[], key: string, sortByName = false): BarDatum[] => {
     const counts = new Map<string, number>();
     for (const i of items)
@@ -21,7 +21,6 @@ export function LibraryGlance({ items }: { items: ContentItem[] }) {
   const industries = count((i) => [i.industry], "industry");
   const campaigns = count((i) => [i.campaign], "campaign");
   const years = count((i) => [itemYear(i) ? String(itemYear(i)) : null], "year", true);
-  const published = items.filter((i) => String(itemYear(i) ?? "") === thisYear).length;
   const open = items.filter((i) => i.publicly_available).length;
 
   const card = (title: string, description: string, data: BarDatum[]) => (
@@ -38,14 +37,8 @@ export function LibraryGlance({ items }: { items: ContentItem[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <SummaryBox title="Content in the library" value={items.length} lines={["Completed and not archived"]} />
-        <SummaryBox
-          title={`Published in ${thisYear}`}
-          value={published}
-          rate={shareOf(published, items.length)}
-          lines={["% of the library"]}
-        />
         <SummaryBox
           title="Publicly available"
           value={open}
@@ -59,7 +52,16 @@ export function LibraryGlance({ items }: { items: ContentItem[] }) {
         {card("By asset type", "What kind of content it is.", assets)}
         {card("By industry", "The industry each item is for.", industries)}
         {card("By campaign", "The campaign each item belongs to.", campaigns)}
-        {card("By year", "When it was published.", years)}
+        {/* The latest 3 years, with an arrow for the rest (owner, Dec 29). */}
+        <Card>
+          <CardHeader>
+            <CardTitle>By year</CardTitle>
+            <CardDescription>When it was published.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ExpandableBars data={years} total={items.length} unit="items" more="earlier years" />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
