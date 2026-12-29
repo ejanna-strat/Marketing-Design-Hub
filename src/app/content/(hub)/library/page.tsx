@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LibraryTable, type LibraryFilters } from "@/app/content/LibraryTable";
 import { requireStaff } from "@/lib/auth";
-import { loadItems, loadLists } from "@/lib/content-data";
+import { forViewer, loadItems, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { LibraryGlance } from "./LibraryGlance";
@@ -20,7 +20,8 @@ export default async function ContentLibraryPage({
   const params = await searchParams;
   const glance = params.tab === "glance";
   const supabase = await createClient();
-  const [items, lists] = await Promise.all([loadItems(supabase, "completed"), loadLists(supabase)]);
+  const [all, lists] = await Promise.all([loadItems(supabase, "completed"), loadLists(supabase)]);
+  const items = all.map((i) => forViewer(i, user.isStaff));
   const initial: Partial<LibraryFilters> = {};
   for (const k of FILTER_KEYS) {
     const v = params[k];

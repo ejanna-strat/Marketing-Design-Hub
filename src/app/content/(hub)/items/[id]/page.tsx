@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStaff } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { type ContentFeedback, HIDDEN_NOTE } from "@/lib/content";
-import { loadAbm, loadItem, loadLists } from "@/lib/content-data";
+import { forViewer, loadAbm, loadItem, loadLists } from "@/lib/content-data";
 import { createClient } from "@/lib/supabase/server";
 import { LinkCell } from "@/app/content/LibraryTable";
 import { AbmSection } from "./AbmSection";
@@ -21,8 +21,9 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const user = await requireStaff();
   const supabase = await createClient();
-  const [item, lists] = await Promise.all([loadItem(supabase, id), loadLists(supabase)]);
-  if (!item) notFound();
+  const [saved, lists] = await Promise.all([loadItem(supabase, id), loadLists(supabase)]);
+  if (!saved) notFound();
+  const item = forViewer(saved, user.isStaff);
   const showAbm = user.isStaff || user.isSales;
   const [abm, { data: feedback }] = await Promise.all([
     showAbm ? loadAbm(supabase, id) : Promise.resolve([]),
@@ -124,10 +125,13 @@ export default async function ContentItemPage({ params }: { params: Promise<{ id
               label="Final material"
               value={item.final_link && <LinkCell url={item.final_link} label="final material link" full />}
             />
-            <Field
-              label="Editable file"
-              value={item.editable_link && <LinkCell url={item.editable_link} label="editable file link" full />}
-            />
+            {/* Marketing only (owner, Dec 29). */}
+            {user.isStaff && (
+              <Field
+                label="Editable file"
+                value={item.editable_link && <LinkCell url={item.editable_link} label="editable file link" full />}
+              />
+            )}
           </dl>
         </CardContent>
       </Card>
