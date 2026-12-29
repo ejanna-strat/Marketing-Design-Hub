@@ -14,6 +14,7 @@ export type ContentItem = {
   published_on: string | null;
   published_year: number | null;
   page_link: string | null;
+  youtube_link: string | null;
   final_link: string | null;
   editable_link: string | null;
   campaign: string | null;
@@ -35,7 +36,7 @@ export type ContentItem = {
 };
 
 export const ITEM_COLUMNS =
-  "id, title, stage, services, asset_type, industry, published_on, published_year, page_link, final_link, editable_link, campaign, client, partner, format, award_name, event_name, notes, publicly_available, hidden, writer, approvers, source, archived_at, created_at, updated_at";
+  "id, title, stage, services, asset_type, industry, published_on, published_year, page_link, youtube_link, final_link, editable_link, campaign, client, partner, format, award_name, event_name, notes, publicly_available, hidden, writer, approvers, source, archived_at, created_at, updated_at";
 
 // The note on hidden items (owner, Dec 28).
 export const HIDDEN_NOTE = "Not publicly available, but can be shared externally.";
@@ -61,6 +62,7 @@ export function itemSearchText(i: ContentItem): string {
     i.event_name,
     i.notes,
     i.page_link,
+    i.youtube_link,
     i.final_link,
   ]
     .filter(Boolean)
