@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: Dec 29, 2026 · version 0.147.4_
+_Last updated: Dec 29, 2026 · version 0.148.0_
 
 ## Done
 - Phase 0: Next.js + TypeScript + Tailwind + shadcn/ui starter app; `dev` and `staging` branches (branch flow in CLAUDE.md §14).
@@ -82,6 +82,7 @@ _Last updated: Dec 29, 2026 · version 0.147.4_
 - v0.50.1 (owner, Oct 24): Dashboard Total requests, Accepted and Completed tiles open the pipeline for this year.
 - v0.51.0 (owner, Oct 26): Analytics Overview order: Request flow, What stands out, Where active requests stand | Who asked, then one Feedback card (overall, Process, Output and response rate in a row; on Month on Month, Show feedback insights and Show feedback by month side by side, opening inside the card; link to the Feedback page).
 - v0.52.0 (owner, Oct 26): Analytics feedback: the Feedback card is clickable (opens the Feedback page); on Month on Month the "Feedback by month" comparison table is back in its own card right under it, shown without a click, with Show feedback insights below the table.
+- v0.148.0 (owner, Dec 29; Content Hub; staging): Dashboard (`/content/dashboard`, year to date like Creative Hub's: request flow, turnaround and library row with Archived this year, feedback, deals, open work, requests per team, top 5 asset types and campaigns) and Analytics (`/content/analytics`, Monthly report / Month on Month with Creative Hub's period bar: request flow, month-by-month table, teams, asset types + turnaround by asset type, campaigns, associated deals, inactive requests, archived, feedback). Library Campaign filter removed.
 - v0.147.4 (owner, Dec 29; staging): the library's editable file link is for Marketing only: hidden on the item page and left out of what the library and item pages send to anyone else (`forViewer()`); kept in the same database (owner chose hide over a separate locked table).
 - v0.147.3 (owner, Dec 29; staging; migration 0103): Pipeline card Website / YouTube links show as clickable links with copy and a pencil; library items get `youtube_link` (shown on the item page, in the item form and in the library's Page link column as "Website link ↗" / "YouTube link ↗" with copy, one per line); items made from completed requests get the writer (who accepted the request) and approvers (final output approvers, else the Main approver), existing ones filled in.
 - v0.147.2 (owner, Dec 29; staging; migration 0102): the reviewer's box shows the link to review (editable file in draft rounds, final output in the final round); the requester page shows the editable file as "Approved" once it's at the final output; the for-review email lists the links to review and drops the "write your revisions as bullets" line; the revisions email no longer quotes the comment; no hub icon beside the title in any email (Creative Hub, Planner, Content Hub); changing the Main approver to someone who already approved this round now counts their approval (`content_requests_main_changed`), and MCR-26-0002 was moved to Final output approved.

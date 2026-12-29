@@ -17,12 +17,12 @@ import { CONTENT_STATUS_LABELS, MOVING_CONTENT_STATUSES } from "@/lib/content";
 // Content Hub's Marketing team menu (owner, Dec 28; order and dropdowns Dec 29),
 // in Creative Hub's order. Content Pipeline: All / New Requests, red count =
 // New requests. In progress: the statuses still moving, with counts.
-// Dashboard and Analytics come later.
+// Dashboard and Analytics since Dec 29.
 export function contentMenu(counts: Record<string, number>): HubMenuItem[] {
   const moving = MOVING_CONTENT_STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0);
   const loaded = counts.all !== undefined;
   return [
-    { title: "Dashboard", icon: LayoutDashboardIcon },
+    { title: "Dashboard", icon: LayoutDashboardIcon, href: "/content/dashboard" },
     {
       title: "Content Pipeline",
       icon: ClipboardListIcon,
@@ -57,7 +57,7 @@ export function contentMenu(counts: Record<string, number>): HubMenuItem[] {
     { title: "Archive", icon: ArchiveIcon, href: "/content/archive" },
     { title: "Inactive Requests", icon: XCircleIcon, href: "/content/inactive" },
     { title: "Feedback", icon: MessageSquareHeartIcon, href: "/content/feedback" },
-    { title: "Analytics", icon: BarChart3Icon },
+    { title: "Analytics", icon: BarChart3Icon, href: "/content/analytics" },
     { title: "Hub settings", icon: SettingsIcon, href: "/content/settings" },
   ];
 }
