@@ -9,6 +9,7 @@ import { SpamNotice } from "@/components/SpamNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ApproverNameInput } from "@/components/form/ApproverNameInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -57,7 +58,7 @@ export function ContentRequestForm({
   // Reviewers on the person's earlier requests (owner, Dec 29), newest first.
   pastReviewers?: { name: string; email: string }[];
 }) {
-  const empty: ContentRequestInput = edit?.values ?? {
+  const start: ContentRequestInput = edit?.values ?? {
     requester_name: user.name,
     team_id: user.teamId ?? "",
     title: "",
@@ -81,7 +82,7 @@ export function ContentRequestForm({
     needs_bu_approval: true,
     bu_head_name: "",
     bu_head_email: "",
-    reviewers: [],
+    reviewers: [{ name: "", email: "" }],
     is_deal: "",
     deal_name: "",
     deal_size: "",
@@ -89,6 +90,10 @@ export function ContentRequestForm({
     abm_answers: {},
     marketing_initiated: false,
   };
+  // A blank reviewer row, so the Name box (with its suggestions) is there to click.
+  const empty: ContentRequestInput = start.reviewers.length
+    ? start
+    : { ...start, reviewers: [{ name: "", email: "" }] };
   const [initial] = useState(() => JSON.stringify(empty));
   const [v, setV] = useState(empty);
   const [errorField, setErrorField] = useState<string | null>(null);
@@ -508,51 +513,38 @@ export function ContentRequestForm({
           <div data-field="reviewers" className={box("reviewers")}>
             <Label>Other reviewers (optional)</Label>
             <p className="text-xs text-muted-foreground">People who also need to review the content.</p>
-            {/* Reviewers from your earlier requests, one click to add (owner, Dec 29). */}
-            {(() => {
-              const added = new Set(v.reviewers.map((r) => r.email.trim().toLowerCase()));
-              const left = pastReviewers.filter((p) => !added.has(p.email.toLowerCase()));
-              if (!left.length || v.reviewers.length >= 10) return null;
-              return (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Recent:</span>
-                  {left.map((p) => (
-                    <button
-                      key={p.email}
-                      type="button"
-                      title={p.email}
-                      onClick={() => {
-                        const rest = v.reviewers.filter((r) => r.name.trim() || r.email.trim());
-                        set("reviewers", [...rest, { name: p.name, email: p.email }]);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs hover:border-brand hover:bg-brand-soft hover:text-brand"
-                    >
-                      <PlusIcon className="size-3" />
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
             {v.reviewers.map((r, i) => (
               <div key={i} className="flex gap-2">
-                <Input
-                  value={r.name}
-                  maxLength={120}
-                  placeholder="Name"
-                  aria-label={`Reviewer ${i + 1} name`}
-                  onChange={(e) =>
-                    set(
-                      "reviewers",
-                      v.reviewers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
-                    )
-                  }
-                />
+                {/* Suggestions like Creative Hub's Approver Name (owner, Dec 29). */}
+                <div className="flex-1">
+                  <ApproverNameInput
+                    id={`reviewer-${i}`}
+                    value={r.name}
+                    heading="Recent reviewers"
+                    recent={pastReviewers.filter(
+                      (p) =>
+                        !v.reviewers.some((x, j) => j !== i && x.email.trim().toLowerCase() === p.email.toLowerCase()),
+                    )}
+                    onChange={(name) =>
+                      set(
+                        "reviewers",
+                        v.reviewers.map((x, j) => (j === i ? { ...x, name } : x)),
+                      )
+                    }
+                    onPick={(p) =>
+                      set(
+                        "reviewers",
+                        v.reviewers.map((x, j) => (j === i ? { name: p.name, email: p.email } : x)),
+                      )
+                    }
+                  />
+                </div>
                 <Input
                   value={r.email}
                   type="email"
                   maxLength={254}
                   placeholder="Email"
+                  className="flex-1"
                   aria-label={`Reviewer ${i + 1} email`}
                   onChange={(e) =>
                     set(
