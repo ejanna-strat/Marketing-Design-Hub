@@ -11,28 +11,41 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
   // Asset types: Marketing sees all; others only those shown to requesters.
   let types = supabase.from("content_asset_types").select("name, revision_limit").eq("active", true);
   if (!user.isStaff) types = types.eq("requester_visible", true);
-  const [{ data: teams }, options, fields, { data: assetTypes }, settings, abmQuestions, { data: past }] =
-    await Promise.all([
-      supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
-      loadFormOptions(supabase),
-      loadFields(supabase),
-      types.order("sort_order").order("name"),
-      loadSettings(supabase),
-      loadAbmQuestions(supabase),
-      supabase
-        .from("content_requests")
-        .select("reviewers")
-        .eq("requester_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(30),
-    ]);
+  const [
+    { data: teams },
+    options,
+    fields,
+    { data: assetTypes },
+    settings,
+    abmQuestions,
+    { data: past },
+    { data: profile },
+  ] = await Promise.all([
+    supabase.from("teams").select("id, name").eq("active", true).order("sort_order"),
+    loadFormOptions(supabase),
+    loadFields(supabase),
+    types.order("sort_order").order("name"),
+    loadSettings(supabase),
+    loadAbmQuestions(supabase),
+    supabase
+      .from("content_requests")
+      .select("reviewers, created_at")
+      .eq("requester_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(30),
+    supabase.from("profiles").select("hidden_approvers").eq("id", user.id).maybeSingle(),
+  ]);
+  // × on a suggestion hides it until that reviewer is used again (same list as approvers).
+  const hidden = (profile?.hidden_approvers ?? {}) as Record<string, string>;
   // Earlier reviewers, one per email, newest first (owner, Dec 29).
   const pastReviewers: { name: string; email: string }[] = [];
   for (const row of past ?? [])
     for (const r of (Array.isArray(row.reviewers) ? row.reviewers : []) as { name?: string; email?: string }[]) {
       const email = r.email?.trim();
-      if (email && r.name?.trim() && !pastReviewers.some((p) => p.email.toLowerCase() === email.toLowerCase()))
-        pastReviewers.push({ name: r.name.trim(), email });
+      const key = email?.toLowerCase() ?? "";
+      if (!email || !r.name?.trim() || key === user.email.toLowerCase()) continue;
+      if (hidden[key] && row.created_at <= hidden[key]) continue;
+      if (!pastReviewers.some((p) => p.email.toLowerCase() === key)) pastReviewers.push({ name: r.name.trim(), email });
     }
   const list = (key: string, fallback: string): PlannerList => {
     const f = fields.find((x) => x.key === key);
@@ -47,7 +60,7 @@ export async function loadFormProps(user: CurrentUser, supabase: Awaited<ReturnT
   return {
     user: { name: user.fullName, email: user.email, teamId: user.teamId },
     canInitiate: canHandleContent(user),
-    pastReviewers: pastReviewers.slice(0, 8),
+    pastReviewers: pastReviewers.slice(0, 5),
     teams: teams ?? [],
     today: todayInManila(),
     assetTypes: (assetTypes ?? []).map((t) => ({ name: t.name, rounds: t.revision_limit })),
